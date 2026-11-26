@@ -255,3 +255,22 @@ terakhir; **B-002** draft pesan hilang saat kembali ke daftar. Jangan kerjakan t
   tautan 502. Solusi: `dist/serve.sh <port>` (idempoten, nyalakan kalau belum ada) dan
   `dist/watch.sh` (loop 30 dtk untuk port 12000+12001). Dua host: work-1 → 12000, work-2 → 12001.
   Jangan jalankan `watch.sh` di foreground — pernah membuat sesi terminal menggantung.
+
+## 0.4.3 (2026-11-26) — audit forensik + emulator perangkat
+- **Rilis 0.4.3 / versionCode 21** sudah terbit: `agentic-ai-v0.4.3` (aset 1.598.743 B,
+  sha256 `476e5585…40c9`), mirror 12000 byte-identik. Repo git lokal dibuat (`git init`,
+  2 commit), `.gitignore` sudah menutup keystore/APK.
+- **Emulator bisa jalan TANPA KVM** di mesin ini: `ANDROID_I_WANT_MY_TCG=yes` +
+  `-accel off`. Tanpa variabel itu emulator menolak. Boot ~3 menit, satu sesi
+  `connectedDebugAndroidTest` ~11 menit, dan aplikasi sistem (GMS, phone) sempat ANR —
+  itu efek TCG, bukan bug aplikasi. AVD: `audit34` (android-34 google_apis x86_64).
+- **`local.properties` yang salah** (`sdk.dir=/home/openhands/android-sdk`, tidak ada) hanya
+  jadi peringatan; sudah dibetulkan ke `/workspace/toolchain/android-sdk`.
+- **Kelas bug yang terbukti nyata di repo ini** (jangan ulangi): efek Compose berumur
+  panjang menangkap nilai komposisi pertama (pakai `rememberUpdatedState`); "muat lebih
+  banyak" yang **mengganti** state alih-alih menggabung; penanda persist yang hanya
+  di-flush di jalur sukses (pakai `finally`); `str.replace` yang tidak cocok indentasi
+  tanpa `assert` → perubahan dianggap selesai padahal tidak terjadi.
+- **Tes instrumentasi baru** (11, lulus di emulator): `CryptoInstrumentedTest`,
+  `TokenStoreInstrumentedTest`, `EventStoreInstrumentedTest`, `LaunchInstrumentedTest`.
+  APK rilis (R8) juga dipasang+diperiksa: cold start tanpa crash.
