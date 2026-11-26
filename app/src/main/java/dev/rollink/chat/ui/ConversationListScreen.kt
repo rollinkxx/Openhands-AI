@@ -1,0 +1,441 @@
+package dev.rollink.chat.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import dev.rollink.chat.R
+import dev.rollink.chat.domain.ChatUiState
+import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.ui.components.TextAction
+import dev.rollink.chat.ui.components.TintedIcon
+import dev.rollink.chat.util.Initials
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH.mm")
+private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yy")
+
+private fun rowTime(timestampMs: Long): String {
+    if (timestampMs <= 0) return ""
+    val at = Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault())
+    return if (at.toLocalDate() == LocalDate.now()) TIME.format(at) else DATE.format(at)
+}
+
+/** WhatsApp-style conversation list. Each row is one server conversation. */
+@Composable
+fun ConversationListScreen(
+    state: ChatUiState,
+    onOpen: (String) -> Unit,
+    onNew: () -> Unit,
+    onDelete: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPalette.current
+    var pendingDelete by remember { mutableStateOf<ConversationMeta?>(null) }
+    var renaming by remember { mutableStateOf<ConversationMeta?>(null) }
+    var actionsFor by remember { mutableStateOf<ConversationMeta?>(null) }
+
+    Box(modifier = modifier.fillMaxSize().background(palette.background)) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.brand)
+                    .statusBarsPadding()
+                    .height(56.dp)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    text = stringResource(R.string.app_name),
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(
+                        color = palette.textOnBrand,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+                Box(
+                    modifier = Modifier.size(48.dp).clickable(role = Role.Button, onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TintedIcon(
+                        painter = painterResource(R.drawable.ic_more_vert),
+                        contentDescription = stringResource(R.string.cd_more),
+                        tint = palette.textOnBrand,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+
+            val banner = state.error ?: state.banner
+            if (banner != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(palette.dateChip)
+                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                ) {
+                    BasicText(
+                        text = banner,
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(color = palette.textSecondary, fontSize = 12.sp, lineHeight = 16.sp),
+                    )
+                }
+            }
+
+            if (state.conversations.isEmpty()) {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp)) {
+                    BasicText(
+                        text = stringResource(R.string.list_empty_title),
+                        style = TextStyle(
+                            color = palette.textPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    BasicText(
+                        text = stringResource(R.string.list_empty_body),
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = TextStyle(color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.Top,
+                ) {
+                    items(state.conversations, key = { it.id }) { meta ->
+                        Column {
+                            ConversationRow(
+                                meta = meta,
+                                selected = meta.id == state.activeConversationId,
+                                onClick = { onOpen(meta.id) },
+                                onLongClick = { actionsFor = meta },
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 78.dp)
+                                    .height(1.dp)
+                                    .background(palette.divider)
+                                    .testTag("conversation-divider"),
+                            )
+                        }
+                    }
+                    item(key = "footer") {
+                        BasicText(
+                            text = stringResource(R.string.list_quota_note),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            style = TextStyle(color = palette.textSecondary, fontSize = 11.sp, lineHeight = 15.sp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(20.dp)
+                .size(56.dp)
+                .background(palette.brand, CircleShape)
+                .clickable(enabled = !state.creating, role = Role.Button, onClick = onNew),
+            contentAlignment = Alignment.Center,
+        ) {
+            TintedIcon(
+                painter = painterResource(R.drawable.ic_add),
+                contentDescription = stringResource(R.string.cd_new_chat),
+                tint = palette.textOnBrand,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+
+    actionsFor?.let { meta ->
+        ConversationActions(
+            title = meta.title,
+            onRename = {
+                actionsFor = null
+                renaming = meta
+            },
+            onDelete = {
+                actionsFor = null
+                pendingDelete = meta
+            },
+            onDismiss = { actionsFor = null },
+        )
+    }
+
+    renaming?.let { meta ->
+        RenameDialog(
+            current = meta.title,
+            onDismiss = { renaming = null },
+            onConfirm = { title ->
+                renaming = null
+                onRename(meta.id, title)
+            },
+        )
+    }
+
+    pendingDelete?.let { meta ->
+        ConfirmDeleteDialog(
+            title = meta.title,
+            onDismiss = { pendingDelete = null },
+            onConfirm = {
+                pendingDelete = null
+                onDelete(meta.id)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ConversationRow(meta: ConversationMeta, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (selected) palette.dateChip else palette.background)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .background(palette.brand.copy(alpha = 0.18f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = Initials.of(meta.title),
+                style = TextStyle(color = palette.brand, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    text = meta.title,
+                    modifier = Modifier.weight(1f),
+                    style = TextStyle(
+                        color = palette.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                BasicText(
+                    text = rowTime(meta.updatedAt),
+                    style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+                )
+            }
+            if (meta.preview.isNotBlank()) {
+                BasicText(
+                    text = meta.preview,
+                    modifier = Modifier.padding(top = 2.dp),
+                    style = TextStyle(color = palette.textSecondary, fontSize = 13.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationActions(title: String, onRename: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    val palette = LocalPalette.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.scrim)
+            .clickable(onClick = onDismiss),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(palette.bubbleIn, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .clickable(enabled = false) {}
+                .navigationBarsPadding()
+                .padding(vertical = 12.dp),
+        ) {
+            BasicText(
+                text = title,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                style = TextStyle(color = palette.textSecondary, fontSize = 13.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ActionRow(label = stringResource(R.string.list_rename), onClick = onRename)
+            ActionRow(label = stringResource(R.string.list_delete), onClick = onDelete, danger = true)
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(label: String, onClick: () -> Unit, danger: Boolean = false) {
+    val palette = LocalPalette.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = if (danger) palette.danger else palette.textPrimary,
+                fontSize = 15.sp,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    val palette = LocalPalette.current
+    var value by remember(current) { mutableStateOf(current) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.scrim)
+            .clickable(onClick = onDismiss),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(palette.bubbleIn, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .clickable(enabled = false) {}
+                .padding(20.dp),
+        ) {
+            BasicText(
+                text = stringResource(R.string.list_rename),
+                style = TextStyle(
+                    color = palette.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .background(palette.background, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = { if (it.length <= 60) value = it.replace('\n', ' ') },
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(color = palette.textPrimary, fontSize = 15.sp),
+                    cursorBrush = SolidColor(palette.brand),
+                    singleLine = true,
+                    decorationBox = { inner ->
+                        Box {
+                            if (value.isEmpty()) {
+                                BasicText(
+                                    text = stringResource(R.string.list_rename_field),
+                                    style = TextStyle(color = palette.textSecondary, fontSize = 15.sp),
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextAction(label = stringResource(R.string.action_cancel), onClick = onDismiss)
+                Spacer(Modifier.width(16.dp))
+                TextAction(label = stringResource(R.string.action_save), onClick = { onConfirm(value) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDeleteDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val palette = LocalPalette.current
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(palette.composer, RoundedCornerShape(16.dp))
+                .padding(20.dp),
+        ) {
+            BasicText(
+                text = stringResource(R.string.list_delete_title),
+                style = TextStyle(
+                    color = palette.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+            BasicText(
+                text = stringResource(R.string.list_delete_body, title),
+                modifier = Modifier.padding(top = 8.dp),
+                style = TextStyle(color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextAction(label = stringResource(R.string.action_cancel), onClick = onDismiss)
+                Spacer(Modifier.width(16.dp))
+                TextAction(label = stringResource(R.string.action_delete), onClick = onConfirm)
+            }
+        }
+    }
+}

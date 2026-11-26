@@ -1,0 +1,1107 @@
+package dev.rollink.chat
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import dev.rollink.chat.data.ApiClient
+import dev.rollink.chat.data.ConversationRepository
+import dev.rollink.chat.data.EventStore
+import dev.rollink.chat.data.SecretBox
+import dev.rollink.chat.data.SessionSocket
+import dev.rollink.chat.data.TokenStore
+import dev.rollink.chat.domain.MessageKind
+import dev.rollink.chat.domain.Phase
+import dev.rollink.chat.domain.Screen
+import dev.rollink.chat.domain.SendState
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+private class MemorySecretBox : SecretBox {
+    override fun seal(plain: String): String = "sealed:$plain"
+    override fun open(sealed: String): String? = sealed.removePrefix("sealed:").takeIf { sealed.startsWith("sealed:") }
+}
+
+/**
+ * Fake OpenHands API. Conversations are numbered c-1, c-2, ... so a test can prove that
+ * each one keeps its own event stream while sharing sandbox s-1.
+ */
+private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
+    @Volatile
+    var resumed = false
+
+    /** Mirrors the server: a 409 means the sandbox needs a resume before the retry. */
+    @Volatile
+    var paused = false
+
+    /** Conversations the account already owns, as the search endpoint would return them. */
+    @Volatile
+    var serverConversations: List<String> = emptyList()
+
+    /** Older history the fake serves page by page. */
+    @Volatile
+    var historyTexts: List<String> = emptyList()
+
+    /** Per-conversation history; falls back to [historyTexts]. */
+    @Volatile
+    var historyByConversation: Map<String, List<String>> = emptyMap()
+
+    /** Makes one conversation's events endpoint slow, to exercise switch races. */
+    @Volatile
+    var eventsDelayMs: Map<String, Long> = emptyMap()
+
+    /** Makes the conversation list slow, to exercise refresh-versus-switch races. */
+    @Volatile
+    var listDelayMs: Long = 0
+
+    @Volatile
+    var pageSize: Int = 100
+
+    /** Simulates the socket and the REST catch-up delivering the same message twice. */
+    var duplicateEvents: Boolean = false
+
+    /** Reasoning-only events, the way the server emits the agent's "Thinking" text. */
+    @Volatile
+    var thinkingTexts: List<String> = emptyList()
+
+    /** Request log, so tests can assert ordering instead of guessing at timings. */
+    val requestLog: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    @Volatile
+    var memoryEnabled: Boolean = true
+
+    @Volatile
+    var memoryText: String = "pengguna menyukai jawaban ringkas"
+
+    @Volatile
+    var settingsPostFails: Boolean = false
+
+    /** Simulates a slow network so optimistic UI can be observed. */
+    @Volatile
+    var settingsDelayMs: Long = 0
+
+    val settingsBodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    private val sendFailures = ArrayDeque<Int>()
+
+    /** When true the server accepts the message but never echoes it back as an event. */
+    @Volatile
+    var suppressSendEcho: Boolean = false
+
+    /** When true DELETE /app-conversations/{id} answers 500. */
+    @Volatile
+    var deleteFails: Boolean = false
+
+    /** Answers 401 on the events endpoint once: a hiccup, not an expired session. */
+    @Volatile
+    var unauthorizedOnceOnEvents: Boolean = false
+    private val startIds = AtomicInteger(0)
+
+    val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val startBodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val sent: MutableMap<String, MutableList<String>> = Collections.synchronizedMap(mutableMapOf())
+
+    private fun isoSecond(epochSecond: Long): String =
+        java.time.LocalDateTime.ofEpochSecond(epochSecond, 0, java.time.ZoneOffset.UTC).toString() + "Z"
+
+    /** Adds an event that the next sync will see as brand new. */
+    fun addServerMessage(conversationId: String, text: String) {
+        sent.getOrPut(conversationId) { Collections.synchronizedList(mutableListOf()) }.add(text)
+    }
+
+    /** Echoes a just-sent message back with the agent label the real server sometimes uses. */
+    var echoAsAgent: Boolean = false
+
+    fun addAgentEcho(conversationId: String, text: String) {
+        val updated = historyByConversation.toMutableMap()
+        val list = (updated[conversationId] ?: historyTexts).toMutableList()
+        list += text
+        updated[conversationId] = list
+        historyByConversation = updated
+    }
+
+    fun failNextSend(code: Int) {
+        synchronized(sendFailures) { sendFailures.addLast(code) }
+    }
+
+    override fun dispatch(request: RecordedRequest): MockResponse {
+        val path = request.path.orEmpty()
+        calls.add("${request.method} $path")
+        return when {
+            path.startsWith("/api/v1/users/me") ->
+                json("""{"id":"u-1","email":"p@example.com"}""")
+
+            request.method == "POST" && path == "/api/v1/app-conversations" -> {
+                startBodies.add(request.body.readUtf8())
+                val n = startIds.incrementAndGet()
+                json("""{"id":"task-$n","status":"WORKING"}""")
+            }
+
+            path.startsWith("/api/v1/app-conversations/start-tasks") -> {
+                val taskId = path.substringAfter("ids=")
+                val n = taskId.removePrefix("task-").toIntOrNull() ?: 1
+                json(
+                    """[{"id":"$taskId","status":"READY","sandbox_id":"s-1",""" +
+                        """"app_conversation_id":"c-$n"}]""",
+                )
+            }
+
+            path == "/api/v1/settings" && request.method == "GET" -> json(
+                """{"enable_memory_context":$memoryEnabled,"memory_context":"$memoryText"}""",
+            )
+
+            path == "/api/v1/settings" && request.method == "POST" -> {
+                if (settingsDelayMs > 0) Thread.sleep(settingsDelayMs)
+                val body = request.body.readUtf8()
+                settingsBodies.add(body)
+                if (settingsPostFails) {
+                    MockResponse().setResponseCode(500).setBody("""{"detail":"boom"}""")
+                } else {
+                    memoryEnabled = body.contains("\"enable_memory_context\":true")
+                    json("""{"message":"Settings stored"}""")
+                }
+            }
+
+            request.method == "GET" && path.startsWith("/api/v1/app-conversations/search") -> {
+                requestLog += "list"
+                if (listDelayMs > 0) Thread.sleep(listDelayMs)
+                val items = serverConversations.mapIndexed { index, id ->
+                    """{"id":"$id","sandbox_id":"s-$id","sandbox_status":"RUNNING",""" +
+                        """"execution_status":"idle","title":"Judul $id",""" +
+                        """"created_at":"2026-11-24T00:00:0${index}Z",""" +
+                        """"updated_at":"2026-11-24T00:00:0${index}Z"}"""
+                }
+                json("""{"items":[${items.joinToString(",")}],"next_page_id":null}""")
+            }
+
+            request.method == "GET" && path.startsWith("/api/v1/app-conversations?ids=") -> {
+                val id = path.substringAfter("ids=")
+                json(conversationJson(id))
+            }
+
+            request.method == "DELETE" && path.startsWith("/api/v1/app-conversations/") ->
+                if (deleteFails) {
+                    MockResponse().setResponseCode(500).setBody("""{"detail":"boom"}""")
+                } else {
+                    json("""{"success":true}""")
+                }
+
+            request.method == "POST" && path.startsWith("/api/v1/sandboxes/") -> {
+                resumed = true
+                paused = false
+                json("{}")
+            }
+
+            path.contains("/send-message") -> {
+                val conversationId = path.substringAfter("/api/v1/app-conversations/")
+                    .substringBefore("/send-message")
+                val code = synchronized(sendFailures) { sendFailures.removeFirstOrNull() } ?: 200
+                if (code == 200) {
+                    runCatching {
+                        Json.parseToJsonElement(request.body.readUtf8())
+                            .jsonObject["content"]!!.jsonArray[0]
+                            .jsonObject["text"]!!.jsonPrimitive.contentOrNull
+                    }.getOrNull()?.let { text ->
+                        if (!suppressSendEcho) {
+                            sent.getOrPut(conversationId) { Collections.synchronizedList(mutableListOf()) }
+                                .add(text)
+                        }
+                        if (echoAsAgent) addAgentEcho(conversationId, text)
+                    }
+                    json("""{"success":true,"sandbox_status":"RUNNING"}""")
+                } else {
+                    if (code == 409) paused = true
+                    MockResponse().setResponseCode(code).setBody("""{"detail":"failure $code"}""")
+                }
+            }
+
+            path.contains("/events/search") -> {
+                if (unauthorizedOnceOnEvents) {
+                    unauthorizedOnceOnEvents = false
+                    return MockResponse().setResponseCode(401).setBody("""{"detail":"nope"}""")
+                }
+                val conversationId = path.substringAfter("/api/v1/conversation/").substringBefore("/events/search")
+                val pageId = path.substringAfter("page_id=", "").substringBefore("&").ifBlank { null }
+                    ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+                val incremental = path.contains("timestamp__gte=")
+                requestLog += "events:$conversationId"
+                eventsDelayMs[conversationId]?.let { Thread.sleep(it) }
+                json(eventsJson(conversationId, pageId, incremental))
+            }
+
+            else -> MockResponse().setResponseCode(404).setBody("{}")
+        }
+    }
+
+    /**
+     * Events ordered oldest first, then served the way the API does: newest page first when
+     * there is no cursor, oldest first when a cursor is supplied.
+     */
+    private fun eventsJson(conversationId: String, pageId: String?, incremental: Boolean): String {
+        data class Ev(val id: String, val ts: String, val json: String)
+
+        val events = mutableListOf<Ev>()
+        (historyByConversation[conversationId] ?: historyTexts).forEachIndexed { index, text ->
+            val ts = isoSecond(HISTORY_BASE + index)
+            val eventId = "hist-$conversationId-$index"
+            val body = """{"id":"$eventId","kind":"MessageEvent","source":"agent",""" +
+                """"timestamp":"$ts",""" +
+                """"llm_message":{"role":"assistant","content":[{"type":"text","text":"$text"}]}}"""
+            events += Ev(id = eventId, ts = ts, json = body)
+            if (duplicateEvents) {
+                events += Ev(
+                    id = "$eventId-copy",
+                    ts = ts,
+                    json = body.replace("\"id\":\"$eventId\"", "\"id\":\"$eventId-copy\""),
+                )
+            }
+        }
+        thinkingTexts.forEachIndexed { index, text ->
+            val ts = isoSecond(HISTORY_BASE + 5000 + index)
+            val eventId = "think-$conversationId-$index"
+            events += Ev(
+                id = eventId,
+                ts = ts,
+                json = """{"id":"$eventId","kind":"MessageEvent","source":"agent",""" +
+                    """"timestamp":"$ts","llm_message":{"role":"assistant","content":[],""" +
+                    """"reasoning_content":"$text"}}""",
+            )
+        }
+        val snapshot = sent[conversationId]?.toList().orEmpty()
+        snapshot.forEachIndexed { index, text ->
+            events += Ev(
+                id = "srv-$conversationId-user-${index + 1}",
+                ts = "2026-11-25T00:01:${(index + 1).toString().padStart(2, '0')}",
+                json = """{"id":"srv-$conversationId-user-${index + 1}","kind":"MessageEvent",""" +
+                    """"source":"user","timestamp":"2026-11-25T00:01:${(index + 1).toString().padStart(2, '0')}",""" +
+                    """"llm_message":{"role":"user","content":[{"type":"text","text":"$text"}]}}""",
+            )
+        }
+        events += Ev(
+            id = "srv-$conversationId-status",
+            ts = "2026-11-25T00:00:01",
+            json = """{"id":"srv-$conversationId-status","kind":"ConversationStateUpdateEvent",""" +
+                """"source":"environment","timestamp":"2026-11-25T00:00:01","key":"execution_status",""" +
+                """"value":"finished"}""",
+        )
+        events += Ev(
+            id = "srv-$conversationId-agent",
+            ts = "2026-11-25T00:00:02",
+            json = """{"id":"srv-$conversationId-agent","kind":"MessageEvent","source":"agent",""" +
+                """"timestamp":"2026-11-25T00:00:02","llm_message":{"role":"assistant",""" +
+                """"content":[{"type":"text","text":"balasan $conversationId"}]}}""",
+        )
+        val ordered = events.sortedBy { it.ts }
+
+        val page: List<Ev>
+        val nextPage: String?
+        if (incremental) {
+            page = ordered
+            nextPage = null
+        } else {
+            val endExclusive = pageId?.removePrefix("at:")?.toIntOrNull() ?: ordered.size
+            val start = maxOf(0, endExclusive - pageSize)
+            page = ordered.subList(start, endExclusive).asReversed()
+            nextPage = if (start > 0) "at:$start" else null
+        }
+        return buildJsonObject {
+            put("items", buildJsonArray { page.forEach { add(Json.parseToJsonElement(it.json)) } })
+            put("next_page_id", nextPage?.let { JsonPrimitive(it) } ?: JsonNull)
+        }.toString()
+    }
+
+    private companion object {
+        const val HISTORY_BASE = 1_700_000_000L
+    }
+
+    private fun conversationJson(id: String): String =
+        """[{"id":"$id","sandbox_id":"s-1","sandbox_status":"${if (paused) "PAUSED" else "RUNNING"}",""" +
+            """"execution_status":"finished","conversation_url":"$baseUrl/api/conversations/$id",""" +
+            """"session_api_key":null}]"""
+
+    private fun json(body: String): MockResponse = MockResponse()
+        .setResponseCode(200)
+        .addHeader("Content-Type", "application/json")
+        .setBody(body)
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ConversationRepositoryTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var api: FakeAgentApi
+    private lateinit var tokens: TokenStore
+    private lateinit var repo: ConversationRepository
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        api = FakeAgentApi(baseUrl = server.url("/").toString())
+        server.dispatcher = api
+
+        context = ApplicationProvider.getApplicationContext<Context>()
+        val client = ApiClient(baseUrl = server.url("/").toString())
+        tokens = TokenStore(context, MemorySecretBox())
+        repo = ConversationRepository(
+            context = context,
+            api = client,
+            tokens = tokens,
+            socket = SessionSocket(ApiClient.defaultClient(), ApiClient.defaultJson()),
+            isAppForeground = { true },
+            clock = System::currentTimeMillis,
+        )
+        repo.start()
+        repo.login("token-123")
+        await("signed in") { repo.state.value.phase == Phase.CHAT }
+        repo.newConversation()
+        await("conversation ready") {
+            repo.state.value.sandboxStatus == "RUNNING" && !repo.state.value.creating
+        }
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test
+    fun `agent reasoning is stored as thinking and never announced as a reply`() {
+        api.thinkingTexts = listOf("Saya periksa berkas dulu")
+        val replies = mutableListOf<String>()
+        val watcher = CoroutineScope(Dispatchers.Default).launch {
+            repo.agentReplies.collect { replies += it.text }
+        }
+        runBlocking { repo.syncNow() }
+        await("reasoning stored") {
+            repo.state.value.messages.any { it.kind == MessageKind.THINKING }
+        }
+        val thinking = repo.state.value.messages.first { it.kind == MessageKind.THINKING }
+        assertEquals("Saya periksa berkas dulu", thinking.text)
+        assertTrue(
+            "reasoning must not be announced as an agent reply",
+            replies.none { it.contains("periksa berkas") },
+        )
+        watcher.cancel()
+    }
+
+    @Test
+    fun `login loads conversations that already exist on the server`() {
+        api.serverConversations = listOf("srv-a", "srv-b")
+        repo.logout()
+        val created = startRequests()
+
+        repo.login("token-123")
+        await("server conversations listed") {
+            repo.state.value.conversations.map { it.id }.containsAll(listOf("srv-a", "srv-b"))
+        }
+
+        assertEquals("login must not spend quota", created, startRequests())
+        assertEquals(Screen.LIST, repo.state.value.screen)
+        val titles = repo.state.value.conversations.associate { it.id to it.title }
+        assertEquals("Judul srv-a", titles["srv-a"])
+        assertEquals("Judul srv-b", titles["srv-b"])
+    }
+
+    @Test
+    fun `the first conversation is created only on request`() {
+        val saved = tokens.load()
+        assertEquals("c-1", saved?.activeConversationId)
+        assertEquals(listOf("c-1"), saved?.conversations?.map { it.id })
+        assertEquals("u-1", saved?.userId)
+        assertEquals(1, startRequests())
+        val lookups = api.calls.filter { it.startsWith("GET /api/v1/app-conversations?ids=") }
+        assertTrue("later lookups use the server-assigned id: $lookups", lookups.last().endsWith("ids=c-1"))
+    }
+
+    @Test
+    fun `messages are sent on the existing conversation`() {
+        repo.send("halo agen")
+        await("first message sent") { sentCount() == 1 }
+        repo.send("pesan kedua")
+        await("second message sent") { sentCount() == 2 }
+
+        assertEquals("still one conversation", 1, startRequests())
+        val sendCalls = api.calls.filter { it.contains("/send-message") }
+        assertEquals(2, sendCalls.size)
+        assertTrue(sendCalls.all { it.startsWith("POST /api/v1/app-conversations/c-1/send-message") })
+    }
+
+    @Test
+    fun `server echo replaces the optimistic bubble and the agent reply shows up`() {
+        repo.send("halo agen")
+        await("agent reply visible") { repo.state.value.messages.any { it.text == "balasan c-1" } }
+        await("echo replaced the local bubble") {
+            repo.state.value.messages.any { it.id == "srv-c-1-user-1" } &&
+                repo.state.value.messages.none { it.id.startsWith("local-") }
+        }
+
+        val mine = repo.state.value.messages.filter { it.text == "halo agen" }
+        assertEquals(1, mine.size)
+        assertEquals("srv-c-1-user-1", mine.first().id)
+        assertTrue(repo.state.value.messages.none { it.id.startsWith("local-") })
+        assertEquals("finished", repo.state.value.executionStatus)
+    }
+
+    @Test
+    fun `a new conversation reuses the account sandbox and joins the list`() {
+        repo.newConversation()
+        await("second conversation active") { repo.state.value.activeConversationId == "c-2" }
+
+        assertEquals(listOf("c-2", "c-1"), repo.state.value.conversations.map { it.id })
+        assertEquals("c-2", tokens.load()?.activeConversationId)
+        assertEquals(2, startRequests())
+        val bodies = api.startBodies.toList()
+        assertTrue(
+            "every conversation asks for its own sandbox: $bodies",
+            bodies.all { it.contains("\"sandbox_id\":null") },
+        )
+    }
+
+    @Test
+    fun `memory settings come from the account`() {
+        await("memory settings loaded") { repo.state.value.memoryContext.isNotEmpty() }
+        assertTrue(repo.state.value.memoryEnabled)
+        assertEquals("pengguna menyukai jawaban ringkas", repo.state.value.memoryContext)
+    }
+
+    @Test
+    fun `turning memory off posts the setting and follows the server`() {
+        repo.setMemoryEnabled(false)
+        await("setting stored") { api.settingsBodies.isNotEmpty() }
+        assertTrue(
+            "partial payload: ${api.settingsBodies}",
+            api.settingsBodies.last().contains("\"enable_memory_context\":false"),
+        )
+        await("state follows") { !repo.state.value.memoryEnabled }
+    }
+
+    @Test
+    fun `the switch flips before the server answers`() {
+        api.settingsDelayMs = 600
+
+        repo.setMemoryEnabled(false)
+
+        // No waiting: the switch must already show the new value.
+        assertTrue("switch reacted immediately", !repo.state.value.memoryEnabled)
+        await("server confirms") { !repo.state.value.memoryBusy }
+    }
+
+    @Test
+    fun `rapid memory toggles settle on the last choice`() {
+        repo.setMemoryEnabled(false)
+        repo.setMemoryEnabled(true)
+
+        await("request sent") { api.settingsBodies.isNotEmpty() }
+        await("worker idle") { !repo.state.value.memoryBusy }
+
+        assertTrue("switch shows the last tap", repo.state.value.memoryEnabled)
+        assertTrue(
+            "server agrees with the switch: ${api.settingsBodies}",
+            api.memoryEnabled,
+        )
+    }
+
+    @Test
+    fun `a failed memory update is rolled back`() {
+        api.settingsPostFails = true
+        repo.setMemoryEnabled(false)
+        await("banner shown") { repo.state.value.banner?.contains("Gagal") == true }
+        assertTrue("switch stays on", repo.state.value.memoryEnabled)
+        assertTrue(!repo.state.value.memoryBusy)
+    }
+
+    @Test
+    fun `long history loads every page in chronological order`() {
+        api.historyTexts = (1..7).map { "lama $it" }
+        api.pageSize = 3
+
+        repo.newConversation()
+        await("second conversation active") { repo.state.value.activeConversationId == "c-2" }
+        await("every page merged") {
+            repo.state.value.messages.count { it.text.startsWith("lama ") } == 7
+        }
+
+        val history = repo.state.value.messages.filter { it.text.startsWith("lama ") }.map { it.text }
+        assertEquals("pages must not be stitched out of order", (1..7).map { "lama $it" }, history)
+        val stamps = repo.state.value.messages.map { it.timestampMs }
+        assertEquals("the whole list is chronological", stamps.sorted(), stamps)
+    }
+
+    @Test
+    fun `a cursor without a cache reloads the whole history`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val seeded = TokenStore(context, MemorySecretBox())
+        seeded.save(
+            TokenStore.Profile(
+                token = "token-123",
+                userId = "u-1",
+                conversations = listOf(
+                    dev.rollink.chat.domain.ConversationMeta(
+                        id = "c-1",
+                        title = "Lama",
+                        lastEventTs = 9_999_999_999_999,
+                    ),
+                ),
+                activeConversationId = "c-1",
+                cursorVersion = 2,
+            ),
+        )
+        api.historyTexts = listOf("lama satu", "lama dua")
+
+        val fresh = ConversationRepository(
+            context = context,
+            api = ApiClient(baseUrl = server.url("/").toString()),
+            tokens = seeded,
+            socket = SessionSocket(ApiClient.defaultClient(), ApiClient.defaultJson()),
+            isAppForeground = { true },
+            clock = System::currentTimeMillis,
+        )
+        fresh.start()
+
+        await("history reloaded despite the stale cursor") {
+            fresh.state.value.messages.count { it.text.startsWith("lama ") } == 2
+        }
+    }
+
+    @Test
+    fun `a draft typed just before switching stays with its own conversation`() {
+        await("c-1 ready") { repo.state.value.activeConversationId == "c-1" }
+
+        // Typed, then switched away inside the 500 ms debounce window.
+        repo.setDraft("untuk c-1")
+        repo.newConversation()
+        await("c-2 active") { repo.state.value.activeConversationId == "c-2" }
+
+        await("c-1 kept its own draft") {
+            repo.state.value.conversations.any { it.id == "c-1" && it.draft == "untuk c-1" }
+        }
+        assertTrue(
+            "the draft must not leak onto the other conversation: " +
+                repo.state.value.conversations.map { it.id to it.draft },
+            repo.state.value.conversations.none { it.id == "c-2" && it.draft == "untuk c-1" },
+        )
+    }
+
+    @Test
+    fun `a single 401 does not sign the user out`() {
+        api.unauthorizedOnceOnEvents = true
+
+        kotlinx.coroutines.runBlocking { repo.syncNow() }
+
+        await("a retry hint is shown") {
+            repo.state.value.banner?.contains("menolak sesi sementara") == true
+        }
+        assertEquals(
+            "a hiccup must not wipe the token",
+            Phase.CHAT,
+            repo.state.value.phase,
+        )
+        assertTrue("the session must still be usable", repo.isSignedIn())
+    }
+
+    @Test
+    fun `older messages can be loaded on demand`() {
+        api.historyTexts = (1..1_501).map { "sejarah $it" }
+        runBlocking { repo.syncNow() }
+        await("history stored") { repo.state.value.messages.size >= 1_500 }
+
+        // Re-open so the screen applies its bounded window to the stored history. Switching
+        // away first is required: opening the conversation that is already active is a no-op.
+        repo.newConversation()
+        await("switched away") { repo.state.value.activeConversationId == "c-2" }
+        repo.openConversation("c-1")
+        await("window applied") { repo.state.value.moreHistoryAvailable }
+
+        val before = repo.state.value.messages.size
+        repo.loadOlderMessages()
+        val deadline = System.currentTimeMillis() + 3_000
+        while (System.currentTimeMillis() < deadline && repo.state.value.messages.size == before) {
+            Thread.sleep(25)
+        }
+        val dir = java.io.File(context.filesDir, "chat")
+        assertTrue(
+            "loadOlder did nothing: before=$before after=${repo.state.value.messages.size} " +
+                "more=${repo.state.value.moreHistoryAvailable} " +
+                "files=${dir.listFiles()?.joinToString { "${it.name}:${it.readLines().size}" }}",
+            repo.state.value.messages.size > before,
+        )
+        assertFalse(
+            "after loading everything the offer must disappear",
+            repo.state.value.moreHistoryAvailable,
+        )
+    }
+
+    @Test
+    fun `a double tap on send delivers the message once`() {
+        repo.send("halo agen")
+        repo.send("halo agen")
+
+        await("delivered") { api.sent["c-1"]?.contains("halo agen") == true }
+        // Give a second delivery the chance to show up before asserting the count.
+        Thread.sleep(500)
+        assertEquals(
+            "the same message must not be delivered twice: ${api.sent["c-1"]}",
+            1,
+            api.sent["c-1"]?.count { it == "halo agen" } ?: 0,
+        )
+    }
+
+    @Test
+    fun `a message kept by the agent's identical text is not deleted`() {
+        // The server accepted the message but its echo never arrived, so the bubble stays
+        // optimistic; later the agent itself says the same word.
+        api.suppressSendEcho = true
+        repo.send("ok")
+        await("local bubble delivered") {
+            repo.state.value.messages.any {
+                it.id.startsWith("local-") && it.text == "ok" && it.state == SendState.SENT
+            }
+        }
+
+        api.historyByConversation = mapOf("c-1" to listOf("ok"))
+        kotlinx.coroutines.runBlocking { repo.syncNow() }
+
+        await("agent message arrived") {
+            repo.state.value.messages.any { !it.id.startsWith("local-") && it.text == "ok" }
+        }
+        assertTrue(
+            "the user's own message disappeared: " +
+                repo.state.value.messages.map { "${it.id}/${it.state}/${it.text}" },
+            repo.state.value.messages.any {
+                it.id.startsWith("local-") && it.text == "ok" && it.state == SendState.SENT
+            },
+        )
+    }
+
+    @Test
+    fun `a failed delete keeps the conversation and explains itself`() {
+        api.deleteFails = true
+        val id = repo.state.value.activeConversationId ?: "c-1"
+
+        repo.deleteConversation(id)
+
+        await("banner explains the failure") {
+            repo.state.value.banner?.contains("Gagal menghapus") == true
+        }
+        assertTrue(
+            "a row the server still has must stay in the list",
+            repo.state.value.conversations.any { it.id == id },
+        )
+    }
+
+    @Test
+    fun `logging out removes the stored transcripts`() {
+        await("history stored") { repo.state.value.messages.isNotEmpty() }
+        val dir = java.io.File(context.filesDir, "chat")
+        assertTrue("precondition: history exists", dir.exists() && dir.listFiles()?.isNotEmpty() == true)
+
+        repo.logout()
+
+        assertTrue(
+            "signed-out device kept the transcripts: ${dir.list()?.toList()}",
+            !dir.exists() || dir.listFiles().orEmpty().isEmpty(),
+        )
+    }
+
+    @Test
+    fun `a draft survives leaving and reopening the conversation`() {
+        await("first conversation ready") { repo.state.value.activeConversationId == "c-1" }
+
+        repo.setDraft("setengah kalimat")
+        // The save is debounced, so wait for the store rather than for the in-memory state.
+        await("draft saved") {
+            repo.state.value.conversations.any { it.id == "c-1" && it.draft == "setengah kalimat" }
+        }
+
+        repo.showList()
+
+        repo.openConversation("c-1")
+        await("draft restored") { repo.state.value.draft == "setengah kalimat" }
+    }
+
+    @Test
+    fun `a refresh of the conversation list does not drop the draft`() {
+        await("first conversation ready") { repo.state.value.activeConversationId == "c-1" }
+        repo.setDraft("jangan hilang")
+        await("draft saved") {
+            repo.state.value.conversations.any { it.id == "c-1" && it.draft == "jangan hilang" }
+        }
+
+        // Going back to the list refreshes it from the server; that merge used to rebuild every
+        // row without the draft and silently throw the typing away.
+        api.serverConversations = listOf("c-1")
+        repo.showList()
+        await("list refreshed from the server without dropping the draft") {
+            repo.state.value.conversations.any {
+                it.id == "c-1" && it.title == "Judul c-1" && it.draft == "jangan hilang"
+            }
+        }
+
+        repo.openConversation("c-1")
+        await("draft survived the list refresh") { repo.state.value.draft == "jangan hilang" }
+    }
+
+    @Test
+    fun `drafts are kept per conversation`() {
+        await("first conversation ready") { repo.state.value.activeConversationId == "c-1" }
+        repo.setDraft("untuk c-1")
+        await("first draft saved") {
+            repo.state.value.conversations.any { it.id == "c-1" && it.draft == "untuk c-1" }
+        }
+
+        repo.newConversation()
+        await("second conversation active") { repo.state.value.activeConversationId == "c-2" }
+        assertTrue("a fresh conversation starts empty", repo.state.value.draft.isEmpty())
+
+        repo.setDraft("untuk c-2")
+        await("second draft saved") {
+            repo.state.value.conversations.any { it.id == "c-2" && it.draft == "untuk c-2" }
+        }
+
+        repo.openConversation("c-1")
+        runCatching {
+            await("c-1 draft back", timeoutMs = 1500) { repo.state.value.draft == "untuk c-1" }
+        }.onFailure {
+            println("DEBUG drafts state=" + repo.state.value.conversations.map { "${it.id}=${it.draft}" })
+            println("DEBUG profile=" + tokens.load()?.conversations?.map { "${it.id}=${it.draft}" })
+            println("DEBUG active=${repo.state.value.activeConversationId} draft='${repo.state.value.draft}'")
+            throw it
+        }
+        repo.openConversation("c-2")
+        await("c-2 draft back") { repo.state.value.draft == "untuk c-2" }
+    }
+
+    @Test
+    fun `conversations keep separate memories`() {
+        repo.newConversation()
+        await("second conversation active") { repo.state.value.activeConversationId == "c-2" }
+        await("second reply") { repo.state.value.messages.any { it.text == "balasan c-2" } }
+
+        repo.openConversation("c-1")
+        await("first conversation active") { repo.state.value.activeConversationId == "c-1" }
+        await("first reply") { repo.state.value.messages.any { it.text == "balasan c-1" } }
+        assertTrue(
+            "c-2 history must not leak into c-1: ${repo.state.value.messages.map { it.text }}",
+            repo.state.value.messages.none { it.text == "balasan c-2" },
+        )
+
+        repo.openConversation("c-2")
+        await(
+            "back on second: active=${repo.state.value.activeConversationId} " +
+                "convs=${repo.state.value.conversations.map { it.id }} calls=${api.calls}",
+        ) { repo.state.value.activeConversationId == "c-2" }
+        await("second reply again") { repo.state.value.messages.any { it.text == "balasan c-2" } }
+        assertTrue(repo.state.value.messages.none { it.text == "balasan c-1" })
+    }
+
+    @Test
+    fun `deleting a conversation removes it locally and on the server`() {
+        repo.newConversation()
+        await("second conversation active") { repo.state.value.activeConversationId == "c-2" }
+
+        repo.deleteConversation("c-2")
+        await(
+            "removed from list: convs=${repo.state.value.conversations.map { it.id }} " +
+                "calls=${api.calls}",
+        ) { repo.state.value.conversations.none { it.id == "c-2" } }
+        assertEquals("c-1", repo.state.value.activeConversationId)
+        assertTrue(
+            "DELETE was issued: ${api.calls}",
+            api.calls.any { it == "DELETE /api/v1/app-conversations/c-2" },
+        )
+        assertEquals(listOf("c-1"), tokens.load()?.conversations?.map { it.id })
+    }
+
+    @Test
+    fun `conflict 409 resumes the sandbox and retries`() {
+        api.failNextSend(409)
+        repo.send("setelah resume")
+        await("message sent after resume", 30_000) { sentCount() == 1 }
+        assertTrue("sandbox resume was called; calls=${api.calls}", api.resumed)
+    }
+
+    @Test
+    fun `gone 410 marks the message failed and offers a new session`() {
+        api.failNextSend(410)
+        repo.send("pesan yang hilang")
+        await("message failed") {
+            repo.state.value.messages.any { it.text == "pesan yang hilang" && it.state == SendState.FAILED }
+        }
+        assertTrue(repo.state.value.banner?.contains("sesi baru") == true)
+    }
+
+    private fun sentCount(): Int = repo.state.value.messages.count { it.mine && it.state == SendState.SENT }
+
+    private fun startRequests(): Int = api.calls.count { it == "POST /api/v1/app-conversations" }
+
+    @Test
+    fun `switching conversation shows the new history and never the old one`() {
+        api.historyByConversation = mapOf(
+            "c-1" to listOf("riwayat satu"),
+            "c-2" to listOf("riwayat dua"),
+        )
+        // setUp already opened c-1; create the second one so both exist in the list.
+        repo.newConversation()
+        await("c-2 ready") { repo.state.value.activeConversationId == "c-2" }
+
+        repo.openConversation("c-1")
+        await("c-1 history") { repo.state.value.messages.any { it.text == "riwayat satu" } }
+
+        repo.openConversation("c-2")
+
+        // The tap itself must clear the transcript: old text under a new title is a lie.
+        assertTrue(
+            "old transcript still on screen: ${repo.state.value.messages.map { it.text }}",
+            repo.state.value.messages.none { it.text == "riwayat satu" },
+        )
+        await("c-2 history") { repo.state.value.messages.any { it.text == "riwayat dua" } }
+        assertTrue(repo.state.value.messages.none { it.text == "riwayat satu" })
+    }
+
+    @Test
+    fun `a slow answer for the previous conversation cannot leak into the new one`() {
+        api.historyByConversation = mapOf(
+            "c-1" to listOf("bocor dari satu"),
+            "c-2" to listOf("milik dua"),
+        )
+        repo.newConversation()
+        await("c-2 ready") { repo.state.value.activeConversationId == "c-2" }
+        repo.openConversation("c-1")
+        await("c-1 loaded") { repo.state.value.messages.any { it.text == "bocor dari satu" } }
+
+        // A sync for c-1 that answers only after the user has moved on, carrying an event
+        // this device has never stored — exactly what leaks in the real bug.
+        api.eventsDelayMs = mapOf("c-1" to 900L)
+        val slow = Thread { kotlinx.coroutines.runBlocking { repo.syncNow() } }
+        slow.start()
+        Thread.sleep(200)
+        api.addServerMessage("c-1", "bocor dari satu")
+        Thread.sleep(100)
+        repo.openConversation("c-2")
+
+        await("c-2 loaded") { repo.state.value.messages.any { it.text == "milik dua" } }
+        slow.join(4_000)
+
+        assertTrue(
+            "stale answer leaked into the transcript: ${repo.state.value.messages.map { it.text }}",
+            repo.state.value.messages.none { it.text == "bocor dari satu" },
+        )
+        val stored = runBlocking { EventStore(context, "c-2").load() }.map { it.text }
+        assertTrue("c-2 store was polluted: $stored", stored.none { it == "bocor dari satu" })
+    }
+
+    @Test
+    fun `a list refresh started before a switch cannot restore the old title`() {
+        api.historyByConversation = mapOf(
+            "c-1" to listOf("isi satu"),
+            "c-2" to listOf("isi dua"),
+        )
+        repo.newConversation()
+        await("c-2 ready") { repo.state.value.activeConversationId == "c-2" }
+        api.serverConversations = listOf("c-1", "c-2")
+        repo.showList()
+        await("titles from server") {
+            repo.state.value.conversations.any { it.id == "c-1" && it.title == "Judul c-1" }
+        }
+
+        // A refresh that answers only after the user opened the other conversation.
+        api.listDelayMs = 800
+        repo.showList()
+        Thread.sleep(200)
+        repo.openConversation("c-1")
+        await("c-1 active") { repo.state.value.activeConversationId == "c-1" }
+        Thread.sleep(1_400)
+
+        val state = repo.state.value
+        assertEquals("c-1", state.activeConversationId)
+        assertEquals(
+            "header would show the wrong conversation",
+            "Judul c-1",
+            state.conversations.first { it.id == state.activeConversationId }.title,
+        )
+    }
+
+    @Test
+    fun `a sent message echoed twice under different labels is shown once`() {
+        api.echoAsAgent = true
+        repo.openConversation("c-1")
+        await("conversation ready") { repo.state.value.messages.isNotEmpty() }
+
+        repo.send("halo")
+
+        await("echo arrived") { api.sent["c-1"]?.contains("halo") == true }
+        Thread.sleep(500)
+
+        assertEquals(
+            "one bubble, whichever label the echo carries",
+            1,
+            repo.state.value.messages.count { it.text == "halo" },
+        )
+    }
+
+    @Test
+    fun `the same message delivered twice is shown once`() {
+        api.duplicateEvents = true
+        api.historyByConversation = mapOf("c-1" to listOf("halo", "apa kabar"))
+
+        repo.openConversation("c-1")
+        await("history loaded") {
+            repo.state.value.messages.count { it.text == "halo" } == 1 &&
+                repo.state.value.messages.count { it.text == "apa kabar" } == 1
+        }
+        // Give the duplicate a chance to arrive late before asserting the count.
+        Thread.sleep(400)
+
+        assertEquals(
+            "each message exactly once",
+            listOf("halo", "apa kabar"),
+            repo.state.value.messages.map { it.text }.filter { it == "halo" || it == "apa kabar" },
+        )
+    }
+
+    @Test
+    fun `a renamed conversation keeps its title after a list refresh`() {
+        // The server still answers with its own title ("Judul c-1") for the same id.
+        api.serverConversations = mutableListOf("c-1")
+        repo.renameConversation("c-1", "Riset harga kopi")
+        assertEquals("Riset harga kopi", repo.state.value.conversations.first { it.id == "c-1" }.title)
+
+        api.requestLog.clear()
+        repo.showList()
+        await("list requested again") { api.requestLog.any { it == "list" } }
+        // Give the merge a moment to land before checking that it changed nothing.
+        Thread.sleep(500)
+        assertEquals(
+            "the server title must not win over the chosen one",
+            "Riset harga kopi",
+            repo.state.value.conversations.first { it.id == "c-1" }.title,
+        )
+    }
+
+    @Test
+    fun `a message sent on a brand new conversation appears once`() {
+        // First install: the profile knows nothing yet, so this is a cold conversation.
+        repo.logout()
+        repo.login("token-123")
+        await("signed in") { repo.state.value.phase == Phase.CHAT }
+        repo.newConversation()
+        await("new conversation active") { repo.state.value.activeConversationId == "c-2" }
+
+        repo.send("halo dunia")
+        await("delivered") {
+            repo.state.value.messages.any { it.text == "halo dunia" && it.state == SendState.SENT }
+        }
+        await("server echo absorbed", timeoutMs = 8_000) {
+            repo.state.value.messages.count { it.text == "halo dunia" } == 1 &&
+                repo.state.value.messages.none { it.id.startsWith("local-") }
+        }
+
+        assertEquals(
+            "the server received exactly one message",
+            listOf("halo dunia"),
+            api.sent["c-2"],
+        )
+        assertEquals(
+            "one bubble on screen",
+            1,
+            repo.state.value.messages.count { it.text == "halo dunia" },
+        )
+    }
+
+    @Test
+    fun `a long history paints its newest page before the rest arrives`() {
+        api.historyByConversation = mapOf("c-1" to (1..1_800).map { "pesan $it" })
+        repo.newConversation()
+        await("c-2 ready") { repo.state.value.activeConversationId == "c-2" }
+        api.eventsDelayMs = mapOf("c-1" to 60L)
+        // Drop the cache so opening c-1 is a cold backfill of 20 pages.
+        coldStart("c-1")
+
+        repo.openConversation("c-1")
+        await("first message on screen") { repo.state.value.messages.isNotEmpty() }
+
+        val pagesBeforeFirstMessage = api.requestLog.count { it == "events:c-1" }
+        // The point is progressive painting, not an exact page count: the first page must be
+        // on screen long before the 20-page backfill finishes, even on a loaded machine.
+        assertTrue(
+            "waited for $pagesBeforeFirstMessage of 20 pages before showing anything",
+            pagesBeforeFirstMessage < 10,
+        )
+        await("whole history") { repo.state.value.messages.size >= 1_800 }
+        val numbers = repo.state.value.messages.mapNotNull { it.text.removePrefix("pesan ").toIntOrNull() }
+        assertEquals("history must stay chronological", (1..1_800).toList(), numbers)
+    }
+
+    @Test
+    fun `opening another conversation does not wait for the previous download`() {
+        api.historyByConversation = mapOf(
+            "c-1" to (1..1_800).map { "pesan $it" },
+            "c-2" to listOf("isi dua"),
+        )
+        repo.newConversation()
+        await("c-2 ready") { repo.state.value.activeConversationId == "c-2" }
+        api.eventsDelayMs = mapOf("c-1" to 60L)
+        coldStart("c-1")
+
+        repo.openConversation("c-1")
+        await("c-1 download started") { api.requestLog.any { it == "events:c-1" } }
+        repo.openConversation("c-2")
+        await("c-2 shows its history", timeoutMs = 8_000) {
+            repo.state.value.messages.any { it.text == "isi dua" }
+        }
+
+        val firstC2 = api.requestLog.indexOfFirst { it == "events:c-2" }
+        val c1PagesBefore = api.requestLog.take(firstC2).count { it == "events:c-1" }
+        assertTrue("c-2 waited behind $c1PagesBefore pages of c-1", c1PagesBefore <= 3)
+    }
+
+    /**
+     * Switches away and deletes the stored history, so the next open is a cold backfill:
+     * an empty cache makes the repository reset its cursor and walk every page.
+     */
+    private fun coldStart(conversationId: String) {
+        val other = repo.state.value.conversations.firstOrNull { it.id != conversationId }?.id
+        requireNotNull(other) { "a second conversation is needed to leave $conversationId" }
+        repo.openConversation(other)
+        await("left $conversationId") { repo.state.value.activeConversationId == other }
+        context.filesDir.resolve("chat").resolve("$conversationId.jsonl").delete()
+        api.requestLog.clear()
+    }
+
+    private fun await(reason: String, timeoutMs: Long = 20_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return
+            Thread.sleep(25)
+        }
+        throw AssertionError("timeout waiting for: $reason")
+    }
+}
