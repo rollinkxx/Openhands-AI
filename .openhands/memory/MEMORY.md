@@ -15,7 +15,8 @@
   hijau. APK `dist/agentic-ai-0.4.5.apk` 1.605.151 byte, sha256
   `43823d0b9352b0b927a5303108d3ea9ce7ec4b2a79b0f7b241d5a87336529a62`; ter-sign v2 + zipalign.
   Dipasang dan dijalankan di emulator API 34 tanpa `FATAL` dari proses app (satu FATAL Gmail
-  sistem tidak terkait). Mirror: `scripts/serve_apk.py` port 12000.
+  sistem tidak terkait). Mirror: `scripts/serve_apk.py` di port 12000 **dan** 12001, dijaga
+  `dist/watch.sh`; jalankan dengan `setsid` karena `nohup ... &` mati saat perintah selesai.
 - **Koreksi istilah**: "hapus ActivityChip" di catatan 0.4.0/2026-11-26 merujuk chip daftar
   percakapan; 0.4.5 mengembalikan chip aktivitas **di transkrip** sebagai pengganti penalaran.
 ## rollink-chat / Agentic AI (2026-11-25)
