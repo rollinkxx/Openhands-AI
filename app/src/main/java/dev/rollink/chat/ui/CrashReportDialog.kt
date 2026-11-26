@@ -22,12 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import dev.rollink.chat.R
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.util.CrashReporter
 
@@ -54,7 +56,7 @@ fun CrashReportDialog(onDismiss: () -> Unit) {
                 .padding(20.dp),
         ) {
             BasicText(
-                text = "Laporan masalah",
+                text = stringResource(R.string.report_title),
                 style = TextStyle(
                     color = palette.textPrimary,
                     fontSize = 18.sp,
@@ -64,17 +66,15 @@ fun CrashReportDialog(onDismiss: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             if (report == null) {
                 BasicText(
-                    text = "Tidak ada laporan crash yang tersimpan. Aplikasi ini tidak mengirim " +
-                        "data apa pun ke server; laporan hanya dibuat di perangkat saat aplikasi " +
-                        "berhenti mendadak.",
+                    text = stringResource(R.string.report_empty),
                     style = TextStyle(color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
                 )
             } else {
                 BasicText(
                     text = if (count > 1) {
-                        "$count laporan tersimpan, yang terbaru ditampilkan."
+                        stringResource(R.string.report_count_plural, count)
                     } else {
-                        "Laporan terbaru:"
+                        stringResource(R.string.report_latest)
                     },
                     style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
                 )
@@ -97,37 +97,45 @@ fun CrashReportDialog(onDismiss: () -> Unit) {
                     )
                 }
                 BasicText(
-                    text = "Token, email, dan nilai panjang yang mirip kunci sudah dihapus otomatis.",
+                    text = stringResource(R.string.report_redacted_note),
                     modifier = Modifier.padding(top = 8.dp),
                     style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
                 )
             }
             Spacer(Modifier.height(14.dp))
+            val shareSubject = stringResource(R.string.report_share_subject)
+            val shareChooser = stringResource(R.string.report_share_chooser)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (report != null) {
-                    TextAction(label = "Bagikan", onClick = {
+                    TextAction(label = stringResource(R.string.report_share), onClick = {
                         val send = Intent(Intent.ACTION_SEND)
                             .setType("text/plain")
-                            .putExtra(Intent.EXTRA_SUBJECT, "Laporan masalah Agentic AI")
+                            .putExtra(Intent.EXTRA_SUBJECT, shareSubject)
                             .putExtra(Intent.EXTRA_TEXT, report)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         runCatching {
-                            context.startActivity(Intent.createChooser(send, "Bagikan laporan"))
+                            context.startActivity(
+                                Intent.createChooser(send, shareChooser),
+                            )
                         }
                     })
-                    TextAction(label = "Salin", onClick = {
+                    TextAction(label = stringResource(R.string.action_copy), onClick = {
                         clipboard.setText(AnnotatedString(report.orEmpty()))
                     })
-                    TextAction(label = "Hapus", color = palette.danger, onClick = {
-                        reporter.clear()
-                        report = null
-                    })
+                    TextAction(
+                        label = stringResource(R.string.action_delete),
+                        color = palette.danger,
+                        onClick = {
+                            reporter.clear()
+                            report = null
+                        },
+                    )
                 }
                 Box(modifier = Modifier.weight(1f))
-                TextAction(label = "Tutup", onClick = onDismiss)
+                TextAction(label = stringResource(R.string.action_close), onClick = onDismiss)
             }
         }
     }

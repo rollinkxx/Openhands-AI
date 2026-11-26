@@ -18,10 +18,10 @@ class Notifications(private val context: Context) {
 
         val service = NotificationChannel(
             CHANNEL_SERVICE,
-            "Koneksi latar",
+            context.getString(R.string.notif_channel_service),
             NotificationManager.IMPORTANCE_MIN,
         ).apply {
-            description = "Menjaga pesan masuk saat aplikasi ditutup."
+            description = context.getString(R.string.notif_channel_service_desc)
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
@@ -29,10 +29,10 @@ class Notifications(private val context: Context) {
 
         val replies = NotificationChannel(
             CHANNEL_REPLIES,
-            "Balasan agen",
+            context.getString(R.string.notif_channel_replies),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Notifikasi saat agen mengirim balasan."
+            description = context.getString(R.string.notif_channel_replies_desc)
             setSound(null, null)
             enableVibration(false)
         }
@@ -43,8 +43,8 @@ class Notifications(private val context: Context) {
 
     fun serviceNotification(): Notification = NotificationCompat.Builder(context, CHANNEL_SERVICE)
         .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle("Agentic AI")
-        .setContentText("Terhubung ke agen")
+        .setContentTitle(context.getString(R.string.app_name))
+        .setContentText(context.getString(R.string.notif_connected))
         .setPriority(NotificationCompat.PRIORITY_MIN)
         .setSilent(true)
         .setShowWhen(false)

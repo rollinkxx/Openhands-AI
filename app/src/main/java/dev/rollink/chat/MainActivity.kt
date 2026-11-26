@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -156,7 +157,7 @@ private fun Splash() {
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
-            text = "Agentic AI",
+            text = stringResource(R.string.app_name),
             style = TextStyle(
                 color = palette.textOnBrand,
                 fontSize = 24.sp,

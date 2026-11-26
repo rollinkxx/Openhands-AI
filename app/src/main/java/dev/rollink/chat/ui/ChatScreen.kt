@@ -40,12 +40,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.EchoRules
@@ -227,9 +229,9 @@ fun ChatScreen(
                         style = TextStyle(color = palette.textSecondary, fontSize = 12.sp, lineHeight = 16.sp),
                     )
                     if (state.conversationGone) {
-                        TextAction(label = "Mulai sesi baru", onClick = onStartFresh)
+                        TextAction(label = stringResource(R.string.chat_banner_new_session), onClick = onStartFresh)
                     } else {
-                        TextAction(label = "Tutup", onClick = onDismissBanner)
+                        TextAction(label = stringResource(R.string.action_close), onClick = onDismissBanner)
                     }
                 }
             }
@@ -240,7 +242,7 @@ fun ChatScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(
-                        text = "Memuat riwayat…",
+                        text = stringResource(R.string.chat_loading_history),
                         style = TextStyle(color = palette.textSecondary, fontSize = 14.sp),
                     )
                 }
@@ -253,7 +255,7 @@ fun ChatScreen(
                 ) {
                     Column {
                         BasicText(
-                            text = "Mulai percakapan",
+                            text = stringResource(R.string.chat_empty_title),
                             style = TextStyle(
                                 color = palette.textPrimary,
                                 fontSize = 18.sp,
@@ -261,8 +263,7 @@ fun ChatScreen(
                             ),
                         )
                         BasicText(
-                            text = "Tulis tugas untuk agen. Balasan mengalir langsung dan percakapan " +
-                                "ini tetap sama setiap kali aplikasi dibuka.",
+                            text = stringResource(R.string.chat_empty_body),
                             modifier = Modifier.padding(top = 8.dp),
                             style = TextStyle(color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
                         )
@@ -280,7 +281,7 @@ fun ChatScreen(
                         if (state.moreHistoryAvailable) {
                             item(key = "older") {
                                 TextAction(
-                                    label = "Muat pesan lama",
+                                    label = stringResource(R.string.chat_load_older),
                                     onClick = onLoadOlder,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                 )
@@ -423,7 +424,7 @@ private fun ThinkingDialog(text: String, time: String, onDismiss: () -> Unit) {
                 .padding(18.dp),
         ) {
             BasicText(
-                text = "Penalaran agen",
+                text = stringResource(R.string.chat_reasoning_title),
                 style = TextStyle(
                     color = palette.textPrimary,
                     fontSize = 16.sp,
@@ -455,7 +456,11 @@ private fun ThinkingDialog(text: String, time: String, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextAction(label = "Tutup", onClick = onDismiss, color = palette.textSecondary)
+                TextAction(
+                    label = stringResource(R.string.action_close),
+                    onClick = onDismiss,
+                    color = palette.textSecondary,
+                )
             }
         }
     }
@@ -488,7 +493,7 @@ private fun MessageSelectSheet(text: String, onCopyAll: () -> Unit, onDismiss: (
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
         ) {
             BasicText(
-                text = "Pilih teks",
+                text = stringResource(R.string.chat_selection_title),
                 style = TextStyle(
                     color = palette.textPrimary,
                     fontSize = 16.sp,
@@ -496,8 +501,7 @@ private fun MessageSelectSheet(text: String, onCopyAll: () -> Unit, onDismiss: (
                 ),
             )
             BasicText(
-                text = "Semua teks sudah terpilih. Geser pegangan untuk memilih sebagian, " +
-                    "lalu ketuk Salin pada menu sistem.",
+                text = stringResource(R.string.chat_selection_body),
                 modifier = Modifier.padding(top = 6.dp),
                 style = TextStyle(color = palette.textSecondary, fontSize = 12.sp, lineHeight = 16.sp),
             )
@@ -525,8 +529,12 @@ private fun MessageSelectSheet(text: String, onCopyAll: () -> Unit, onDismiss: (
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextAction(label = "Salin semua", onClick = onCopyAll)
-                TextAction(label = "Tutup", onClick = onDismiss, color = palette.textSecondary)
+                TextAction(label = stringResource(R.string.action_copy_all), onClick = onCopyAll)
+                TextAction(
+                    label = stringResource(R.string.action_close),
+                    onClick = onDismiss,
+                    color = palette.textSecondary,
+                )
             }
         }
     }

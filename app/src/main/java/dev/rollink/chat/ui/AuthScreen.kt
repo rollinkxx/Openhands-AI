@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.BuildConfig
+import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.ui.components.PrimaryButton
 import dev.rollink.chat.ui.components.TextAction
@@ -53,7 +55,7 @@ fun AuthScreen(state: ChatUiState, onLogin: (String) -> Unit, modifier: Modifier
                 .padding(horizontal = 24.dp, vertical = 28.dp),
         ) {
             BasicText(
-                text = "Agentic AI",
+                text = stringResource(R.string.app_name),
                 style = TextStyle(
                     color = palette.textOnBrand,
                     fontSize = 26.sp,
@@ -61,7 +63,7 @@ fun AuthScreen(state: ChatUiState, onLogin: (String) -> Unit, modifier: Modifier
                 ),
             )
             BasicText(
-                text = "Masuk dengan token OpenHands Anda",
+                text = stringResource(R.string.auth_subtitle),
                 style = TextStyle(color = palette.textOnBrand, fontSize = 13.sp),
             )
         }
@@ -75,7 +77,7 @@ fun AuthScreen(state: ChatUiState, onLogin: (String) -> Unit, modifier: Modifier
                 .padding(24.dp),
         ) {
             BasicText(
-                text = "Token API",
+                text = stringResource(R.string.auth_token_label),
                 style = TextStyle(
                     color = palette.textSecondary,
                     fontSize = 13.sp,
@@ -103,7 +105,7 @@ fun AuthScreen(state: ChatUiState, onLogin: (String) -> Unit, modifier: Modifier
                         Box(modifier = Modifier.padding(vertical = 10.dp)) {
                             if (token.isEmpty()) {
                                 BasicText(
-                                    text = "Tempel token di sini",
+                                    text = stringResource(R.string.auth_token_hint),
                                     style = TextStyle(color = palette.textSecondary, fontSize = 15.sp),
                                 )
                             }
@@ -112,15 +114,13 @@ fun AuthScreen(state: ChatUiState, onLogin: (String) -> Unit, modifier: Modifier
                     },
                 )
                 TextAction(
-                    label = "Tempel",
+                    label = stringResource(R.string.auth_paste),
                     onClick = { clipboard.getText()?.text?.let { token = it.trim() } },
                 )
             }
             Spacer(Modifier.height(10.dp))
             BasicText(
-                text = "Token disimpan terenkripsi dengan Android Keystore di perangkat ini dan " +
-                    "tidak pernah dikirim ke pihak lain. Buat atau ganti token di app.all-hands.dev " +
-                    "-> Settings -> API Keys.",
+                text = stringResource(R.string.auth_keystore_note),
                 style = TextStyle(color = palette.textSecondary, fontSize = 12.sp, lineHeight = 17.sp),
             )
 
@@ -134,20 +134,23 @@ fun AuthScreen(state: ChatUiState, onLogin: (String) -> Unit, modifier: Modifier
 
             Spacer(Modifier.height(22.dp))
             PrimaryButton(
-                label = if (state.authBusy) "Memeriksa token…" else "Masuk",
+                label = if (state.authBusy) {
+                    stringResource(R.string.auth_checking)
+                } else {
+                    stringResource(R.string.auth_sign_in)
+                },
                 enabled = token.isNotBlank() && !state.authBusy,
                 onClick = { onLogin(token) },
             )
             Spacer(Modifier.height(24.dp))
             BasicText(
-                text = "Satu percakapan per pengguna. Riwayat tersimpan di perangkat dan " +
-                    "dilanjutkan tanpa membuat sesi baru setiap kali menulis.",
+                text = stringResource(R.string.auth_one_chat_note),
                 style = TextStyle(color = palette.textSecondary, fontSize = 12.sp, lineHeight = 17.sp),
             )
         }
 
         BasicText(
-            text = "versi ${BuildConfig.VERSION_NAME}",
+            text = stringResource(R.string.auth_version, BuildConfig.VERSION_NAME),
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()

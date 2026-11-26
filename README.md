@@ -75,16 +75,29 @@ export ANDROID_HOME=$HOME/android-sdk
 ./scripts/verify.sh          # tes + lint + build debug/release + signature + ukuran
 ```
 
-Bukti terakhir: **112 tes lulus** (termasuk Robolectric yang menjalankan
-`Application`+`MainActivity` dan alur repository terhadap MockWebServer),
-lint **0 error / 35 warning** (sisa: pembaruan dependensi opsional), APK release ter-sign v2 & zipalign.
+Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request:
+
+```bash
+./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
+```
+
+Bukti terakhir (2026-11-26): **161 tes lulus** (termasuk Robolectric yang menjalankan
+`Application`+`MainActivity`, alur repository terhadap MockWebServer, uji aksesibilitas
+yang menyusuri pohon semantik, dan uji yang menolak teks UI hardcoded), ktlint bersih,
+detekt bersih terhadap baseline, cakupan baris 81,7% (gerbang 75%), lint **0 error**,
+APK release ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
+
+Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
+`HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
 SHA-256 `dist/agentic-ai-0.4.4.apk`: `6b609a78fd2263777b93e75f7d4c4e1691eba425ce240462ff3b51902b4ea2eb`.
 
 ## Batasan yang diketahui
 
-- Belum diuji di perangkat fisik dari sisi pengembang (sandbox tanpa KVM/emulator).
-  Uji asap manual ada di `docs/SMOKE-TEST.md`.
+- Belum diuji di perangkat fisik dari sisi pengembang (sandbox tanpa KVM, emulator x86
+  tidak bisa jalan). Uji instrumentasi hanya berjalan di CI (`workflow_dispatch`), uji asap
+  manual ada di `docs/SMOKE-TEST.md`.
+- TalkBack dan rasio kontras belum diukur; lihat `docs/ACCESSIBILITY.md`.
 - Notifikasi latar bergantung pada OEM: sebagian vendor mematikan service; perlu
   whitelist baterai. Fallback: polling saat app dibuka + catch-up 15 menit.
 - Belum ada: unggah file/gambar, balasan suara, multi-akun, tema kustom, i18n

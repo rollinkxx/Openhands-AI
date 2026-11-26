@@ -18,12 +18,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
 import dev.rollink.chat.ui.components.TextAction
@@ -53,7 +55,7 @@ fun SettingsDialog(
                 .padding(20.dp),
         ) {
             BasicText(
-                text = "Pengaturan",
+                text = stringResource(R.string.settings_title),
                 style = TextStyle(
                     color = palette.textPrimary,
                     fontSize = 18.sp,
@@ -61,33 +63,31 @@ fun SettingsDialog(
                 ),
             )
             Spacer(Modifier.height(12.dp))
-            InfoRow("Masuk sebagai", state.signedInAs ?: "—")
-            InfoRow("Percakapan", state.conversationId?.take(8)?.plus("…") ?: "—")
-            InfoRow("Sandbox", state.sandboxStatus ?: "—")
+            InfoRow(stringResource(R.string.settings_signed_in_as), state.signedInAs ?: "—")
+            InfoRow(stringResource(R.string.settings_conversation), state.conversationId?.take(8)?.plus("…") ?: "—")
+            InfoRow(stringResource(R.string.settings_sandbox), state.sandboxStatus ?: "—")
             InfoRow(
-                "Koneksi",
+                stringResource(R.string.settings_connection),
                 when (state.connection) {
-                    Connection.LIVE -> "langsung (WebSocket)"
-                    Connection.POLLING -> "polling"
-                    Connection.CONNECTING -> "menyambung"
-                    Connection.OFFLINE -> "offline"
+                    Connection.LIVE -> stringResource(R.string.settings_connection_live)
+                    Connection.POLLING -> stringResource(R.string.settings_connection_polling)
+                    Connection.CONNECTING -> stringResource(R.string.settings_connection_connecting)
+                    Connection.OFFLINE -> stringResource(R.string.settings_connection_offline)
                 },
             )
             Divider()
             ToggleRow(
-                label = "Tetap terhubung di latar",
+                label = stringResource(R.string.settings_background_label),
                 checked = state.backgroundEnabled,
                 onCheckedChange = onToggleBackground,
-                description = "Notifikasi kecil senyap menjaga koneksi agar balasan masuk saat " +
-                    "aplikasi ditutup. Bisa di-swipe dari panel notifikasi.",
+                description = stringResource(R.string.settings_background_desc),
             )
             Divider()
             ToggleRow(
-                label = "Memori bersama",
+                label = stringResource(R.string.settings_memory_label),
                 checked = state.memoryEnabled,
                 onCheckedChange = onToggleMemory,
-                description = "Memori yang ditulis agen di sandbox-nya (MEMORY.md) disimpan ke akun " +
-                    "dan disuntikkan ke percakapan baru. Hanya agen yang dapat memperbarui isinya.",
+                description = stringResource(R.string.settings_memory_desc),
             )
             if (state.memoryEnabled) {
                 // Laying out the whole (often multi-thousand character) memory on every
@@ -97,8 +97,11 @@ fun SettingsDialog(
                     if (text.length > PREVIEW_CHARS) text.take(PREVIEW_CHARS).trimEnd() + "…" else text
                 }
                 BasicText(
-                    text = "Isi memori · ${state.memoryContext.length} karakter" +
-                        if (state.memoryContext.length > PREVIEW_CHARS) " (cuplikan)" else "",
+                    text = if (state.memoryContext.length > PREVIEW_CHARS) {
+                        stringResource(R.string.settings_memory_chars_excerpt, state.memoryContext.length)
+                    } else {
+                        stringResource(R.string.settings_memory_chars, state.memoryContext.length)
+                    },
                     modifier = Modifier.padding(top = 10.dp),
                     style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
                 )
@@ -110,7 +113,7 @@ fun SettingsDialog(
                         .padding(12.dp),
                 ) {
                     BasicText(
-                        text = preview.ifBlank { "Belum ada memori yang ditulis agen." },
+                        text = preview.ifBlank { stringResource(R.string.settings_memory_empty) },
                         style = TextStyle(color = palette.textPrimary, fontSize = 13.sp, lineHeight = 18.sp),
                         maxLines = 8,
                         overflow = TextOverflow.Ellipsis,
@@ -118,13 +121,21 @@ fun SettingsDialog(
                 }
             }
             Divider()
-            TextAction(label = "Laporkan masalah", onClick = { showCrashReport = true })
+            TextAction(label = stringResource(R.string.settings_report), onClick = { showCrashReport = true })
             Divider()
             Row(modifier = Modifier.fillMaxWidth()) {
-                TextAction(label = "Sinkronkan", onClick = onRefresh)
+                TextAction(label = stringResource(R.string.settings_sync), onClick = onRefresh)
                 Box(modifier = Modifier.weight(1f))
-                TextAction(label = "Sesi baru", onClick = onStartFresh, color = palette.danger)
-                TextAction(label = "Keluar", onClick = onLogout, color = palette.danger)
+                TextAction(
+                    label = stringResource(R.string.settings_new_session),
+                    onClick = onStartFresh,
+                    color = palette.danger,
+                )
+                TextAction(
+                    label = stringResource(R.string.settings_sign_out),
+                    onClick = onLogout,
+                    color = palette.danger,
+                )
             }
         }
     }

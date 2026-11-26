@@ -26,11 +26,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.rollink.chat.R
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.ui.LocalPalette
 
@@ -136,7 +138,7 @@ fun ThinkingRow(text: String, time: String, onClick: () -> Unit, modifier: Modif
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
             BasicText(
-                text = "Thinking · $time",
+                text = stringResource(R.string.bubble_thinking, time),
                 style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
             )
             BasicText(
@@ -149,32 +151,6 @@ fun ThinkingRow(text: String, time: String, onClick: () -> Unit, modifier: Modif
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                 ),
-            )
-        }
-    }
-}
-
-@Composable
-fun ActivityChip(label: String, count: Int, modifier: Modifier = Modifier) {
-    val palette = LocalPalette.current
-    val text = if (count > 1) "$count aktivitas · $label" else "aktivitas · $label"
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.Start,
-    ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 300.dp)
-                .background(palette.dateChip, RoundedCornerShape(8.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-        ) {
-            BasicText(
-                text = text,
-                style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

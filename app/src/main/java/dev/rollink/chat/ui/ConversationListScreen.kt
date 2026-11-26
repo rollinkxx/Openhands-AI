@@ -90,7 +90,7 @@ fun ConversationListScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BasicText(
-                    text = "Agentic AI",
+                    text = stringResource(R.string.app_name),
                     modifier = Modifier.weight(1f),
                     style = TextStyle(
                         color = palette.textOnBrand,
@@ -130,7 +130,7 @@ fun ConversationListScreen(
             if (state.conversations.isEmpty()) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp)) {
                     BasicText(
-                        text = "Belum ada percakapan",
+                        text = stringResource(R.string.list_empty_title),
                         style = TextStyle(
                             color = palette.textPrimary,
                             fontSize = 18.sp,
@@ -138,8 +138,7 @@ fun ConversationListScreen(
                         ),
                     )
                     BasicText(
-                        text = "Ketuk tombol + untuk memulai percakapan pertama. Setiap percakapan " +
-                            "punya memori sendiri dan memakai 1 kuota harian akun Anda.",
+                        text = stringResource(R.string.list_empty_body),
                         modifier = Modifier.padding(top = 8.dp),
                         style = TextStyle(color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
                     )
@@ -169,7 +168,7 @@ fun ConversationListScreen(
                     }
                     item(key = "footer") {
                         BasicText(
-                            text = "Tiap percakapan baru memakai 1 dari 20 kuota harian akun.",
+                            text = stringResource(R.string.list_quota_note),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                             style = TextStyle(color = palette.textSecondary, fontSize = 11.sp, lineHeight = 15.sp),
                         )
@@ -315,8 +314,8 @@ private fun ConversationActions(title: String, onRename: () -> Unit, onDelete: (
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            ActionRow(label = "Ubah judul percakapan", onClick = onRename)
-            ActionRow(label = "Hapus percakapan", onClick = onDelete, danger = true)
+            ActionRow(label = stringResource(R.string.list_rename), onClick = onRename)
+            ActionRow(label = stringResource(R.string.list_delete), onClick = onDelete, danger = true)
         }
     }
 }
@@ -360,7 +359,7 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (Str
                 .padding(20.dp),
         ) {
             BasicText(
-                text = "Ubah judul percakapan",
+                text = stringResource(R.string.list_rename),
                 style = TextStyle(
                     color = palette.textPrimary,
                     fontSize = 17.sp,
@@ -385,7 +384,7 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (Str
                         Box {
                             if (value.isEmpty()) {
                                 BasicText(
-                                    text = "Nama percakapan",
+                                    text = stringResource(R.string.list_rename_field),
                                     style = TextStyle(color = palette.textSecondary, fontSize = 15.sp),
                                 )
                             }
@@ -398,9 +397,9 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (Str
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextAction(label = "Batal", onClick = onDismiss)
+                TextAction(label = stringResource(R.string.action_cancel), onClick = onDismiss)
                 Spacer(Modifier.width(16.dp))
-                TextAction(label = "Simpan", onClick = { onConfirm(value) })
+                TextAction(label = stringResource(R.string.action_save), onClick = { onConfirm(value) })
             }
         }
     }
@@ -417,7 +416,7 @@ private fun ConfirmDeleteDialog(title: String, onDismiss: () -> Unit, onConfirm:
                 .padding(20.dp),
         ) {
             BasicText(
-                text = "Hapus percakapan?",
+                text = stringResource(R.string.list_delete_title),
                 style = TextStyle(
                     color = palette.textPrimary,
                     fontSize = 17.sp,
@@ -425,8 +424,7 @@ private fun ConfirmDeleteDialog(title: String, onDismiss: () -> Unit, onConfirm:
                 ),
             )
             BasicText(
-                text = "\"$title\" akan dihapus dari perangkat dan dari server. " +
-                    "Tindakan ini tidak bisa dibatalkan.",
+                text = stringResource(R.string.list_delete_body, title),
                 modifier = Modifier.padding(top = 8.dp),
                 style = TextStyle(color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
             )
@@ -434,9 +432,9 @@ private fun ConfirmDeleteDialog(title: String, onDismiss: () -> Unit, onConfirm:
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextAction(label = "Batal", onClick = onDismiss)
+                TextAction(label = stringResource(R.string.action_cancel), onClick = onDismiss)
                 Spacer(Modifier.width(16.dp))
-                TextAction(label = "Hapus", onClick = onConfirm)
+                TextAction(label = stringResource(R.string.action_delete), onClick = onConfirm)
             }
         }
     }
