@@ -314,7 +314,8 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 id = eventId,
                 ts = ts,
                 json = """{"id":"$eventId","kind":"ActionEvent","source":"agent",""" +
-                    """"timestamp":"$ts","summary":"$text","tool_name":"terminal"}""",
+                    """"timestamp":"$ts","summary":"$text","tool_name":"terminal",""" +
+                    """"action":{"command":"echo $text"}}""",
             )
         }
         val snapshot = sent[conversationId]?.toList().orEmpty()
@@ -507,6 +508,10 @@ class ConversationRepositoryTest {
         assertTrue(
             "every conversation asks for its own sandbox: $bodies",
             bodies.all { it.contains("\"sandbox_id\":null") },
+        )
+        assertTrue(
+            "a new conversation must not claim an existing id: $bodies",
+            bodies.all { it.contains("\"conversation_id\":null") },
         )
     }
 
@@ -860,7 +865,9 @@ class ConversationRepositoryTest {
         await("list count matches the chip") {
             repo.state.value.conversations.first { it.id == "c-1" }.activityCount == 2
         }
-        assertEquals(2, repo.state.value.conversations.first { it.id == "c-1" }.activityCount)
+        val meta = repo.state.value.conversations.first { it.id == "c-1" }
+        assertEquals(2, meta.activityCount)
+        assertEquals("echo menjalankan tes", meta.lastActivityDetail)
     }
 
     @Test
@@ -898,14 +905,14 @@ class ConversationRepositoryTest {
             "batch removed: convs=${repo.state.value.conversations.map { it.id }} calls=${api.calls}",
         ) { repo.state.value.conversations.none { it.id == "c-2" || it.id == "c-3" } }
         assertEquals("c-1", repo.state.value.activeConversationId)
-        assertTrue(
-            "both DELETEs were issued: ${api.calls}",
-            api.calls.containsAll(
-                listOf(
-                    "DELETE /api/v1/app-conversations/c-2",
-                    "DELETE /api/v1/app-conversations/c-3",
-                ),
+        val deletes = api.calls.filter { it.startsWith("DELETE /api/v1/app-conversations/") }
+        assertEquals(
+            "the active conversation is deleted last: $deletes",
+            listOf(
+                "DELETE /api/v1/app-conversations/c-2",
+                "DELETE /api/v1/app-conversations/c-3",
             ),
+            deletes,
         )
         assertEquals(listOf("c-1"), tokens.load()?.conversations?.map { it.id })
     }

@@ -4,6 +4,7 @@ import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -127,6 +128,7 @@ class EventMapperTest {
             ),
         ) as EventMapper.Mapped.Activity
         assertEquals("menjalankan tes", mapped.label)
+        assertEquals("terminal", mapped.detail)
     }
 
     @Test
@@ -135,6 +137,21 @@ class EventMapperTest {
             event("""{"id":"a2","kind":"ActionEvent","tool_name":"file_editor"}"""),
         ) as EventMapper.Mapped.Activity
         assertEquals("file_editor", mapped.label)
+        assertEquals("", mapped.detail)
+    }
+
+    @Test
+    fun `action event exposes a redacted command snippet`() {
+        val mapped = EventMapper.map(
+            event(
+                """{"id":"a3","kind":"ActionEvent","tool_name":"terminal","summary":"menjalankan tes",""" +
+                    """"action":{"command":"curl -H 'Authorization: Bearer abcdef123456' https://example.com"}}""",
+            ),
+        ) as EventMapper.Mapped.Activity
+        assertEquals("menjalankan tes", mapped.label)
+        assertTrue(mapped.detail.contains("curl"))
+        assertTrue(mapped.detail.contains("[redacted]"))
+        assertFalse(mapped.detail.contains("abcdef123456"))
     }
 
     @Test

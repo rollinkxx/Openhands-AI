@@ -1,5 +1,6 @@
 package dev.rollink.chat.data
 
+import dev.rollink.chat.util.Redact
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -15,6 +16,8 @@ import kotlinx.serialization.json.contentOrNull
  */
 object EventMapper {
 
+    private const val ACTIVITY_DETAIL_MAX = 160
+
     sealed interface Mapped {
         data class Message(
             val id: String,
@@ -27,6 +30,7 @@ object EventMapper {
         data class Activity(
             val id: String,
             val label: String,
+            val detail: String,
             val timestampMs: Long,
         ) : Mapped
 
@@ -83,13 +87,18 @@ object EventMapper {
                     Mapped.Message(id, contentText(event), mine = false, timestampMs = timestamp, images = images)
                 }
             }
-            "ActionEvent" -> Mapped.Activity(
-                id = id,
-                label = event.str("summary")?.takeIf { it.isNotBlank() }
-                    ?: event.str("tool_name")?.takeIf { it.isNotBlank() }
-                    ?: "aksi",
-                timestampMs = timestamp,
-            )
+            "ActionEvent" -> {
+                val summary = event.str("summary")?.takeIf { it.isNotBlank() }
+                val tool = event.str("tool_name")?.takeIf { it.isNotBlank() }
+                Mapped.Activity(
+                    id = id,
+                    label = summary ?: tool ?: "aksi",
+                    detail = activityDetail(event).ifBlank {
+                        if (summary != null) tool.orEmpty() else ""
+                    },
+                    timestampMs = timestamp,
+                )
+            }
             "ConversationStateUpdateEvent" -> {
                 val key = event.str("key")
                 val value = event["value"] as? JsonObject
@@ -176,6 +185,22 @@ object EventMapper {
                 ""
             }
         }.orEmpty().trim()
+    }
+
+    /**
+     * A short, redacted hint of what the tool actually did. The server has shipped the
+     * arguments under both `action` and `args`, so both are read before giving up.
+     */
+    private fun activityDetail(event: JsonObject): String {
+        val action = event["action"] as? JsonObject
+        val args = event["args"] as? JsonObject
+        val keys = listOf("command", "path", "query", "url", "content")
+        val raw = keys.firstNotNullOfOrNull { key ->
+            action?.str(key)?.takeIf { it.isNotBlank() }
+                ?: args?.str(key)?.takeIf { it.isNotBlank() }
+                ?: event.str(key)?.takeIf { it.isNotBlank() }
+        }.orEmpty()
+        return Redact.text(raw.replace('\n', ' ').trim()).take(ACTIVITY_DETAIL_MAX)
     }
 
     /**

@@ -59,8 +59,8 @@
     <string name="chat_empty_title">Mulai percakapan</string>
     <string name="chat_empty_body">Tulis tugas untuk agen. Balasan mengalir langsung dan percakapan ini tetap sama setiap kali aplikasi dibuka.</string>
     <string name="chat_load_older">Muat pesan lama</string>
-    <string name="chat_selection_title">Pilih teks</string>
-    <string name="chat_selection_body">Semua teks sudah terpilih. Geser pegangan untuk memilih sebagian, lalu ketuk Salin pada menu sistem.</string>
+    <string name="chat_selection_title">Salin pesan</string>
+    <string name="chat_selection_body">Teks pesan bisa diseleksi. Ketuk Salin semua untuk menyalin seluruh pesan.</string>
     <string name="action_copy_all">Salin semua</string>
     <string name="list_empty_title">Belum ada percakapan</string>
     <string name="list_empty_body">Ketuk tombol + untuk memulai percakapan pertama. Setiap percakapan punya memori sendiri dan memakai 1 kuota harian akun Anda.</string>

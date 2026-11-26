@@ -26,7 +26,11 @@ data class SendMessageRequest(
 
 @Serializable
 data class StartConversationRequest(
-    @SerialName("conversation_id") val conversationId: String,
+    /**
+     * Null starts a fresh conversation. A non-null id asks the server to
+     * re-provision that existing conversation, so a new chat must leave it null.
+     */
+    @SerialName("conversation_id") val conversationId: String? = null,
     /** Reuse an existing sandbox so a new conversation starts fast and cheap. */
     @SerialName("sandbox_id") val sandboxId: String? = null,
     @SerialName("initial_message") val initialMessage: SendMessageRequest? = null,

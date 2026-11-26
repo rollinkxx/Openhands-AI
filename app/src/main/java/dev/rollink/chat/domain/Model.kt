@@ -17,6 +17,8 @@ data class ChatMessage(
     val kind: MessageKind = MessageKind.TEXT,
     val state: SendState = SendState.SENT,
     val activityCount: Int = 1,
+    /** Bounded, redacted snippet for an activity row; empty for chat messages. */
+    val detail: String = "",
     /** Image URLs attached to this message; data: and http(s) URLs are both valid. */
     val images: List<String> = emptyList(),
 )
@@ -36,6 +38,8 @@ data class ConversationMeta(
     val draft: String = "",
     /** Last tool activity, shown in the conversation list like the transcript chip. */
     val lastActivity: String = "",
+    /** Bounded, redacted snippet of the latest activity, shown under the list chip. */
+    val lastActivityDetail: String = "",
     val lastActivityAt: Long = 0,
     /** Size of the latest activity run, matching the transcript chip. */
     val activityCount: Int = 0,

@@ -3,19 +3,19 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.1** (versionCode 25)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.2** (versionCode 26)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **APK uji 0.5.1:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.1.apk
+- **APK uji 0.5.2 (rilis terakhir):** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.2.apk
   (tanpa login; hidup selama sesi sandbox; lihat § Unduhan)
-- **Cadangan mirror:** https://work-2-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.1.apk
-- **Rilis resmi terakhir:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.1/agentic-ai-0.5.1.apk
+- **Cadangan mirror:** https://work-2-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.2.apk
+- **Rilis resmi terakhir:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.2/agentic-ai-0.5.2.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,69 MiB** (1.772.266 byte)
+- Ukuran: **1,71 MiB** (1.789.170 byte)
 
 ## Pasang
 
 ```bash
-adb install -r dist/agentic-ai-0.5.1.apk
+adb install -r dist/agentic-ai-0.5.2.apk
 ```
 
 Atau salin APK ke HP lalu buka (izinkan "install unknown apps" untuk file manager).
@@ -95,7 +95,7 @@ terhadap baseline, cakupan baris 82,5% dan cabang 51,0% (gerbang 75%), lint
 Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
 `HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
-SHA-256 `dist/agentic-ai-0.5.1.apk`: `2db4105571ddc302b725aea8ff16ab66941e9c9ee99660e55e6ea08adcee6eae`.
+SHA-256 `dist/agentic-ai-0.5.2.apk`: `1aee3d5814c359c73e420196db5e9bd0e50e3f9de819d2e3b807432380d35f0e`.
 
 ## Batasan yang diketahui
 
@@ -112,6 +112,16 @@ SHA-256 `dist/agentic-ai-0.5.1.apk`: `2db4105571ddc302b725aea8ff16ab66941e9c9ee9
 - Pemuatan awal mengambil 60 event terbaru; belum ada infinite scroll ke riwayat lama.
 
 ## Riwayat perbaikan
+**0.5.2** — percakapan baru kini benar-benar dibuat baru: klien tidak lagi mengirim
+`conversation_id` acak yang membuat server mencari percakapan lama, sehingga tombol
+"Percakapan baru" tidak gagal. Streaming percakapan lama tetap hidup sampai percakapan
+baru siap, jadi kegagalan awal tidak memutus sinkronisasi. Daftar percakapan memakai
+ikon aksesibel alih-alih teks "Pilih", latar seleksi hanya muncul saat mode pilih,
+menampilkan cuplikan aktivitas terakhir, dan menghapus banyak percakapan dengan urutan
+yang aman (percakapan aktif terakhir). Dialog salin pesan tidak lagi memakai kotak teks
+yang bisa disunting. Bukti: 210 tes unit (0 gagal), ktlint/detekt bersih, cakupan baris
+82,6%, lint 0 error/51 warning, APK release ter-sign v2 + zipalign.
+
 **0.5.1** — gambar `data:` URI dari agen kini didekode langsung oleh Coil dengan batas
 payload 8 MiB dan area bitmap 16 MP; kredensial sesi hanya dikirim ke host percakapan.
 Daftar percakapan mendapat mode pilih, pilih semua/batal, hapus banyak dengan konfirmasi,
