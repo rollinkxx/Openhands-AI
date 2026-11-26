@@ -274,3 +274,16 @@ terakhir; **B-002** draft pesan hilang saat kembali ke daftar. Jangan kerjakan t
 - **Tes instrumentasi baru** (11, lulus di emulator): `CryptoInstrumentedTest`,
   `TokenStoreInstrumentedTest`, `EventStoreInstrumentedTest`, `LaunchInstrumentedTest`.
   APK rilis (R8) juga dipasang+diperiksa: cold start tanpa crash.
+
+## 0.4.4 (2026-11-26) — penalaran agen di transkrip
+- **Fitur:** `MessageKind.THINKING`; parser membaca `llm_message.reasoning_content`,
+  `thinking_blocks[]`, dan `content[type=thinking]` (jawaban `text` menang bila satu event
+  memuat keduanya). Baris "Thinking · HH.mm" 3 baris + dialog "Penalaran agen" saat diketuk.
+  Dialog "Apa yang sedang dilakukan agen" + `onSubtitle` + ketukan di TypingBubble DIHAPUS.
+- **Keputusan:** baris `ActionEvent` tetap tidak digambar; penalaran tidak memicu notifikasi.
+- **Rilis:** `agentic-ai-v0.4.4` (versionCode 22, 1.598.743 B, sha256 `6b609a78…a2eb`).
+  Ukuran APK bisa **identik** dengan versi sebelumnya walau kode berubah — bandingkan hash,
+  jangan ukuran.
+- **Quirk:** memasang APK rilis lalu menjalankan `connectedDebugAndroidTest` gagal dengan
+  `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (tanda tangan rilis ≠ debug). `adb uninstall` bisa
+  balas `DELETE_FAILED_INTERNAL_ERROR` di TCG; ulangi atau pakai `pm uninstall`.
