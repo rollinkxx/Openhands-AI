@@ -591,3 +591,23 @@ releaseRuntimeClasspath - Runtime classpath of '/release'.
 (*) - Indicates repeated occurrences of a transitive dependency subtree. Gradle expands transitive dependency subtrees only once per project; repeat occurrences only display the root of the subtree, followed by this annotation.
 
 A web-based, searchable dependency report is available by adding the --scan option.
+
+================================================================================
+UPDATING AND AUDITING DEPENDENCIES (added 2026-11-26)
+================================================================================
+The block above is a point-in-time `./gradlew :app:dependencies --configuration releaseRuntimeClasspath`
+dump. Do not edit it by hand; regenerate it when the graph changes.
+
+Weekly checks:
+  ./gradlew dependencyUpdates            # available upgrades, one line per module
+  ./gradlew cyclonedxBom                 # CycloneDX SBOM at app/build/reports/bom.json
+
+Automation:
+  .github/dependabot.yml opens grouped pull requests (androidx, kotlin, testing) every Monday
+  and updates the GitHub Actions used by CI monthly. Every Dependabot pull request runs the
+  full CI job, so an upgrade that breaks a test, lint, ktlint, detekt or the coverage gate
+  cannot land.
+
+Policy: an upgrade is merged only when CI is green. A major version bump needs a changelog
+read first and, when it touches Compose or Kotlin, an instrumented run
+(`workflow_dispatch` job in .github/workflows/ci.yml).

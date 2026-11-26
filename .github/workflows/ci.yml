@@ -43,6 +43,9 @@ jobs:
       - name: Coverage report and gate
         run: ./gradlew --no-daemon --stacktrace koverXmlReportDebug koverVerifyDebug
 
+      - name: Software bill of materials
+        run: ./gradlew --no-daemon --stacktrace cyclonedxBom
+
       - name: Assemble debug APK
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
@@ -58,6 +61,13 @@ jobs:
             app/build/reports/detekt/**
             app/build/reports/ktlint/**
           retention-days: 14
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: app/build/reports/bom.json
+          retention-days: 30
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
