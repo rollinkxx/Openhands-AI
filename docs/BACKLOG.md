@@ -2,10 +2,58 @@
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti.
 
+## Bug terkonfirmasi
+
+### B-007 — Gambar `data:` URI dari agen tidak tampil di aplikasi
+
+**Status:** backlog, **jangan dieksekusi tanpa perintah pemilik** (2026-11-26).
+
+**Reproduksi:**
+1. Agen mengirim gambar lewat `file_editor` (`ObservationEvent` dengan content part
+   `{"type":"image","image_urls":["data:image/png;base64,..."]}`).
+2. Aplikasi menampilkan teks observasi lalu placeholder **"Gambar tidak dapat dimuat"**.
+3. URL HTTPS yang sama dibuka di browser menampilkan gambar normal.
+
+**Bukti primer (2026-11-26):**
+- Event `ObservationEvent` id `7ff71b65-6c33-4dfc-8d21-8e6d783ea858`, tool `file_editor`,
+  timestamp `2026-11-26T23:42:17.845777`.
+- `image_urls[0]` adalah data URI valid sepanjang **6.746 karakter**; setelah didekode
+  menghasilkan PNG **5.043 byte, 800×450, color type 2**, sha256
+  `e2416937a773e636ba40729768dcef07ebbb2fe6757e33ce605123d2ea185041`.
+- File yang sama disajikan di
+  `https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.2-test.png`
+  dan tampil di browser (HTTP 200, `image/png`, 5.043 byte).
+- Jadi server, TLS, dan payload gambar sehat; kegagalan ada di jalur decode/render klien.
+
+**Dugaan akar masalah (urut prioritas):**
+1. `DataUriFetcher.Factory` didaftarkan sebagai `Fetcher.Factory<String>`, tetapi Coil 2
+   memetakan `String` menjadi `Uri` sebelum memilih fetcher. Akibatnya factory tidak pernah
+   dipanggil dan `data:` jatuh ke fetcher `Uri`/HTTP yang tidak mendukung skema `data:`.
+   Kandidat perbaikan: daftarkan factory untuk `Uri`, atau tambahkan `Mapper` yang
+   mempertahankan `data:` sebagai `String`, lalu buktikan lewat pipeline `ImageLoader`
+   sungguhan (bukan hanya instansiasi `DataUriFetcher` langsung).
+2. Versi aplikasi di perangkat mungkin lebih lama dari 0.5.2. Langkah triage pertama:
+   pastikan `versionName`/`versionCode` yang terpasang (0.5.2 = 26) sebelum mengubah kode.
+3. Pesan agen yang berisi markdown `![alt](https://...)` saat ini tampil sebagai teks mentah,
+   bukan gambar. Ini masalah terpisah: `EventMapper.imageUrls()` hanya membaca content part
+   `type:image`, tidak mem-parsing markdown.
+
+**Kriteria penerimaan:**
+- Event dengan content part `type:image` dan data URI PNG valid benar-benar merender bitmap
+  di perangkat API 26+; bukan placeholder error.
+- Ada tes integrasi yang menjalankan `ImageLoader` Coil nyata dengan `DataUriFetcher`
+  terpasang, memakai PNG data URI kecil, dan menegaskan hasil sukses. Tes lama yang hanya
+  memanggil `DataUriFetcher(...).fetch()` tidak cukup karena melewati pemilihan fetcher Coil.
+- Gambar HTTP(S) tetap berfungsi; `X-Session-API-Key` tetap hanya dikirim ke host percakapan.
+- Markdown image di teks agen dirender sebagai gambar **atau** dijadikan tautan yang bisa
+  diketuk; tidak ada markdown mentah yang bocor ke UI.
+- Uji manual di perangkat dengan gambar `file_editor` dan gambar HTTPS yang di-host.
+
 ## Menunggu keputusan pemilik
 
-1. **Visibilitas repo rilis**: tetap **privat** (keputusan pemilik 2026-11-24). Tautan
-   GitHub memang meminta login; APK dibagikan lewat mirror.
+1. **Visibilitas repo rilis**: tetap **privat** (keputusan pemilik 2026-11-24). Sejak
+   2026-11-26 tautan download **hanya lewat GitHub Releases**; mirror `work-1`/`work-2`
+   tidak dipakai lagi. Tautan GitHub meminta login.
 2. **Konfirmasi unduhan di perangkat**: **tidak perlu** (keputusan pemilik 2026-11-24).
 3. **Tampilan penalaran**: ✅ diganti chip aktivitas pada 0.4.5. Penalaran tidak ditampilkan;
    aktivitas alat diringkas dan bisa dibuka lewat chip. 0.5.0 menambah kontrol jeda/lanjutkan

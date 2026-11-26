@@ -5,10 +5,8 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
 - Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.2** (versionCode 26)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **APK uji 0.5.2 (rilis terakhir):** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.2.apk
-  (tanpa login; hidup selama sesi sandbox; lihat § Unduhan)
-- **Cadangan mirror:** https://work-2-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.2.apk
-- **Rilis resmi terakhir:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.2/agentic-ai-0.5.2.apk
+- **Unduhan APK 0.5.2 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.2/agentic-ai-0.5.2.apk
   (repo privat → perlu login GitHub)
 - Ukuran: **1,71 MiB** (1.789.170 byte)
 
@@ -84,11 +82,10 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (2026-11-26): **207 tes unit lulus** (termasuk Robolectric yang menjalankan
+Bukti terakhir (2026-11-26): **210 tes unit lulus** (termasuk Robolectric yang menjalankan
 `Application`+`MainActivity`, alur repository terhadap MockWebServer, uji aksesibilitas
-yang menyusuri pohon semantik, dan uji yang menolak teks UI hardcoded) dan **11 tes
-instrumentasi lulus di emulator API 34** (TCG, tanpa KVM). ktlint bersih, detekt bersih
-terhadap baseline, cakupan baris 82,5% dan cabang 51,0% (gerbang 75%), lint
+yang menyusuri pohon semantik, dan uji yang menolak teks UI hardcoded). ktlint bersih,
+detekt bersih terhadap baseline, cakupan baris 82,6% dan cabang 49,7% (gerbang 75%), lint
 **0 error / 51 warning**, APK release ter-sign v2 & zipalign dan memuat
 `assets/dexopt/baseline.prof`.
 
@@ -122,8 +119,9 @@ yang aman (percakapan aktif terakhir). Dialog salin pesan tidak lagi memakai kot
 yang bisa disunting. Bukti: 210 tes unit (0 gagal), ktlint/detekt bersih, cakupan baris
 82,6%, lint 0 error/51 warning, APK release ter-sign v2 + zipalign.
 
-**0.5.1** — gambar `data:` URI dari agen kini didekode langsung oleh Coil dengan batas
-payload 8 MiB dan area bitmap 16 MP; kredensial sesi hanya dikirim ke host percakapan.
+**0.5.1** — percobaan menampilkan gambar `data:` URI dari agen: `DataUriFetcher` dengan
+batas payload 8 MiB dan area bitmap 16 MP; kredensial sesi hanya dikirim ke host percakapan.
+Namun di perangkat gambar masih menampilkan "Gambar tidak dapat dimuat" (B-007).
 Daftar percakapan mendapat mode pilih, pilih semua/batal, hapus banyak dengan konfirmasi,
 dan pelaporan kegagalan parsial. Dialog pengaturan dipadatkan, indikator mengetik
 diekstrak menjadi komponen bersama, ikon peluncur diperbarui, dan tes optimistic-send

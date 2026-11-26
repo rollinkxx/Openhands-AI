@@ -1,6 +1,8 @@
 # Project memory (rollink-chat)
 
 ## MANDAT (permanen)
+- **Tautan download hanya GitHub Releases** (keputusan pemilik 2026-11-26). Jangan pakai
+  mirror `work-1`/`work-2` untuk APK. Repo privat, jadi tautan meminta login.
 - **End-to-End Enterprise-Grade Software Engineering** — teks lengkap di
   `~/.openhands/memory/enterprise-grade-software-engineering.md` (file terpisah dari memori
   agen default). Berlaku untuk setiap tugas di repo ini.
