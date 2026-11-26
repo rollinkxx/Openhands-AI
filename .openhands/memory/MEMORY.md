@@ -4,6 +4,10 @@
 - **End-to-End Enterprise-Grade Software Engineering** — teks lengkap di
   `~/.openhands/memory/enterprise-grade-software-engineering.md` (file terpisah dari memori
   agen default). Berlaku untuk setiap tugas di repo ini.
+- **2026-11-26: hardening 6 butir selesai** (`chore/production-hardening`, PR #1, CI hijau,
+  161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
+  (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
+  ada di `2026-11-26.md`.
 ## rollink-chat / Agentic AI (2026-11-25)
 - Rilis terbaru **0.4.1 / versionCode 19**, APK `dist/agentic-ai-0.4.1.apk` (1.582.355 byte,
   sha256 `714e60e36d648cb14f365e7b8422043776981a6875d81ae23060e088b5bb24d9`), 112 tes lulus,
