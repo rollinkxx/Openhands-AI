@@ -9,7 +9,7 @@
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
 ## Status terbaru (2026-11-26)
-- **0.5.0 / versionCode 24** (`feature/activity-chip`, working tree): gambar agen inline +
+- **0.5.0 / versionCode 24** (`feature/activity-chip`, commit `6c03e8d`): gambar agen inline +
   penampil layar penuh, header baru (avatar warna, typing dots, jeda/lanjutkan agen, badge
   context window), tautan diketuk, chip aktivitas di daftar, streaming tidak memaksa scroll.
   `agentPost` menolak URL non-HTTPS. 189 unit test (0 gagal), ktlint/detekt/kover/lint hijau
