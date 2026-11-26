@@ -9,6 +9,13 @@
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
 ## Status terbaru (2026-11-26)
+- **0.5.0 / versionCode 24** (`feature/activity-chip`, working tree): gambar agen inline +
+  penampil layar penuh, header baru (avatar warna, typing dots, jeda/lanjutkan agen, badge
+  context window), tautan diketuk, chip aktivitas di daftar, streaming tidak memaksa scroll.
+  `agentPost` menolak URL non-HTTPS. 189 unit test (0 gagal), ktlint/detekt/kover/lint hijau
+  (cakupan baris 81,7%, lint 0 error/50 warning). APK `dist/agentic-ai-0.5.0.apk` 1.726.574
+  byte, sha256 `0ad2f9f16ffbab7c29ab560bc7118640c6aaa49161393ab7b511d8aed335fade`;
+  ter-sign v2 + zipalign, baseline profile ada.
 - **0.4.5 / versionCode 23** (`feature/activity-chip`, commit `12c0321`): penalaran tidak lagi
   tampil di transkrip; aktivitas alat berurutan menjadi satu chip 48dp `N aktivitas · ringkasan`,
   dialog menampilkan 8 aktivitas terakhir. 166 unit test (0 gagal), ktlint/detekt/kover/lint

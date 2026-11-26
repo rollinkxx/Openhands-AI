@@ -27,6 +27,8 @@ harus terasa seperti WhatsApp**.
 ## Konsekuensi
 
 - Ukuran release terukur: **0,88 MB** (F0, hanya UI statis) vs 6,4 MB debug.
+  Pada 0.5.0, penambahan Coil untuk gambar inline menaikkan APK release menjadi **1,65 MB**,
+  masih di bawah anggaran 4 MB.
   Anggaran ≤ 4 MB masih menyisakan ruang untuk OkHttp, Room, DataStore,
   WorkManager, dan kode fitur.
 - Semua kontrol harus dibuat manual: risiko aksesibilitas lebih tinggi, jadi

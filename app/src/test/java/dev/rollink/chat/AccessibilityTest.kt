@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -141,7 +142,7 @@ class AccessibilityTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Menu lainnya").assertExists()
+        compose.onNodeWithTag("settings-title").assertExists()
         compose.onNodeWithContentDescription("Lampirkan").assertExists()
         compose.onNodeWithText("Ketik pesan").assertExists()
         compose.onNodeWithText("assalamu'alaikum").assertExists()

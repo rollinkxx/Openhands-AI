@@ -126,6 +126,8 @@ private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(nul
                     onStartFresh = vm::startFreshConversation,
                     onBack = vm::showList,
                     onLoadOlder = vm::loadOlder,
+                    onPauseAgent = vm::pauseAgent,
+                    onResumeAgent = vm::resumeAgent,
                 )
             }
             if (settingsOpen) {

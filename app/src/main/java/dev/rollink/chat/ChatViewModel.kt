@@ -19,6 +19,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resend(messageId: String) = container.repo.resend(messageId)
 
+    fun pauseAgent() = container.repo.pauseAgent()
+
+    fun resumeAgent() = container.repo.resumeAgent()
+
     fun logout() {
         ChatService.stop(getApplication())
         container.repo.logout()

@@ -1,3 +1,5 @@
+@file:Suppress("MagicNumber")
+
 package dev.rollink.chat.ui
 
 import androidx.compose.runtime.Immutable
@@ -24,6 +26,7 @@ data class Palette(
     val danger: Color,
     val tick: Color,
     val scrim: Color,
+    val link: Color,
 )
 
 val LightPalette = Palette(
@@ -42,6 +45,7 @@ val LightPalette = Palette(
     danger = Color(0xFFC62828),
     tick = Color(0xFF53BDEB),
     scrim = Color(0x66000000),
+    link = Color(0xFF00695C),
 )
 
 val DarkPalette = Palette(
@@ -59,6 +63,7 @@ val DarkPalette = Palette(
     danger = Color(0xFFFF8A80),
     tick = Color(0xFF53BDEB),
     scrim = Color(0x99000000),
+    link = Color(0xFF53BDEB),
 )
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }

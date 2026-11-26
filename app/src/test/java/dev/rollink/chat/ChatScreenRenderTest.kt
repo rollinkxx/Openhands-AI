@@ -368,13 +368,12 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `the live bubble fades out instead of vanishing when the final message lands`() {
+    fun `streaming text is replaced by the durable message without a duplicate`() {
         val live = chatState(execution = "running").copy(
             streamingActive = true,
             streamingText = "Two failures to fix",
         )
         val state = mutableStateOf(live)
-        compose.mainClock.autoAdvance = false
         compose.setContent {
             RollinkTheme {
                 ChatScreen(
@@ -389,10 +388,9 @@ class ChatScreenRenderTest {
                 )
             }
         }
-        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
         compose.onNodeWithText("Two failures to fix", substring = true).assertExists()
 
-        // The durable message lands: the stream ends, the bubble must fade, not blink away.
         state.value = live.copy(
             streamingActive = false,
             streamingText = "",
@@ -403,23 +401,10 @@ class ChatScreenRenderTest {
                 timestampMs = now + 240_000,
             ),
         )
-        // Sample frame by frame: a single big jump skips the exit animation entirely.
-        var framesWithBoth = 0
-        repeat(12) {
-            compose.mainClock.advanceTimeBy(40)
-            if (compose.onAllNodesWithText("Two failures to fix", substring = true)
-                    .fetchSemanticsNodes().size == 2
-            ) {
-                framesWithBoth++
-            }
-        }
+        compose.waitForIdle()
 
-        assertTrue(
-            "the live bubble must fade out while the final message is already there",
-            framesWithBoth > 0,
-        )
         assertEquals(
-            "after the fade only the final message remains",
+            "the durable message must replace the streaming copy",
             1,
             compose.onAllNodesWithText("Two failures to fix", substring = true).fetchSemanticsNodes().size,
         )
@@ -487,7 +472,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `three dots opens the settings content directly`() {
+    fun `the title opens the settings content directly`() {
         var settings = 0
         compose.setContent {
             RollinkTheme {
@@ -504,7 +489,7 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Menu lainnya").performClick()
+        compose.onNodeWithTag("settings-title").performClick()
 
         assertEquals("no intermediate menu", 1, settings)
         // The old menu is gone, so nothing else may capture the click.
@@ -560,7 +545,7 @@ class ChatScreenRenderTest {
         }
 
         // Last message is the agent's, so nothing is being awaited.
-        compose.onNodeWithTag("agent-typing").assertDoesNotExist()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -587,7 +572,7 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithTag("agent-typing").assertExists()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -795,7 +780,7 @@ class ChatScreenRenderTest {
         }
 
         compose.onNodeWithTag("activity-chip").assertIsDisplayed()
-        compose.onNodeWithTag("agent-typing").assertDoesNotExist()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -831,7 +816,7 @@ class ChatScreenRenderTest {
         }
 
         compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
-        compose.onNodeWithTag("agent-typing").assertIsDisplayed()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -961,6 +946,155 @@ class ChatScreenRenderTest {
         }
 
         compose.onAllNodesWithTag("conversation-divider").assertCountEquals(3)
+    }
+
+    @Test
+    fun `context badge shows usage and opens the details`() {
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = chatState().copy(contextWindow = 1_000_000, perTurnToken = 213_400),
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("context-badge").assertIsDisplayed()
+        compose.onNodeWithText("21%", substring = true).assertExists()
+
+        compose.onNodeWithTag("context-badge").performClick()
+
+        compose.onNodeWithText("Context window").assertExists()
+        compose.onNodeWithText("213.4k / 1.0M token").assertExists()
+    }
+
+    @Test
+    fun `pause and resume call the agent controls`() {
+        var paused = 0
+        var resumed = 0
+        val state = mutableStateOf(chatState(execution = "running"))
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state.value,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                    onPauseAgent = { paused++ },
+                    onResumeAgent = { resumed++ },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Jeda agen").performClick()
+        assertEquals(1, paused)
+
+        state.value = chatState(execution = "paused")
+        compose.onNodeWithContentDescription("Lanjutkan agen").performClick()
+        assertEquals(1, resumed)
+    }
+
+    @Test
+    fun `an image-only message renders an image instead of an empty bubble`() {
+        val state = chatState().copy(
+            messages = listOf(
+                ChatMessage(
+                    id = "img-1",
+                    text = "",
+                    mine = false,
+                    timestampMs = now,
+                    images = listOf("https://example.com/shot.png"),
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("message-image", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `the conversation list shows the latest activity`() {
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = listOf(
+                            ConversationMeta(
+                                id = "c-1",
+                                title = "Percakapan",
+                                lastActivity = "membaca berkas",
+                                activityCount = 2,
+                            ),
+                        ),
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("2 aktivitas · membaca berkas").assertExists()
+    }
+
+    @Test
+    fun `streaming does not yank a reader back to the bottom`() {
+        val listState = LazyListState()
+        val state = mutableStateOf(
+            longChat().copy(streamingActive = true, streamingText = "langkah pertama"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state.value,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                    listState = listState,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        kotlinx.coroutines.runBlocking { listState.scrollToItem(0) }
+        compose.waitForIdle()
+        assertEquals(0, listState.firstVisibleItemIndex)
+
+        state.value = state.value.copy(streamingText = "langkah pertama dan kedua")
+        compose.waitForIdle()
+
+        assertEquals("the reader must stay where they scrolled", 0, listState.firstVisibleItemIndex)
     }
 
     private fun renderToBitmap(): Bitmap {

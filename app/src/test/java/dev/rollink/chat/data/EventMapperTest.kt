@@ -228,4 +228,66 @@ class EventMapperTest {
         ) as EventMapper.Mapped.Message
         assertEquals("fallback", mapped.text)
     }
+
+    @Test
+    fun `image parts are kept even when the message has no text`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"img1","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"image","image_urls":["data:image/png;base64,AAAA"]}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("", mapped.text)
+        assertEquals(listOf("data:image/png;base64,AAAA"), mapped.images)
+    }
+
+    @Test
+    fun `observation screenshots become visible image messages`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"obs1","kind":"ObservationEvent","source":"environment",
+                 "observation":{"content":[{"type":"image","image_urls":["https://example.com/shot.png"]}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals(listOf("https://example.com/shot.png"), mapped.images)
+        assertEquals(false, mapped.mine)
+    }
+
+    @Test
+    fun `stats update carries the largest context window and per turn usage`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"s3","kind":"ConversationStateUpdateEvent","key":"stats",
+                 "value":{"usage_to_metrics":{
+                   "agent":{"accumulated_token_usage":{"context_window":1000000,"per_turn_token":213400}},
+                   "condenser":{"accumulated_token_usage":{"context_window":800000,"per_turn_token":120000}}
+                 }}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Status
+        assertEquals(1_000_000, mapped.contextWindow)
+        assertEquals(213_400, mapped.perTurnToken)
+    }
+
+    @Test
+    fun `full state carries both execution status and context usage`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"s4","kind":"ConversationStateUpdateEvent","key":"full_state",
+                 "value":{"execution_status":"running","stats":{"usage_to_metrics":{
+                   "agent":{"accumulated_token_usage":{"context_window":200000,"per_turn_token":50000}}
+                 }}}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Status
+        assertEquals("running", mapped.label)
+        assertEquals(200_000, mapped.contextWindow)
+        assertEquals(50_000, mapped.perTurnToken)
+    }
 }

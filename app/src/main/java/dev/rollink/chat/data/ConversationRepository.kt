@@ -1,6 +1,7 @@
 package dev.rollink.chat.data
 
 import android.content.Context
+import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
@@ -318,6 +319,9 @@ class ConversationRepository(
                 lastEventTs = known?.lastEventTs ?: 0L,
                 customTitle = known?.customTitle,
                 draft = known?.draft.orEmpty(),
+                lastActivity = known?.lastActivity.orEmpty(),
+                lastActivityAt = known?.lastActivityAt ?: 0L,
+                activityCount = known?.activityCount ?: 0,
             )
         }
         val known = merged.map { it.id }.toSet()
@@ -555,6 +559,79 @@ class ConversationRepository(
         }
     }
 
+    /** Interrupt the agent's current run; the sandbox and its session stay alive. */
+    fun pauseAgent() {
+        val current = profile ?: return
+        if (_state.value.agentActionBusy) return
+        _state.update { it.copy(agentActionBusy = true) }
+        scope.launch {
+            try {
+                val conv = conversation ?: fetchConversation(current)
+                if (conv == null) {
+                    _state.update { it.copy(banner = "Percakapan tidak ditemukan di server.") }
+                    return@launch
+                }
+                conversation = conv
+                val url = conv.conversationUrl
+                val key = conv.sessionApiKey
+                if (url.isNullOrBlank() || key.isNullOrBlank()) {
+                    _state.update { it.copy(banner = "Sesi agen belum siap untuk dijeda.") }
+                    return@launch
+                }
+                when (val result = api.interruptConversation(url, key)) {
+                    is ApiResult.Ok -> _state.update {
+                        it.copy(executionStatus = "paused", streamingActive = false, streamingText = "")
+                    }
+                    ApiResult.Unauthorized -> expiredSession(current)
+                    is ApiResult.Http -> if (result.code == 409) {
+                        _state.update { it.copy(executionStatus = "paused") }
+                    } else {
+                        _state.update { it.copy(banner = "Gagal menjeda agen (HTTP ${result.code}).") }
+                    }
+                    else -> _state.update { it.copy(banner = "Tidak ada koneksi saat menjeda agen.") }
+                }
+            } finally {
+                _state.update { it.copy(agentActionBusy = false) }
+            }
+        }
+    }
+
+    /** Resume the agent run after an interrupt, waking a paused sandbox first if needed. */
+    fun resumeAgent() {
+        val current = profile ?: return
+        if (_state.value.agentActionBusy) return
+        _state.update { it.copy(agentActionBusy = true) }
+        scope.launch {
+            try {
+                var conv = conversation ?: fetchConversation(current)
+                if (conv == null) {
+                    _state.update { it.copy(banner = "Percakapan tidak ditemukan di server.") }
+                    return@launch
+                }
+                conv = wakeSandboxIfNeeded(current, conv)
+                conversation = conv
+                val url = conv.conversationUrl
+                val key = conv.sessionApiKey
+                if (url.isNullOrBlank() || key.isNullOrBlank()) {
+                    _state.update { it.copy(banner = "Sesi agen belum siap untuk dijalankan.") }
+                    return@launch
+                }
+                when (val result = api.runConversation(url, key)) {
+                    is ApiResult.Ok -> _state.update { it.copy(executionStatus = "running") }
+                    ApiResult.Unauthorized -> expiredSession(current)
+                    is ApiResult.Http -> if (result.code == 409) {
+                        _state.update { it.copy(executionStatus = "running") }
+                    } else {
+                        _state.update { it.copy(banner = "Gagal menjalankan agen (HTTP ${result.code}).") }
+                    }
+                    else -> _state.update { it.copy(banner = "Tidak ada koneksi saat menjalankan agen.") }
+                }
+            } finally {
+                _state.update { it.copy(agentActionBusy = false) }
+            }
+        }
+    }
+
     /**
      * Shared memory lives on the platform: the agent writes MEMORY.md in its sandbox and a
      * server callback stores it on the user record, which is injected into new conversations.
@@ -726,6 +803,9 @@ class ConversationRepository(
                 error = null,
                 executionStatus = null,
                 sandboxStatus = null,
+                contextWindow = 0,
+                perTurnToken = 0,
+                agentActionBusy = false,
                 loadingHistory = true,
                 conversationGone = false,
             )
@@ -887,6 +967,13 @@ class ConversationRepository(
         return null
     }
 
+    private suspend fun wakeSandboxIfNeeded(current: TokenStore.Profile, conv: AppConversation): AppConversation {
+        val needsWake = conv.sandboxStatus == "PAUSED" ||
+            conv.sandboxStatus == "STARTING" ||
+            conv.conversationUrl.isNullOrBlank()
+        return if (needsWake) resumeSandbox(current, conv) else conv
+    }
+
     private suspend fun resumeSandbox(current: TokenStore.Profile, conv: AppConversation): AppConversation {
         val sandboxId = conv.sandboxId ?: return conv
         _state.update { it.copy(subtitle = "melanjutkan sandbox…") }
@@ -988,6 +1075,7 @@ class ConversationRepository(
                     text = mapped.text,
                     mine = mapped.mine,
                     timestampMs = mapped.timestampMs,
+                    images = mapped.images,
                 )
                 if (!isCurrent(convId)) return null
                 // The same message can arrive twice with different event ids (socket plus
@@ -1009,7 +1097,7 @@ class ConversationRepository(
                 )
                 if (!isCurrent(convId)) return null
                 if (advanceCursor) advanceServerCursor(mapped.timestampMs)
-                store.upsert(message)
+                if (store.upsert(message)) touchMeta(message)
                 message
             }
             is EventMapper.Mapped.Thinking -> {
@@ -1026,7 +1114,13 @@ class ConversationRepository(
                 message
             }
             is EventMapper.Mapped.Status -> {
-                mapped.label?.let { label -> _state.update { it.copy(executionStatus = label) } }
+                _state.update { state ->
+                    state.copy(
+                        executionStatus = mapped.label ?: state.executionStatus,
+                        contextWindow = mapped.contextWindow ?: state.contextWindow,
+                        perTurnToken = mapped.perTurnToken ?: state.perTurnToken,
+                    )
+                }
                 null
             }
             EventMapper.Mapped.Ignored -> null
@@ -1095,21 +1189,17 @@ class ConversationRepository(
         }
     }
 
-    /** Keeps the list row (title, preview, time) current without a network call. */
+    /** Keeps the list row (title, preview, time, activity) current without a network call. */
     private suspend fun touchMeta(message: ChatMessage) {
         val meta = activeMeta ?: return
-        val preview = message.text.replace('\n', ' ').take(80)
-        val title = if (
-            meta.customTitle == null && meta.title == DEFAULT_TITLE && message.mine && message.text.isNotBlank()
-        ) {
-            message.text.replace('\n', ' ').take(40)
-        } else {
-            meta.title
-        }
+        val isActivity = message.kind == MessageKind.ACTIVITY
         val updatedMeta = meta.copy(
-            title = title,
-            preview = preview,
+            title = metaTitle(meta, message),
+            preview = metaPreview(meta, message),
             updatedAt = maxOf(meta.updatedAt, message.timestampMs),
+            lastActivity = if (isActivity) message.text else meta.lastActivity,
+            lastActivityAt = if (isActivity) message.timestampMs else meta.lastActivityAt,
+            activityCount = metaActivityCount(meta, message),
         )
         if (updatedMeta == meta) return
         activeMeta = updatedMeta
@@ -1123,6 +1213,28 @@ class ConversationRepository(
             delay(META_SAVE_MS)
             persistMeta(updatedMeta, row = true)
         }
+    }
+
+    private fun metaPreview(meta: ConversationMeta, message: ChatMessage): String = when {
+        message.kind == MessageKind.ACTIVITY -> meta.preview
+        message.text.isNotBlank() -> message.text.replace('\n', ' ').take(80)
+        message.images.isNotEmpty() -> appContext.getString(R.string.preview_image)
+        else -> meta.preview
+    }
+
+    private fun metaTitle(meta: ConversationMeta, message: ChatMessage): String {
+        val canRename = meta.customTitle == null && meta.title == DEFAULT_TITLE
+        return if (canRename && message.mine && message.text.isNotBlank()) {
+            message.text.replace('\n', ' ').take(40)
+        } else {
+            meta.title
+        }
+    }
+
+    private fun metaActivityCount(meta: ConversationMeta, message: ChatMessage): Int {
+        if (message.kind != MessageKind.ACTIVITY) return meta.activityCount
+        // touchMeta runs before the new activity is published, so count the run plus this one.
+        return _state.value.messages.takeLastWhile { it.kind == MessageKind.ACTIVITY }.size + 1
     }
 
     private suspend fun updateMessage(message: ChatMessage) {
@@ -1506,6 +1618,9 @@ class ConversationRepository(
         preview = fresh.preview.ifBlank { preview },
         updatedAt = maxOf(updatedAt, fresh.updatedAt),
         lastEventTs = maxOf(lastEventTs, fresh.lastEventTs),
+        lastActivity = fresh.lastActivity.ifBlank { lastActivity },
+        lastActivityAt = maxOf(lastActivityAt, fresh.lastActivityAt),
+        activityCount = maxOf(activityCount, fresh.activityCount),
     )
 
     /** Flushes a cursor left pending by batching, e.g. when a walk was interrupted. */

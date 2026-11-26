@@ -21,6 +21,7 @@ object EventMapper {
             val text: String,
             val mine: Boolean,
             val timestampMs: Long,
+            val images: List<String> = emptyList(),
         ) : Mapped
 
         data class Activity(
@@ -32,7 +33,11 @@ object EventMapper {
         /** The agent's own reasoning ("Thinking"); stored for diagnostics but never shown. */
         data class Thinking(val id: String, val text: String, val timestampMs: Long) : Mapped
 
-        data class Status(val label: String?) : Mapped
+        data class Status(
+            val label: String?,
+            val contextWindow: Int? = null,
+            val perTurnToken: Int? = null,
+        ) : Mapped
 
         data object Ignored : Mapped
     }
@@ -44,16 +49,17 @@ object EventMapper {
         return when (kind) {
             "MessageEvent" -> {
                 val text = contentText(event)
+                val images = imageUrls(event)
                 val reasoning = reasoningText(event)
                 when {
-                    text.isNotBlank() -> {
+                    text.isNotBlank() || images.isNotEmpty() -> {
                         // The socket and the REST catch-up can carry the same message under
                         // two event ids. The message's own id is the stable identity.
                         val messageId = (event["llm_message"] as? JsonObject)
                             ?.str("id")
                             ?.takeIf { it.isNotBlank() }
                             ?: id
-                        Mapped.Message(messageId, text, event.str("source") == "user", timestamp)
+                        Mapped.Message(messageId, text, event.str("source") == "user", timestamp, images)
                     }
                     reasoning.isNotBlank() -> Mapped.Thinking(id, reasoning, timestamp)
                     else -> {
@@ -67,6 +73,16 @@ object EventMapper {
                     }
                 }
             }
+            "ObservationEvent" -> {
+                // Tool observations can carry screenshots. They are not chat messages, but
+                // an image-only observation must still be visible instead of disappearing.
+                val images = imageUrls(event)
+                if (images.isEmpty()) {
+                    Mapped.Ignored
+                } else {
+                    Mapped.Message(id, contentText(event), mine = false, timestampMs = timestamp, images = images)
+                }
+            }
             "ActionEvent" -> Mapped.Activity(
                 id = id,
                 label = event.str("summary")?.takeIf { it.isNotBlank() }
@@ -76,7 +92,17 @@ object EventMapper {
             )
             "ConversationStateUpdateEvent" -> {
                 val key = event.str("key")
-                Mapped.Status(event.str("value").takeIf { key == "execution_status" || key == null })
+                val value = event["value"] as? JsonObject
+                when (key) {
+                    "execution_status" -> Mapped.Status(event.str("value"))
+                    "stats" -> contextStatus(value)
+                    "full_state" -> {
+                        val stats = value?.get("stats") as? JsonObject
+                        contextStatus(stats, label = value?.str("execution_status"))
+                    }
+                    null -> Mapped.Status(event.str("value"))
+                    else -> Mapped.Ignored
+                }
             }
             else -> Mapped.Ignored
         }
@@ -86,12 +112,47 @@ object EventMapper {
 
     /** Visible text only: reasoning parts are not part of the answer. */
     private fun contentText(event: JsonObject): String {
-        val parts = (event["llm_message"] as? JsonObject)?.get("content") as? JsonArray
+        val parts = contentParts(event)
         return parts?.joinToString("") { part ->
             val obj = part as? JsonObject ?: return@joinToString ""
             val type = obj.str("type")
             if (type == "text" || type == null) obj.str("text").orEmpty() else ""
         }.orEmpty().trim()
+    }
+
+    private fun imageUrls(event: JsonObject): List<String> {
+        val parts = contentParts(event) ?: return emptyList()
+        return parts.flatMap { part ->
+            val obj = part as? JsonObject ?: return@flatMap emptyList()
+            if (obj.str("type") != "image") return@flatMap emptyList()
+            when (val urls = obj["image_urls"]) {
+                is JsonArray -> urls.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                is JsonPrimitive -> listOfNotNull(urls.contentOrNull)
+                else -> emptyList()
+            }.filter { it.isNotBlank() }
+        }
+    }
+
+    /** MessageEvent uses llm_message.content; ObservationEvent uses observation.content. */
+    private fun contentParts(event: JsonObject): JsonArray? =
+        (event["llm_message"] as? JsonObject)?.get("content") as? JsonArray
+            ?: (event["observation"] as? JsonObject)?.get("content") as? JsonArray
+
+    private fun contextStatus(stats: JsonObject?, label: String? = null): Mapped.Status {
+        val metrics = stats?.get("usage_to_metrics") as? JsonObject ?: return Mapped.Status(label)
+        var contextWindow = 0
+        var perTurnToken = 0
+        metrics.values.forEach { metric ->
+            val usage = (metric as? JsonObject)?.get("accumulated_token_usage") as? JsonObject
+                ?: return@forEach
+            contextWindow = maxOf(contextWindow, usage.int("context_window"))
+            perTurnToken = maxOf(perTurnToken, usage.int("per_turn_token"))
+        }
+        return Mapped.Status(
+            label = label,
+            contextWindow = contextWindow.takeIf { it > 0 },
+            perTurnToken = perTurnToken.takeIf { it > 0 },
+        )
     }
 
     /**
@@ -134,4 +195,8 @@ object EventMapper {
     private fun JsonObject.str(key: String): String? = runCatching {
         (this[key] as? JsonPrimitive)?.contentOrNull
     }.getOrNull()
+
+    private fun JsonObject.int(key: String): Int = runCatching {
+        (this[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+    }.getOrDefault(0)
 }

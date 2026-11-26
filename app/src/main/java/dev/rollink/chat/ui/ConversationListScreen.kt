@@ -45,9 +45,9 @@ import androidx.compose.ui.window.Dialog
 import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.ui.components.ActivitySummaryChip
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.TintedIcon
-import dev.rollink.chat.util.Initials
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -246,17 +246,12 @@ private fun ConversationRow(meta: ConversationMeta, selected: Boolean, onClick: 
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .background(palette.brand.copy(alpha = 0.18f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText(
-                text = Initials.of(meta.title),
-                style = TextStyle(color = palette.brand, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-            )
-        }
+        ConversationAvatar(
+            initials = dev.rollink.chat.util.Initials.of(meta.title),
+            color = conversationColor(meta.id),
+            size = 46.dp,
+            textSize = 16.sp,
+        )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -283,6 +278,13 @@ private fun ConversationRow(meta: ConversationMeta, selected: Boolean, onClick: 
                     style = TextStyle(color = palette.textSecondary, fontSize = 13.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (meta.lastActivity.isNotBlank()) {
+                ActivitySummaryChip(
+                    label = meta.lastActivity,
+                    count = meta.activityCount.coerceAtLeast(1),
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }

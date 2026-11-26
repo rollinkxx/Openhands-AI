@@ -3,11 +3,6 @@ package dev.rollink.chat.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -56,12 +52,14 @@ import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.domain.statusLine
 import dev.rollink.chat.ui.components.ActivityChip
 import dev.rollink.chat.ui.components.ChatComposer
+import dev.rollink.chat.ui.components.ChatHeaderState
 import dev.rollink.chat.ui.components.ChatTopBar
+import dev.rollink.chat.ui.components.ContextWindowDialog
 import dev.rollink.chat.ui.components.DateChip
+import dev.rollink.chat.ui.components.ImageViewerDialog
 import dev.rollink.chat.ui.components.MessageBubble
 import dev.rollink.chat.ui.components.StreamingBubble
 import dev.rollink.chat.ui.components.TextAction
-import dev.rollink.chat.ui.components.TypingBubble
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -136,6 +134,8 @@ internal fun buildRows(state: ChatUiState): List<ChatRow> {
     return rows
 }
 
+// A Compose screen is one declarative tree: splitting it only moves the branches around.
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
 fun ChatScreen(
     state: ChatUiState,
@@ -147,12 +147,16 @@ fun ChatScreen(
     onStartFresh: () -> Unit,
     onBack: () -> Unit,
     onLoadOlder: () -> Unit = {},
+    onPauseAgent: () -> Unit = {},
+    onResumeAgent: () -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
 ) {
     val palette = LocalPalette.current
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var hint by remember { mutableStateOf<String?>(null) }
+    var contextOpen by remember { mutableStateOf(false) }
+    var imageViewer by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val clipboard = remember {
         context.getSystemService(ClipboardManager::class.java)
@@ -179,14 +183,22 @@ fun ChatScreen(
 
     // Instant, never animated: an animation is interrupted by the next history page and
     // leaves the list stranded mid-conversation, so opening a chat must land on the last row.
-    // The list starts with the date chip, so bubble i sits at index i + 1 and the newest one
-    // is at rows.size. Using rows.lastIndex stopped one row short — the newest message of a
-    // send stayed below the fold.
-    val lastListIndex = rows.size
-    // Following is sticky: the list keeps itself at the newest row whenever content, the live
-    // row or the viewport changes (a send opens or closes the keyboard, which resizes the
-    // list) — until the user scrolls up to read, which turns following off.
+    // The list starts with the date chip, then an optional "older" row, then the transcript,
+    // then the optional streaming row.
+    val streaming = state.streamingText.isNotBlank()
+    val lastListIndex = rows.size +
+        (if (state.moreHistoryAvailable) 1 else 0) +
+        (if (streaming) 1 else 0)
+    // Following is sticky: the list keeps itself at the newest row whenever content or the
+    // viewport changes (a send opens or closes the keyboard, which resizes the list) — until
+    // the user scrolls up to read, which turns following off. Streaming must never yank a
+    // reader back to the bottom on every token.
     var followNewest by remember { mutableStateOf(true) }
+    LaunchedEffect(state.activeConversationId) {
+        // A new conversation always opens at its newest message, even if the previous one
+        // was left scrolled up.
+        followNewest = true
+    }
     LaunchedEffect(listState) {
         // Only a finished gesture may change the intent: the very first frame already has
         // content below the fold, so judging on the initial layout would disable following
@@ -195,13 +207,13 @@ fun ChatScreen(
             .drop(1)
             .collect { scrolling -> if (!scrolling) followNewest = !listState.canScrollForward }
     }
-    LaunchedEffect(lastListIndex, state.activeConversationId, state.streamingActive) {
-        if (rows.isNotEmpty() && (followNewest || state.streamingActive)) {
+    LaunchedEffect(lastListIndex, state.activeConversationId) {
+        if (rows.isNotEmpty() && followNewest) {
             listState.scrollToItem(lastListIndex)
         }
     }
     LaunchedEffect(state.streamingText.length) {
-        if (state.streamingText.isNotEmpty() && rows.isNotEmpty()) {
+        if (streaming && rows.isNotEmpty() && followNewest) {
             listState.scrollToItem(lastListIndex)
         }
     }
@@ -224,15 +236,34 @@ fun ChatScreen(
         restHealthy = state.restHealthy,
     )
     var activityOpen by remember { mutableStateOf(false) }
+    val activeMeta = state.conversations.firstOrNull { it.id == state.activeConversationId }
+    val awaitingReply = state.messages
+        .lastOrNull { it.kind != MessageKind.ACTIVITY && it.kind != MessageKind.THINKING }
+        ?.mine ?: state.sending
+    val suppressTyping = rows.lastOrNull() is ChatRow.Activities
+    val showTyping = !suppressTyping && awaitingReply && (state.streamingActive || state.sending)
+    val agentPaused = state.executionStatus == "paused"
+    val agentRunning = !agentPaused && (state.executionStatus == "running" || state.streamingActive)
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(palette.background)) {
             ChatTopBar(
-                title = state.conversations.firstOrNull { it.id == state.activeConversationId }?.title
-                    ?: "Agentic AI",
-                subtitle = status,
+                header = ChatHeaderState(
+                    title = activeMeta?.title ?: stringResource(R.string.app_name),
+                    subtitle = status,
+                    conversationId = state.activeConversationId.orEmpty(),
+                    contextWindow = state.contextWindow,
+                    perTurnToken = state.perTurnToken,
+                    agentRunning = agentRunning,
+                    agentPaused = agentPaused,
+                    agentActionBusy = state.agentActionBusy,
+                    showTyping = showTyping,
+                ),
                 onBack = onBack,
-                onMore = onOpenSettings,
+                onOpenSettings = onOpenSettings,
+                onPauseAgent = onPauseAgent,
+                onResumeAgent = onResumeAgent,
+                onContextClick = { contextOpen = true },
             )
 
             val banner = state.error ?: state.banner
@@ -321,29 +352,21 @@ fun ChatScreen(
                                     time = timeOf(row.message.timestampMs),
                                     mine = row.message.mine,
                                     state = if (row.message.mine) row.message.state else null,
+                                    images = row.message.images,
                                     onClick = if (row.message.state == SendState.FAILED) {
                                         { onResend(row.message.id) }
                                     } else {
                                         null
                                     },
                                     onLongPress = { selectedMessage = row.message },
+                                    onImageClick = { imageViewer = it },
                                 )
                             }
                         }
+                        if (streaming) {
+                            item(key = "streaming") { StreamingBubble(text = state.streamingText) }
+                        }
                     }
-                    // Outside the lazy list on purpose: a list item is torn down together with its
-                    // animation, so the live bubble would blink away instead of fading.
-                    AgentLiveRow(
-                        state = state,
-                        // Once the agent has answered the last message there is nothing to announce.
-                        // Hidden reasoning is not an answer, so it must not clear this flag.
-                        awaitingReply = state.messages
-                            .lastOrNull { it.kind != MessageKind.ACTIVITY && it.kind != MessageKind.THINKING }
-                            ?.mine ?: state.sending,
-                        // The chip already says the agent is working; a second indicator would
-                        // repeat the bug where activity was announced twice.
-                        suppressTyping = rows.lastOrNull() is ChatRow.Activities,
-                    )
                 }
             }
 
@@ -353,6 +376,7 @@ fun ChatScreen(
                 onSend = {
                     val text = state.draft.trim()
                     if (text.isNotEmpty()) {
+                        followNewest = true
                         onSend(text)
                         // Sending ends the typing session: leaving the field focused keeps the IME
                         // over the reply the user just asked for.
@@ -382,48 +406,34 @@ fun ChatScreen(
             )
         }
 
-        hint?.let { message ->
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                Box(
-                    modifier = Modifier
-                        .padding(bottom = 92.dp)
-                        .background(palette.dateChip, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                ) {
-                    BasicText(
-                        text = message,
-                        style = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
-                    )
-                }
-            }
+        if (contextOpen) {
+            ContextWindowDialog(
+                contextWindow = state.contextWindow,
+                perTurnToken = state.perTurnToken,
+                onDismiss = { contextOpen = false },
+            )
         }
-    }
-}
 
-/**
- * The live "agent is working" bubble. Kept mounted and animated so it fades out slowly
- * when the final message lands, instead of blinking away and leaving a stale copy.
- */
-@Composable
-private fun AgentLiveRow(state: ChatUiState, awaitingReply: Boolean, suppressTyping: Boolean) {
-    var lastStreamed by remember { mutableStateOf("") }
-    if (state.streamingText.isNotBlank()) lastStreamed = state.streamingText
-    // Streaming text keeps the old fade-out. The bare typing indicator only exists while the
-    // agent still owes a reply, and disappears as soon as the answer lands. A trailing activity
-    // chip already says the agent is working, so the typing bubble would be a second indicator.
-    val visible = state.streamingText.isNotBlank() ||
-        (!suppressTyping && awaitingReply && (state.streamingActive || state.sending))
+        imageViewer?.let { image ->
+            ImageViewerDialog(image = image, onDismiss = { imageViewer = null })
+        }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(durationMillis = 150)),
-        exit = fadeOut(animationSpec = tween(durationMillis = 320)) +
-            shrinkVertically(animationSpec = tween(durationMillis = 320)),
-    ) {
-        if (lastStreamed.isNotBlank()) {
-            StreamingBubble(text = lastStreamed)
-        } else {
-            TypingBubble()
+        // A toast-sized hint must not be a full-screen sibling: an invisible overlay over the
+        // transcript swallows every scroll gesture after the agent finishes.
+        hint?.let { message ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 92.dp)
+                    .background(palette.dateChip, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 16.dp, vertical = 9.dp)
+                    .testTag("chat-hint"),
+            ) {
+                BasicText(
+                    text = message,
+                    style = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
+                )
+            }
         }
     }
 }

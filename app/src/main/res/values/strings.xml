@@ -78,4 +78,22 @@
     <string name="activity_dialog_title">Apa yang sedang dilakukan agen</string>
     <string name="activity_dialog_empty">Agen sedang menyiapkan langkah berikutnya.</string>
     <string name="activity_dialog_entry">%1$s  %2$s</string>
+    <string name="cd_open_settings">Buka pengaturan</string>
+    <string name="cd_pause_agent">Jeda agen</string>
+    <string name="cd_resume_agent">Lanjutkan agen</string>
+    <string name="cd_agent_working">Agen sedang bekerja</string>
+    <string name="cd_context_window">Penggunaan context window</string>
+    <string name="context_title">Context window</string>
+    <string name="context_used">%1$d%% terpakai (%2$d%% tersisa)</string>
+    <string name="context_tokens">%1$s / %2$s token</string>
+    <string name="context_unknown">Belum ada data context window dari agen.</string>
+    <string name="context_short">ctx</string>
+    <string name="context_percent">%1$d%%</string>
+    <string name="context_ratio">%1$s/%2$s</string>
+    <string name="context_unknown_short">—</string>
+    <string name="preview_image">Gambar</string>
+    <string name="cd_image_message">Gambar dari agen</string>
+    <string name="image_unavailable">Gambar tidak dapat dimuat</string>
+    <string name="image_open">Buka gambar</string>
+    <string name="image_close">Tutup gambar</string>
 </resources>
