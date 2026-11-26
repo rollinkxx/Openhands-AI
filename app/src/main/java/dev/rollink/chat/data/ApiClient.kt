@@ -1,6 +1,7 @@
 package dev.rollink.chat.data
 
 import kotlinx.coroutines.Dispatchers
+import dev.rollink.chat.util.Logx
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -159,12 +160,25 @@ class ApiClient(
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 when {
-                    response.code == 401 -> ApiResult.Unauthorized
+                    response.code == 401 -> {
+                        Logx.w("Api", "ditolak", "method" to request.method, "path" to request.url.encodedPath)
+                        ApiResult.Unauthorized
+                    }
                     response.isSuccessful -> ApiResult.Ok(body)
-                    else -> ApiResult.Http(response.code, body.take(400))
+                    else -> {
+                        Logx.w(
+                            "Api",
+                            "status tidak sukses",
+                            "method" to request.method,
+                            "path" to request.url.encodedPath,
+                            "status" to response.code,
+                        )
+                        ApiResult.Http(response.code, body.take(400))
+                    }
                 }
             }
         } catch (t: Throwable) {
+            Logx.e("Api", "gagal menghubungi server", t, "method" to request.method, "path" to request.url.encodedPath)
             ApiResult.Network(t)
         }
     }

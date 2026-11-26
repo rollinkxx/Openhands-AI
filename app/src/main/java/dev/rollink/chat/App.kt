@@ -2,6 +2,7 @@ package dev.rollink.chat
 
 import android.app.Activity
 import android.app.Application
+import android.os.Build
 import android.os.Bundle
 import dev.rollink.chat.data.ApiClient
 import dev.rollink.chat.data.ConversationRepository
@@ -10,6 +11,7 @@ import dev.rollink.chat.data.TokenStore
 import dev.rollink.chat.service.ChatService
 import dev.rollink.chat.service.Notifications
 import dev.rollink.chat.service.SyncWorker
+import dev.rollink.chat.util.CrashReporter
 
 class App : Application() {
     lateinit var container: AppContainer
@@ -21,6 +23,10 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Installed before anything else so a failure during startup still leaves a report.
+        CrashReporter(CrashReporter.reportsDir(this)) {
+            "versi=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) sdk=${Build.VERSION.SDK_INT}"
+        }.install()
         container = AppContainer(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {

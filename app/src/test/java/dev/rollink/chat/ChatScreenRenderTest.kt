@@ -405,6 +405,41 @@ class ChatScreenRenderTest {
     }
 
     @Test
+    fun `settings show the crash report the app wrote and can delete it`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = dev.rollink.chat.util.CrashReporter.reportsDir(context).apply { mkdirs() }
+        java.io.File(dir, "crash-20260101-000001-000.txt").writeText(
+            "versi=0.4.4 (22) sdk=34\nthread=main\nerror=java.lang.IllegalStateException\n" +
+                "java.lang.IllegalStateException: rusak",
+        )
+        compose.setContent {
+            RollinkTheme {
+                SettingsDialog(
+                    state = ChatUiState(phase = Phase.CHAT, signedInAs = "p@example.com"),
+                    onDismiss = {},
+                    onToggleBackground = {},
+                    onLogout = {},
+                    onStartFresh = {},
+                    onRefresh = {},
+                    onToggleMemory = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Laporkan masalah").performClick()
+
+        compose.onNodeWithText("Laporan masalah").assertExists()
+        compose.onNodeWithText("java.lang.IllegalStateException", substring = true).assertExists()
+        compose.onNodeWithText("Token, email, dan nilai panjang yang mirip kunci sudah dihapus otomatis.")
+            .assertExists()
+
+        compose.onNodeWithText("Hapus").performClick()
+
+        compose.onNodeWithText("Tidak ada laporan crash yang tersimpan", substring = true).assertExists()
+        assertTrue("report file must be gone", dir.listFiles().isNullOrEmpty())
+    }
+
+    @Test
     fun `three dots opens the settings content directly`() {
         var settings = 0
         compose.setContent {

@@ -14,7 +14,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -42,6 +45,7 @@ fun SettingsDialog(
     onToggleMemory: (Boolean) -> Unit,
 ) {
     val palette = LocalPalette.current
+    var showCrashReport by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -116,6 +120,8 @@ fun SettingsDialog(
                 }
             }
             Divider()
+            TextAction(label = "Laporkan masalah", onClick = { showCrashReport = true })
+            Divider()
             Row(modifier = Modifier.fillMaxWidth()) {
                 TextAction(label = "Sinkronkan", onClick = onRefresh)
                 Box(modifier = Modifier.weight(1f))
@@ -124,6 +130,7 @@ fun SettingsDialog(
             }
         }
     }
+    if (showCrashReport) CrashReportDialog(onDismiss = { showCrashReport = false })
 }
 
 @Composable
