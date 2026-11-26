@@ -1,0 +1,217 @@
+# Agentic AI (sebelumnya Wicara / Rollink Chat)
+
+Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
+token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
+
+- Package: `dev.rollink.chat` · versi **0.4.2** (versionCode 19)
+- minSdk 26 (Android 8.0), targetSdk 35
+- - **Unduhan resmi:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.4.2/agentic-ai-0.4.2.apk
+  (rilis `agentic-ai-v0.4.2` di repo `rollinkxx/Openhands-AI`; repo privat → perlu login GitHub)
+- **Mirror tanpa login:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.4.2.apk (hidup selama sesi sandbox; lihat § Unduhan)
+- Ukuran: **1,23 MB**
+
+## Pasang
+
+```bash
+adb install -r dist/agentic-ai-0.3.2.apk
+```
+
+Atau salin APK ke HP lalu buka (izinkan "install unknown apps" untuk file manager).
+
+Sertifikat penanda tangan (SHA-256):
+`CC:D5:39:7B:7E:6E:8C:FB:28:3E:E4:33:C1:54:46:72:9B:80:16:1A:5C:2E:27:F6:C8:FC:06:3E:1C:7C:AD:4A`
+
+Keystore ada di `keystore/rollink-release.jks` **di dalam proyek** (volume `/workspace`
+persisten), kredensial di `keystore.properties`. Keduanya masuk `.gitignore`.
+**Backup keduanya** — pembaruan APK harus ditandatangani dengan kunci yang sama.
+
+## Pakai
+
+1. Buat token di `app.all-hands.dev` → Settings → API Keys.
+2. Buka app → tempel token → **Masuk**. Token diverifikasi ke `/api/v1/users/me`.
+3. Tulis pesan. Percakapan pertama dibuat sekali; semua pesan berikutnya memakai
+   percakapan yang sama (tidak pernah membuat sesi baru per pesan).
+4. Menu ⋮ → Pengaturan: status koneksi, toggle koneksi latar, sinkronkan, keluar.
+
+## Notifikasi saat app ditutup
+
+Mode latar memakai **foreground service** dengan channel `IMPORTANCE_MIN`:
+notifikasi senyap, tanpa suara/getar, dan **boleh di-swipe** dari panel notifikasi
+selama service tetap hidup (Android 13+). Ini yang membuat balasan masuk dalam
+hitungan detik tanpa server perantara. Matikan lewat Pengaturan bila tidak ingin
+notifikasi permanen; pesan tetap tersinkron saat app dibuka (dan WorkManager
+catch-up tiap 15 menit sebagai jaring pengaman).
+
+## Data & keamanan
+
+- Token dan profil disegel AES-GCM 256 dengan kunci Android Keystore
+  (alias `rollink.profile.v1`); tidak pernah masuk log, URL, atau backup
+  (`allowBackup=false`, `dataExtractionRules` mengecualikan sharedpref & `files/chat`).
+- Kredensial WebSocket dikirim sebagai frame `auth` pertama, bukan query string.
+- Hanya HTTPS; `usesCleartextTraffic=false`.
+- Riwayat chat disimpan lokal sebagai JSONL di `files/chat/<conversation>.jsonl`,
+  maksimum 4000 pesan per percakapan.
+- Tidak ada telemetri, tidak ada server pihak ketiga.
+
+## Arsitektur singkat
+
+```
+Compose foundation-only UI → ChatViewModel → ConversationRepository
+                                   ├── ApiClient (OkHttp + kotlinx.serialization)
+                                   ├── SessionSocket (/sockets/session, auth frame, after_seq)
+                                   ├── EventStore (JSONL append-only, dedupe by event id)
+                                   ├── TokenStore (Keystore AES-GCM + SharedPreferences)
+                                   └── ChatService (FGS specialUse) + SyncWorker (15 menit)
+```
+
+Detail keputusan: `docs/ADR-001-stack-and-size.md`, `docs/ADR-002-data-and-streaming.md`.
+Spesifikasi UI: `docs/UI-SPEC.md`.
+
+## Build & verifikasi
+
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+export ANDROID_HOME=$HOME/android-sdk
+./scripts/verify.sh          # tes + lint + build debug/release + signature + ukuran
+```
+
+Bukti terakhir: **112 tes lulus** (termasuk Robolectric yang menjalankan
+`Application`+`MainActivity` dan alur repository terhadap MockWebServer),
+lint **0 error / 35 warning** (sisa: pembaruan dependensi opsional), APK release ter-sign v2 & zipalign.
+
+SHA-256 `dist/agentic-ai-0.4.2.apk`: `5718229099aaa156486fda27e2bdc3fa7ca321a01d9001ceaf614cbd3df1f0e1`.
+
+## Batasan yang diketahui
+
+- Belum diuji di perangkat fisik dari sisi pengembang (sandbox tanpa KVM/emulator).
+  Uji asap manual ada di `docs/SMOKE-TEST.md`.
+- Notifikasi latar bergantung pada OEM: sebagian vendor mematikan service; perlu
+  whitelist baterai. Fallback: polling saat app dibuka + catch-up 15 menit.
+- Belum ada: unggah file/gambar, balasan suara, multi-akun, tema kustom, i18n
+  selain Indonesia.
+- Chip tanggal selalu "HARI INI"; pemisah tanggal historis belum diimplementasikan.
+- `Sesi baru` di Pengaturan membuat percakapan baru secara sadar; riwayat lama
+  tetap tersimpan di perangkat tetapi tidak lagi ditampilkan.
+- Pemuatan awal mengambil 60 event terbaru; belum ada infinite scroll ke riwayat lama.
+
+## Riwayat perbaikan
+**0.4.2** — draf pesan benar-benar bertahan:
+- daftar percakapan yang disegarkan dari server tidak lagi membuang draf (penyebab utama);
+- draf disimpan ke percakapan pemiliknya, bukan "percakapan yang sedang terbuka saat tulis";
+- status agen dibaca dari server setiap 10 detik saat koneksi realtime putus (dulu 30 detik).
+
+**0.4.0** — enam perbaikan UX dari laporan user:
+- keyboard menutup setelah kirim (`clearFocus` + `hide`), bukan menutupi balasan;
+- satu penanda aktivitas saja: chip daftar dihapus, penanda live hilang setelah agen membalas;
+- titik tiga langsung membuka Pengaturan (status header = pintu ke dialog agen);
+- buka percakapan langsung di pesan terakhir, tanpa animasi;
+- draf pesan disimpan per percakapan (debounce 500 ms, dipulihkan saat dibuka);
+- "offline" hanya bila REST gagal — socket mati tidak lagi berarti offline.
+
+**0.3.9** — akar pesan ganda:
+- Bukti primer: percakapan asli diperiksa lewat API. Server menyimpan **satu** `MessageEvent`
+  (`source=user`), teks identik byte-per-byte, tanpa salinan berlabel agen. Jadi duplikat murni
+  di sisi aplikasi: gelembung optimistis bertahan di samping salinan server.
+- Perbaikan berlapis: `EventStore.load()` membuang baris `local-…` berstatus `SENT` yang teksnya
+  sudah ada sebagai baris server (dan menulis ulang berkasnya), `ConversationRepository`
+  merekonsiliasi state setelah tiap halaman dan saat cache dimuat, dan `buildRows` tidak pernah
+  menggambar keduanya.
+- Tes baru: `EventStoreTest` "a delivered bubble and its server copy load as one message"
+  (gagal tanpa perbaikan: `[local-1, evt-1]`), `ChatScreenRenderTest` "a delivered bubble next to
+  its server copy is drawn once".
+
+**0.3.2** — pilih sebagian teks, satu status, toggle memori responsif:
+- **Pilih sebagian teks**: tekan lama sebuah pesan membuka panel "Pilih teks" berisi pesan itu
+  dalam kolom baca-saja yang **sudah terseleksi penuh**; geser pegangan untuk memilih sebagian,
+  lalu ketuk Salin pada menu sistem. Tombol "Salin semua" menyalin seluruh pesan.
+- **Status header tunggal**: `statusLine` tidak lagi menempelkan status transport. Contoh
+  "sedang bekerja · menyambung" hilang; hanya "offline" yang menggantikan status ketika server
+  benar-benar tak terjangkau.
+- **Toggle memori bersama**: isi memori (bisa ribuan karakter) dulu ditata ulang setiap gambar
+  ulang sehingga sakelar terasa macet; kini hanya cuplikan 400 karakter + jumlah karakter asli.
+  Ketukan tidak lagi diabaikan saat permintaan masih berjalan — permintaan terbaru yang menang
+  dan balasan lama dibuang.
+
+**0.3.1** — urutan riwayat, ikon, dan salin teks:
+- **Urutan pesan mengikuti waktu, bukan urutan kedatangan.** `EventStore` menyimpan baris sesuai
+  kedatangan, dan halaman riwayat datang dari yang terbaru ke terlama, sehingga halaman lama
+  menempel di bawah pesan baru. Sekarang halaman dikumpulkan dulu lalu disusun menurut waktu,
+  `EventStore.load` dan `publish` juga selalu mengurutkan menurut stempel waktu (stabil untuk
+  waktu yang sama). Diuji dengan 7 pesan lintas 3 halaman plus dua tes urutan di `EventStoreTest`.
+- **Ikon baru** yang lebih premium: kaca zamrud dengan tepi emas ber-bevel, kilau, bayangan, dan
+  facet. Seluruh artwork kini berada di dalam *safe circle* 66/108 dp (diverifikasi otomatis:
+  radius solid 32,3 dp ≤ 33 dp), jadi tidak terpotong mask bulat/squircle/kotak. Lapisan
+  monokrom terpisah dipakai untuk ikon bertema.
+- **Salin teks**: tekan lama satu pesan untuk menyalin isinya; menu ⋮ → "Salin percakapan"
+  menyalin seluruh transkrip berurutan (`Saya · 16.00` / `Agen · 16.01`).
+
+**0.3.0** — riwayat penuh, status jujur, identitas dan memori baru:
+- **Riwayat tidak lagi terpotong.** `syncEvents` dulu berhenti di halaman pertama (60 event),
+  jadi percakapan panjang hanya menampilkan ekornya. Sekarang halaman dimundurkan lewat
+  `page_id` (100 event/halaman, maksimal 20 halaman) sampai habis.
+- **Tidak ada lagi layar kosong.** Bila cache lokal kosong tetapi kursor percakapan menunjukkan
+  posisi lanjut (instalasi baru / cache terhapus), kursor direset dan seluruh riwayat dimuat ulang.
+  Selama memuat, header dan isi menampilkan "memuat riwayat…".
+- **Status header**: `terhubung`, `sedang bekerja`, `menunggu konfirmasi`, `dijeda`, `macet`,
+  `ada masalah`, `menghapus…`, `sandbox dijeda`, `menyiapkan sandbox`. Kata "siap" dan "selesai" hilang.
+- **Memori bersama memakai fitur platform**: `enable_memory_context` + `memory_context`
+  (`GET`/`POST /api/v1/settings`). Agen menulis MEMORY.md di sandbox, callback server menyimpannya
+  ke akun, dan percakapan baru menerimanya. Aplikasi hanya menyalakan/mematikan sakelar dan
+  menampilkan isinya (hanya baca). Mekanisme `system_message_suffix` buatan sendiri dibuang.
+- **Identitas baru**: label "Agentic AI", `applicationId` `rollink.agenticai`
+  (package Kotlin tetap `dev.rollink.chat`). Karena applicationId berubah, Android menganggapnya
+  aplikasi baru: versi lama harus di-uninstall lebih dulu.
+
+**0.2.1** — nama baru, ikon baru, dan riwayat yang langsung termuat:
+- Aplikasi berganti nama menjadi **Wicara** dengan ikon gelembung kaca zamrud bertepi emas
+  (adaptive icon + monokrom + PNG legacy semua kerapatan). Package tetap
+  `dev.rollink.chat` supaya pembaruan di atas versi lama tidak kehilangan data.
+- **Login memuat seluruh percakapan akun** lewat `GET /api/v1/app-conversations/search`
+  (50 terbaru), termasuk yang dibuat di web. Judul dari server menggantikan placeholder,
+  cuplikan pesan lokal dan kursor sinkronisasi tetap dipertahankan.
+- **Login tidak lagi memakai kuota**: percakapan baru hanya dibuat saat tombol + ditekan.
+  Aplikasi mendarat di daftar percakapan; percakapan aktif tetap disinkronkan di latar
+  untuk notifikasi.
+
+**0.2.0** — daftar percakapan dan memori per percakapan:
+- Tombol kembali membuka **daftar percakapan** (ala WhatsApp). Ketuk baris untuk masuk,
+  tombol + membuat percakapan baru, tekan lama untuk menghapus (lokal + `DELETE` ke server).
+- **Tiap percakapan punya sandbox dan memori sendiri.** Tidak ada lagi `sandbox_id` yang
+  dipakai ulang; kuota 20/hari dihitung per percakapan, jadi pembuatan hanya terjadi saat
+  pengguna menekan +.
+- **Pengaturan memori**: *isolasi* (default) atau *global*. Mode global menyertakan teks
+  memori bersama (`system_message_suffix`) pada percakapan **baru**; percakapan lama tidak
+  berubah.
+- **Status header lengkap**: sedang menulis, sedang bekerja, menunggu konfirmasi, dijeda,
+  macet, ada masalah, menghapus, sandbox dijeda, selesai, siap — plus penanda `offline` /
+  `menyambung` hanya saat koneksi bermasalah.
+- **Komposer diperbaiki**: inset memakai `WindowInsets.ime.union(navigationBars)` supaya
+  tidak terpotong bilah navigasi, tinggi minimum 48dp dan sejajar dengan tombol kirim.
+- **Verifikasi visual di JVM**: `ChatScreenRenderTest` merender layar sungguhan lewat
+  Robolectric native graphics dan menyimpan PNG ke `app/build/reports/screens/`.
+
+**0.1.3** — empat keluhan uji coba di HP:
+1. Header menampilkan `finished` padahal agen sedang bekerja, dan selalu `polling` walau
+   WebSocket hidup. Penyebab: subtitle diisi mentah dari `execution_status` (idle/running/
+   finished) dan loop polling menimpa label `LIVE`. Sekarang status dihitung oleh
+   `statusLabel()` (streaming → running → sandbox → finished → siap), status di-refresh
+   dari server tiap 30 detik, dan polling tidak menyentuh label saat socket hidup.
+2. Enter mengirim pesan. Penyebab: `ImeAction.Send` + `KeyboardActions(onSend)`. Sekarang
+   `ImeAction.Default` + multiline: Enter = baris baru, kirim hanya lewat tombol.
+3. Ikon kembali tidak bereaksi. Penyebab: `onBack = {}`. Sekarang tombol dan gestur back
+   menyembunyikan aplikasi (`moveTaskToBack`) sehingga layanan latar tetap jalan.
+4. Keyboard muncul sendiri. Tidak ada pemanggilan `requestFocus` di kode; yang paling
+   mungkin adalah pemulihan fokus setelah activity dibuat ulang (mis. membuka app dari
+   notifikasi). Ditambahkan `keyboard.hide()` saat layar chat dibuka, tap pada area
+   percakapan menutup keyboard, dan animasi gulir tidak lagi dipicu tiap delta streaming.
+
+**0.1.2** — balasan agen tidak pernah muncul (dilaporkan pengguna). Dua penyebab nyata,
+diverifikasi langsung ke API produksi:
+1. `events/search` dipanggil dengan `sort_order=TIMESTAMP_ASC`; server hanya menerima
+   `TIMESTAMP` / `TIMESTAMP_DESC` → **HTTP 422** pada setiap sinkronisasi.
+2. Timestamp event dari agent-server tidak berzona waktu (`2026-11-25T00:13:39.574851`);
+   `Instant.parse` gagal sehingga kursor memakai jam HP dan event berikutnya terlewat.
+Perbaikan tambahan: frame `sync` memicu catch-up REST, polling tetap jalan meski
+WebSocket "LIVE" (tidak bisa lagi mematikan sinkronisasi diam-diam), echo pesan sendiri
+tidak lagi tampil dobel, id percakapan dari server (`app_conversation_id`) diadopsi,
+dan pemuatan awal memakai urutan menurun (pesan terbaru dulu).

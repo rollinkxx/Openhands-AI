@@ -1,0 +1,1516 @@
+package dev.rollink.chat.data
+
+import android.content.Context
+import dev.rollink.chat.domain.ChatMessage
+import dev.rollink.chat.domain.ChatUiState
+import dev.rollink.chat.domain.Connection
+import dev.rollink.chat.domain.EchoRules
+import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.domain.MessageKind
+import dev.rollink.chat.domain.Phase
+import dev.rollink.chat.domain.Screen
+import dev.rollink.chat.domain.SendState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import java.util.UUID
+
+/**
+ * Owns the account's conversations. All of them run on one sandbox (the first start
+ * creates it, later starts pass `sandbox_id`), but each conversation keeps its own
+ * server-side memory, event log and sync cursor.
+ */
+class ConversationRepository(
+    context: Context,
+    private val api: ApiClient,
+    private val tokens: TokenStore,
+    private val socket: SessionSocket,
+    private val isAppForeground: () -> Boolean,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val memoryLock = Mutex()
+    /** Latest switch position the user asked for; a single worker drains it in order. */
+    @Volatile
+    private var memoryTarget: Boolean? = null
+    private val sendMutex = Mutex()
+    /** Held from the moment a send is accepted until its delivery finished. */
+    private val sendGate = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val activateMutex = Mutex()
+    private val activationGeneration = java.util.concurrent.atomic.AtomicInteger(0)
+    private val inbound = Channel<Inbound>(Channel.UNLIMITED)
+
+    /** A socket frame plus the conversation that produced it: frames outlive a switch. */
+    private data class Inbound(val conversationId: String, val frame: JsonObject)
+    private val consumerStarted = Channel<Unit>(Channel.CONFLATED)
+
+    private val _state = MutableStateFlow(ChatUiState())
+    val state: StateFlow<ChatUiState> = _state.asStateFlow()
+
+    val agentReplies = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 8)
+
+    private var profile: TokenStore.Profile? = null
+    private var eventStore: EventStore? = null
+    private var activeMeta: ConversationMeta? = null
+    private var conversation: AppConversation? = null
+    private var lastSeq: Long = 0
+    private var lastServerTs: Long = 0
+    /** Cursor change not yet on disk: one write per page instead of one per event. */
+    private var cursorPersistPending = false
+    private var metaPersistJob: Job? = null
+    private val syncRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var syncRunner: Job? = null
+    private var historyLimit = HISTORY_PAGE_SIZE
+
+    private val streaming = StringBuilder()
+    /** Content fingerprints already shown, so a second copy of a message is dropped. */
+    private val seenMessages = HashSet<String>()
+
+    /** Text sent from this device and when, so its echoes are recognised whatever their label. */
+    private val recentOutgoing = HashMap<String, Long>()
+    /** Texts whose echo was already accepted; a second copy of the same echo is dropped. */
+    private val echoAccepted = HashSet<String>()
+    private val echoLock = Any()
+    private var streamingItemId: String? = null
+
+    private var socketJob: Job? = null
+    private var draftSaveJob: Job? = null
+    /** Draft waiting for its debounce: (conversation id, text). */
+    private var pendingDraft: Pair<String, String>? = null
+    private var pollJob: Job? = null
+
+    /** True while the WebSocket is delivering frames; polling must not relabel it. */
+    @Volatile
+    private var socketLive = false
+
+    fun start() {
+        if (profile != null) return
+        val stored = tokens.load()
+        if (stored == null) {
+            _state.update { it.copy(phase = Phase.AUTH) }
+            return
+        }
+        val saved = stored.migrate()
+        if (saved != stored) tokens.save(saved)
+        profile = saved
+        val meta = saved.conversations.firstOrNull { it.id == saved.activeConversationId }
+            ?: saved.conversations.firstOrNull()
+        activeMeta = meta
+        lastServerTs = meta?.lastEventTs ?: 0
+        eventStore = meta?.let { EventStore(appContext, it.id) }
+        _state.update {
+            it.copy(
+                phase = Phase.CHAT,
+                signedInAs = saved.email ?: saved.userId,
+                backgroundEnabled = saved.backgroundEnabled,
+                conversations = saved.conversations,
+                activeConversationId = meta?.id,
+                conversationId = meta?.id,
+                draft = meta?.draft.orEmpty(),
+                screen = Screen.LIST,
+            )
+        }
+        launchFrameConsumer()
+        scope.launch {
+            _state.update { it.copy(messages = eventStore?.load().orEmpty()) }
+            refreshMemorySettings(saved)
+            syncConversationList(saved)
+            val latest = profile ?: saved
+            val active = latest.conversations.firstOrNull { it.id == latest.activeConversationId }
+                ?: latest.conversations.firstOrNull()
+            if (active != null) activate(latest, active, open = false)
+        }
+    }
+
+    fun login(rawToken: String) {
+        val token = rawToken.trim()
+        if (token.isEmpty() || _state.value.authBusy) return
+        _state.update { it.copy(authBusy = true, authError = null) }
+        scope.launch {
+            when (val me = api.me(token)) {
+                is ApiResult.Ok -> {
+                    val userId = me.value.id
+                    if (userId.isNullOrBlank()) {
+                        _state.update { it.copy(authBusy = false, authError = "Token valid tetapi tanpa id pengguna.") }
+                        return@launch
+                    }
+                    val previous = tokens.load()?.migrate()
+                    val saved = if (previous != null && previous.userId == userId) {
+                        previous.copy(token = token, email = me.value.email ?: previous.email)
+                    } else {
+                        TokenStore.Profile(
+                            token = token,
+                            userId = userId,
+                            email = me.value.email,
+                            profileId = UUID.randomUUID().toString(),
+                            backgroundEnabled = previous?.backgroundEnabled ?: true,
+                            cursorVersion = TokenStore.CURSOR_VERSION,
+                        )
+                    }
+                    tokens.save(saved)
+                    profile = saved
+                    conversation = null
+                    lastSeq = 0
+                    streaming.clear()
+                    streamingItemId = null
+                    val meta = saved.conversations.firstOrNull { it.id == saved.activeConversationId }
+                        ?: saved.conversations.firstOrNull()
+                    activeMeta = meta
+                    lastServerTs = meta?.lastEventTs ?: 0
+                    eventStore = meta?.let { EventStore(appContext, it.id) }
+                    _state.update {
+                        it.copy(
+                            phase = Phase.CHAT,
+                            authBusy = false,
+                            authError = null,
+                            signedInAs = me.value.email ?: userId,
+                            conversations = saved.conversations,
+                            activeConversationId = meta?.id,
+                            conversationId = meta?.id,
+                            messages = emptyList(),
+                            screen = if (meta == null) Screen.LIST else Screen.CHAT,
+                        )
+                    }
+                    launchFrameConsumer()
+                    refreshMemorySettings(saved)
+                    syncConversationList(saved)
+                    val latest = profile ?: saved
+                    val active = latest.conversations.firstOrNull { it.id == latest.activeConversationId }
+                        ?: latest.conversations.firstOrNull()
+                    if (active != null) {
+                        activate(latest, active, open = false)
+                    } else {
+                        _state.update { it.copy(screen = Screen.LIST) }
+                    }
+                }
+                ApiResult.Unauthorized -> _state.update {
+                    it.copy(authBusy = false, authError = "Token ditolak (401). Periksa kembali token Anda.")
+                }
+                is ApiResult.Http -> _state.update {
+                    it.copy(authBusy = false, authError = "Gagal masuk (HTTP ${me.code}).")
+                }
+                else -> _state.update {
+                    it.copy(authBusy = false, authError = "Tidak dapat menghubungi server. Periksa jaringan.")
+                }
+            }
+        }
+    }
+
+    fun logout(expired: Boolean = false) {
+        socketJob?.cancel()
+        pollJob?.cancel()
+        draftSaveJob?.cancel()
+        draftSaveJob = null
+        pendingDraft = null
+        synchronized(echoLock) {
+            recentOutgoing.clear()
+            echoAccepted.clear()
+        }
+        seenMessages.clear()
+        streamingItemId = null
+        synchronized(streaming) { streaming.clear() }
+        // Signing out must not leave the previous account's transcripts on the device.
+        runCatching { java.io.File(appContext.filesDir, "chat").deleteRecursively() }
+        tokens.clear()
+        profile = null
+        eventStore = null
+        activeMeta = null
+        conversation = null
+        lastSeq = 0
+        lastServerTs = 0
+        streaming.clear()
+        _state.value = ChatUiState(
+            phase = Phase.AUTH,
+            authError = if (expired) "Sesi berakhir. Masukkan token lagi." else null,
+        )
+    }
+
+    fun isSignedIn(): Boolean = profile != null
+
+    fun activeTitle(): String = activeMeta?.title ?: "Agentic AI"
+
+    fun showList() {
+        flushPendingDraft()
+        _state.update { it.copy(screen = Screen.LIST) }
+        val current = profile ?: return
+        scope.launch { runCatching { syncConversationList(current) } }
+    }
+
+    /**
+     * Pulls every conversation the account already owns (fresh install, second device,
+     * conversations started on the web) and merges it with what this device knows.
+     * Local previews and sync cursors survive; server titles win over placeholders.
+     */
+    private suspend fun syncConversationList(current: TokenStore.Profile): Boolean {
+        val page = when (val result = api.searchConversations(current.token, limit = 50)) {
+            is ApiResult.Ok -> result.value
+            ApiResult.Unauthorized -> {
+                expiredSession(current)
+                return false
+            }
+            else -> return false
+        }
+        // Merge against the live profile, never the snapshot this call started with: a draft
+        // saved while the request was in flight would otherwise be dropped by the stale copy.
+        updateProfile { latest ->
+            val all = mergeServerConversations(latest.conversations, page.items)
+            latest.copy(
+                conversations = all,
+                activeConversationId = latest.activeConversationId
+                    ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
+            )
+        }
+        val all = profile?.conversations ?: return true
+        // Read the live active id inside the update: a refresh started before the user
+        // switched must not put the old conversation (and its title) back on screen.
+        _state.update { state ->
+            state.copy(
+                conversations = all,
+                activeConversationId = state.activeConversationId
+                    ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
+            )
+        }
+        return true
+    }
+
+    /** Server titles win over placeholders; local preview, cursor, rename and draft survive. */
+    private fun mergeServerConversations(
+        local: List<ConversationMeta>,
+        server: List<AppConversation>,
+    ): List<ConversationMeta> {
+        val localById = local.associateBy { it.id }
+        val merged = server.map { conv ->
+            val known = localById[conv.id]
+            ConversationMeta(
+                id = conv.id,
+                title = known?.customTitle
+                    ?: conv.title?.takeIf { it.isNotBlank() }
+                    ?: known?.title
+                    ?: DEFAULT_TITLE,
+                preview = known?.preview.orEmpty(),
+                updatedAt = maxOf(parseIso(conv.updatedAt) ?: 0L, known?.updatedAt ?: 0L),
+                lastEventTs = known?.lastEventTs ?: 0L,
+                customTitle = known?.customTitle,
+                draft = known?.draft.orEmpty(),
+            )
+        }
+        val known = merged.map { it.id }.toSet()
+        // Keep local rows the first page did not return (just created, or older than the page).
+        val onlyLocal = local.filterNot { it.id in known }
+        return (merged + onlyLocal).sortedByDescending { it.updatedAt }
+    }
+
+    private fun parseIso(value: String?): Long? = runCatching {
+        value?.let { java.time.Instant.parse(it).toEpochMilli() }
+    }.getOrNull()
+
+    /** Renames a conversation locally: the server has no title field for the user to set. */
+    fun renameConversation(id: String, title: String) {
+        val clean = title.trim().replace('\n', ' ').take(60)
+        if (clean.isEmpty()) return
+        updateProfile { current ->
+            current.copy(
+                conversations = current.conversations.map {
+                    if (it.id == id) it.copy(title = clean, customTitle = clean) else it
+                },
+            )
+        }
+        if (activeMeta?.id == id) activeMeta = activeMeta?.copy(title = clean, customTitle = clean)
+        _state.update { state ->
+            state.copy(
+                conversations = state.conversations.map {
+                    if (it.id == id) it.copy(title = clean, customTitle = clean) else it
+                },
+            )
+        }
+    }
+
+    fun openConversation(id: String) {
+        val current = profile ?: return
+        val meta = current.conversations.firstOrNull { it.id == id } ?: return
+        if (activeMeta?.id == id && conversation != null) {
+            _state.update { it.copy(screen = Screen.CHAT) }
+            return
+        }
+        val previousMeta = activeMeta
+        if (previousMeta?.id != id) {
+            // Switch right away: the old transcript must never be shown under the new title,
+            // and moving activeMeta now fences every in-flight sync of the old conversation.
+            activeMeta = meta
+            updateProfile { it.copy(activeConversationId = id) }
+            _state.update {
+                it.copy(
+                    screen = Screen.CHAT,
+                    activeConversationId = id,
+                    conversationId = id,
+                    messages = emptyList(),
+                    streamingText = "",
+                    streamingActive = false,
+                    loadingHistory = true,
+                    banner = null,
+                    error = null,
+                    executionStatus = null,
+                    sandboxStatus = null,
+                )
+            }
+        }
+        scope.launch {
+            runCatching { activate(current, meta) }
+                .onFailure {
+                    if (activeMeta?.id == id) activeMeta = previousMeta
+                    previousMeta?.let { meta -> updateProfile { it.copy(activeConversationId = meta.id) } }
+                    _state.update { s ->
+                        s.copy(
+                            loadingHistory = false,
+                            activeConversationId = previousMeta?.id,
+                            conversationId = previousMeta?.id,
+                            banner = "Gagal membuka percakapan: ${it.message}",
+                        )
+                    }
+                }
+        }
+    }
+
+    /**
+     * Starts one more conversation on the account's sandbox. The server counts every
+     * conversation against the daily quota, so this only ever happens on user request.
+     */
+    fun newConversation() {
+        val current = profile ?: return
+        if (_state.value.creating) return
+        _state.update { it.copy(creating = true, banner = "Membuat percakapan baru…") }
+        scope.launch {
+            try {
+                socketJob?.cancel()
+                pollJob?.cancel()
+                val requestId = UUID.randomUUID().toString()
+                // Each conversation gets its own sandbox, so its memory is isolated.
+                val started = api.startConversation(
+                    current.token,
+                    StartConversationRequest(conversationId = requestId),
+                )
+                when (started) {
+                    is ApiResult.Ok -> {
+                        val task = awaitStartTask(current, started.value.id)
+                        if (task == null) {
+                            _state.update { it.copy(banner = "Gagal menyiapkan percakapan. Coba lagi nanti.") }
+                            return@launch
+                        }
+                        val id = task.appConversationId
+                        if (id.isNullOrBlank()) {
+                            _state.update { it.copy(banner = "Server tidak mengembalikan id percakapan.") }
+                            return@launch
+                        }
+                        val meta = ConversationMeta(id = id, title = "Percakapan baru", updatedAt = clock())
+                        updateProfile { latest ->
+                            latest.copy(
+                                conversations = listOf(meta) + latest.conversations.filterNot { it.id == id },
+                                activeConversationId = id,
+                            )
+                        }
+                        _state.update {
+                            it.copy(
+                                conversations = listOf(meta) + it.conversations.filterNot { c -> c.id == id },
+                                banner = null,
+                            )
+                        }
+                        activate(profile ?: current, meta)
+                    }
+                    ApiResult.Unauthorized -> expiredSession(current)
+                    is ApiResult.Http -> _state.update {
+                        it.copy(banner = "Server menolak membuat percakapan (HTTP ${started.code}).")
+                    }
+                    else -> _state.update {
+                        it.copy(banner = "Tidak ada koneksi saat membuat percakapan.")
+                    }
+                }
+            } catch (t: Throwable) {
+                _state.update { it.copy(banner = "Gagal membuat percakapan: ${t.message ?: t::class.simpleName}") }
+            } finally {
+                _state.update { it.copy(creating = false) }
+            }
+        }
+    }
+
+    fun deleteConversation(id: String) {
+        val current = profile ?: return
+        scope.launch {
+            when (val result = runCatching { api.deleteConversation(current.token, id) }.getOrNull()) {
+                // Removing the row locally while the server still has it makes it reappear on
+                // the next refresh, so a failed delete keeps the row and says why.
+                is ApiResult.Ok, null -> Unit
+                is ApiResult.Unauthorized -> {
+                    expiredSession(current)
+                    return@launch
+                }
+                else -> {
+                    _state.update {
+                        it.copy(banner = "Gagal menghapus percakapan di server. Coba lagi.")
+                    }
+                    return@launch
+                }
+            }
+            EventStore(appContext, id).clear()
+            val latest = profile ?: current
+            val remaining = latest.conversations.filterNot { it.id == id }
+            val wasActive = latest.activeConversationId == id
+            val nextId = if (wasActive) remaining.firstOrNull()?.id else latest.activeConversationId
+            updateProfile { it.copy(conversations = remaining, activeConversationId = nextId) }
+            _state.update { it.copy(conversations = remaining, activeConversationId = nextId) }
+            if (!wasActive) return@launch
+            val meta = remaining.firstOrNull { it.id == nextId }
+            if (meta == null) {
+                socketJob?.cancel()
+                pollJob?.cancel()
+                activeMeta = null
+                conversation = null
+                eventStore = null
+                lastServerTs = 0
+                _state.update { it.copy(messages = emptyList(), screen = Screen.LIST, conversationId = null) }
+            } else {
+                activate(profile ?: latest, meta)
+            }
+        }
+    }
+
+    fun send(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        // Claimed synchronously: the composer keeps the text until the server answers, so a
+        // second tap used to queue the same message again and deliver it twice. Reading the
+        // state flag was not enough, because it is set inside the coroutine.
+        if (!sendGate.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                sendMutex.withLock {
+                    val current = profile ?: return@withLock
+                    val local = ChatMessage(
+                        id = "local-${UUID.randomUUID()}",
+                        text = trimmed,
+                        mine = true,
+                        timestampMs = clock(),
+                        state = SendState.SENDING,
+                    )
+                    rememberOutgoing(trimmed)
+                    eventStore?.upsert(local)
+                    publish(local)
+                    _state.update { it.copy(sending = true) }
+                    try {
+                        deliver(current, local)
+                    } finally {
+                        _state.update { it.copy(sending = false) }
+                    }
+                }
+            } finally {
+                sendGate.set(false)
+            }
+        }
+    }
+
+    fun resend(messageId: String) {
+        val message = _state.value.messages.firstOrNull { it.id == messageId } ?: return
+        if (message.state != SendState.FAILED) return
+        if (!sendGate.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                sendMutex.withLock {
+                    val current = profile ?: return@withLock
+                    updateMessage(message.copy(state = SendState.SENDING))
+                    _state.update { it.copy(sending = true) }
+                    try {
+                        deliver(current, message.copy(state = SendState.SENDING))
+                    } finally {
+                        _state.update { it.copy(sending = false) }
+                    }
+                }
+            } finally {
+                sendGate.set(false)
+            }
+        }
+    }
+
+    /**
+     * Shared memory lives on the platform: the agent writes MEMORY.md in its sandbox and a
+     * server callback stores it on the user record, which is injected into new conversations.
+     * The app only flips the switch and shows the text; only the agent may rewrite it.
+     */
+    fun setMemoryEnabled(enabled: Boolean) {
+        val current = profile ?: return
+        // The switch flips immediately; writes are serialised so two quick taps can never
+        // reach the server out of order and leave it on the older value.
+        memoryTarget = enabled
+        _state.update { it.copy(memoryEnabled = enabled, memoryBusy = true) }
+        scope.launch {
+            memoryLock.withLock {
+                while (true) {
+                    val target = memoryTarget ?: break
+                    memoryTarget = null
+                    when (val result = api.setMemoryEnabled(current.token, target)) {
+                        is ApiResult.Ok -> Unit
+                        ApiResult.Unauthorized -> {
+                            expiredSession(current)
+                            return@withLock
+                        }
+                        else -> if (memoryTarget == null) {
+                            _state.update {
+                                it.copy(
+                                    memoryEnabled = !target,
+                                    banner = "Gagal menyimpan pengaturan memori. Coba lagi.",
+                                )
+                            }
+                        }
+                    }
+                }
+                _state.update { it.copy(memoryBusy = false) }
+            }
+        }
+    }
+
+    private suspend fun refreshMemorySettings(current: TokenStore.Profile) {
+        when (val result = api.settings(current.token)) {
+            is ApiResult.Ok -> _state.update {
+                it.copy(
+                    memoryEnabled = result.value.enableMemoryContext,
+                    memoryContext = result.value.memoryContext.orEmpty(),
+                )
+            }
+            ApiResult.Unauthorized -> expiredSession(current)
+            else -> Unit
+        }
+    }
+
+    fun setBackgroundEnabled(enabled: Boolean) {
+        val current = profile ?: return
+        val updated = current.copy(backgroundEnabled = enabled)
+        tokens.save(updated)
+        profile = updated
+        _state.update { it.copy(backgroundEnabled = enabled) }
+    }
+
+    /** Shows one more block of older messages from the local store. */
+    fun loadOlderMessages() {
+        val store = eventStore ?: return
+        historyLimit += HISTORY_PAGE_SIZE
+        scope.launch {
+            val loaded = runCatching { store.load(historyLimit) }.getOrNull() ?: return@launch
+            val storedCount = runCatching { store.count() }.getOrDefault(loaded.size)
+            // Merge, never replace: a bubble that is still only in memory (sending, failed,
+            // or just streamed) is not on disk yet and would vanish from the screen.
+            _state.update { state ->
+                val byId = LinkedHashMap<String, ChatMessage>(loaded.size + state.messages.size)
+                loaded.forEach { byId[it.id] = it }
+                state.messages.forEach { byId.putIfAbsent(it.id, it) }
+                state.copy(
+                    messages = byId.values.sortedBy { it.timestampMs },
+                    moreHistoryAvailable = storedCount > loaded.size,
+                )
+            }
+        }
+    }
+
+    /** The OS refused the background stream; polling through WorkManager still runs. */
+    fun noteBackgroundUnavailable() {
+        _state.update {
+            it.copy(banner = "Koneksi latar tidak diizinkan sistem. Balasan tetap masuk saat aplikasi dibuka.")
+        }
+    }
+
+    fun clearBanner() {
+        _state.update { it.copy(banner = null, error = null) }
+    }
+
+    /** Offered after the server reports the active conversation is gone (410). */
+    fun startFreshConversation() = newConversation()
+
+    suspend fun syncNow() {
+        val current = profile ?: return
+        val conv = conversation ?: ensureConversation(current) ?: return
+        syncEvents(current, conv, notify = !isAppForeground())
+    }
+
+    private fun launchFrameConsumer() {
+        if (consumerStarted.trySend(Unit).isSuccess) {
+            scope.launch {
+                for (item in inbound) {
+                    // A frame queued before the user switched belongs to the old conversation.
+                    if (!isCurrent(item.conversationId)) continue
+                    runCatching { processFrame(item.frame) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Switching conversations is serialised: two overlapping activations used to fight
+     * over the shared active conversation and show the wrong history.
+     */
+    private suspend fun activate(
+        current: TokenStore.Profile,
+        meta: ConversationMeta,
+        open: Boolean = true,
+    ) {
+        val generation = activationGeneration.incrementAndGet()
+        val updated = activateMutex.withLock {
+            if (generation != activationGeneration.get()) return
+            activateState(current, meta, open)
+        }
+        // Everything below hits the network, so it runs outside the lock: opening the next
+        // conversation must not wait for this one's download to finish.
+        if (generation != activationGeneration.get()) return
+        val conv = ensureConversation(updated)
+        if (conv == null) {
+            _state.update { it.copy(loadingHistory = false) }
+            return
+        }
+        if (!isCurrent(conv.id)) return
+        syncEvents(updated, conv, notify = false)
+        if (!isCurrent(conv.id)) return
+        _state.update { it.copy(loadingHistory = false) }
+        startStream()
+        startPolling()
+    }
+
+    /** Local part of a switch: cancels the old streams, resets cursors, shows the cache. */
+    private suspend fun activateState(
+        current: TokenStore.Profile,
+        meta: ConversationMeta,
+        open: Boolean,
+    ): TokenStore.Profile {
+        flushPendingDraft()
+        // The caller's copy was read before the flush above, so its draft may already be stale.
+        val freshMeta = profile?.conversations?.firstOrNull { it.id == meta.id } ?: meta
+        socketJob?.cancel()
+        pollJob?.cancel()
+        conversation = null
+        lastSeq = 0
+        lastServerTs = freshMeta.lastEventTs
+        streaming.clear()
+        streamingItemId = null
+        activeMeta = freshMeta
+        eventStore = EventStore(appContext, meta.id)
+        val updated = current.copy(activeConversationId = meta.id)
+        tokens.save(updated)
+        profile = updated
+        _state.update {
+            it.copy(
+                activeConversationId = meta.id,
+                conversationId = meta.id,
+                draft = freshMeta.draft,
+                messages = emptyList(),
+                streamingText = "",
+                streamingActive = false,
+                screen = if (open) Screen.CHAT else it.screen,
+                banner = null,
+                error = null,
+                executionStatus = null,
+                sandboxStatus = null,
+                loadingHistory = true,
+                conversationGone = false,
+            )
+        }
+        val cached = eventStore?.load(historyLimit).orEmpty()
+        // A cursor without a cache means this device never stored the history: reload it all.
+        if (cached.isEmpty() && lastServerTs > 0) {
+            lastServerTs = 0
+            updateProfile { latest ->
+                latest.copy(
+                    conversations = latest.conversations.map {
+                        if (it.id == meta.id) it.copy(lastEventTs = 0) else it
+                    },
+                )
+            }
+        }
+        seenMessages.clear()
+        cached.forEach { seenMessages += fingerprint(it) }
+        val storedCount = eventStore?.count() ?: 0
+        _state.update { it.copy(messages = cached, moreHistoryAvailable = storedCount > cached.size) }
+        // A delivered bubble left over from an earlier session is the same message as the
+        // server's copy, so the cache alone must not show it twice.
+        reconcileLocalEchoes()
+        return updated
+    }
+
+    private suspend fun ensureConversation(current: TokenStore.Profile): AppConversation? {
+        var conv = fetchConversation(current)
+        if (conv == null) {
+            _state.update {
+                it.copy(banner = "Percakapan ini tidak ada di server. Buat percakapan baru dari daftar.")
+            }
+            return null
+        }
+        if (conv.sandboxStatus == "PAUSED" || conv.sandboxStatus == "STARTING") {
+            conv = resumeSandbox(current, conv)
+        }
+        conversation = conv
+        adoptSandbox(current, conv)
+        _state.update {
+            it.copy(
+                sandboxStatus = conv.sandboxStatus,
+                executionStatus = conv.executionStatus ?: it.executionStatus,
+                subtitle = when (conv.sandboxStatus) {
+                    "RUNNING" -> "agen otonom"
+                    "PAUSED" -> "sandbox dijeda, menyambung…"
+                    "STARTING" -> "menyiapkan sandbox…"
+                    else -> conv.sandboxStatus?.lowercase() ?: "agen otonom"
+                },
+            )
+        }
+        return conv
+    }
+
+    /** Adopts the server-assigned conversation id when it differs from ours. */
+    private fun adoptSandbox(current: TokenStore.Profile, conv: AppConversation) {
+        val meta = activeMeta ?: return
+        // The conversation may have been switched away from while this call was in flight.
+        if (meta.id != conv.id && meta.id != current.activeConversationId) return
+        if (conv.id != meta.id) {
+            val renamed = meta.copy(id = conv.id)
+            activeMeta = renamed
+            eventStore = EventStore(appContext, conv.id)
+            updateProfile { latest ->
+                latest.copy(
+                    conversations = latest.conversations.map { if (it.id == meta.id) renamed else it },
+                    activeConversationId = conv.id,
+                )
+            }
+            _state.update {
+                it.copy(
+                    activeConversationId = conv.id,
+                    conversationId = conv.id,
+                    conversations = it.conversations.map { c -> if (c.id == meta.id) renamed else c },
+                )
+            }
+        }
+    }
+
+    private suspend fun fetchConversation(current: TokenStore.Profile): AppConversation? {
+        val id = conversation?.id ?: activeMeta?.id ?: return null
+        return when (val result = api.conversations(current.token, id)) {
+            is ApiResult.Ok -> {
+                val conv = result.value.firstOrNull()
+                // Only an empty server answer proves the conversation is gone; a network
+                // failure must not offer a new session.
+                if (conv == null) _state.update { it.copy(conversationGone = true) }
+                conv
+            }
+            ApiResult.Unauthorized -> {
+                expiredSession(current)
+                null
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * A single 401 can be a server hiccup, and wiping the token costs the user a manual login.
+     * The identity endpoint decides: only a second 401 signs the account out.
+     */
+    private suspend fun expiredSession(current: TokenStore.Profile?): Boolean {
+        val token = current?.token ?: profile?.token
+        if (token == null) {
+            logout(expired = true)
+            return true
+        }
+        return if (api.me(token) is ApiResult.Unauthorized) {
+            logout(expired = true)
+            true
+        } else {
+            _state.update { it.copy(banner = "Server menolak sesi sementara. Mencoba lagi sebentar lagi.") }
+            false
+        }
+    }
+
+    private suspend fun refreshConversation(current: TokenStore.Profile) {
+        val conv = fetchConversation(current) ?: return
+        conversation = conv
+        _state.update {
+            it.copy(
+                sandboxStatus = conv.sandboxStatus,
+                executionStatus = conv.executionStatus ?: it.executionStatus,
+            )
+        }
+    }
+
+    private suspend fun awaitStartTask(
+        current: TokenStore.Profile,
+        taskId: String,
+        timeoutMs: Long = 240_000,
+    ): StartTask? {
+        val deadline = clock() + timeoutMs
+        while (clock() < deadline) {
+            currentCoroutineContext().ensureActive()
+            delay(1500)
+            when (val result = api.startTask(current.token, taskId)) {
+                is ApiResult.Ok -> {
+                    val task = result.value.firstOrNull() ?: continue
+                    when (task.status) {
+                        "READY" -> return task
+                        "ERROR" -> {
+                            _state.update { it.copy(banner = task.detail ?: "Sandbox gagal disiapkan.") }
+                            return null
+                        }
+                        else -> _state.update {
+                            it.copy(subtitle = task.status.lowercase().replace('_', ' ') + "…")
+                        }
+                    }
+                }
+                ApiResult.Unauthorized -> {
+                    expiredSession(current)
+                    return null
+                }
+                else -> Unit
+            }
+        }
+        _state.update { it.copy(banner = "Waktu penyiapan sandbox habis. Coba lagi.") }
+        return null
+    }
+
+    private suspend fun resumeSandbox(current: TokenStore.Profile, conv: AppConversation): AppConversation {
+        val sandboxId = conv.sandboxId ?: return conv
+        _state.update { it.copy(subtitle = "melanjutkan sandbox…") }
+        if (api.resumeSandbox(current.token, sandboxId) is ApiResult.Unauthorized) {
+            expiredSession(current)
+            return conv
+        }
+        repeat(20) {
+            currentCoroutineContext().ensureActive()
+            if (!isCurrent(conv.id)) return conv
+            delay(1500)
+            val refreshed = fetchConversation(current) ?: return@repeat
+            if (refreshed.sandboxStatus == "RUNNING") return refreshed
+        }
+        return fetchConversation(current) ?: conv
+    }
+
+    private suspend fun syncEvents(current: TokenStore.Profile, conv: AppConversation, notify: Boolean = false) {
+        if (!isCurrent(conv.id)) return
+        val store = eventStore ?: return
+        val since = if (lastServerTs > 0) lastServerTs - 1000 else null
+        val backfill = since == null
+        // A backfill walks every page back, but each page is shown the moment it arrives:
+        // the screen fills after the first round trip instead of after the last one.
+        val pageBudget = if (backfill) MAX_HISTORY_PAGES else INCREMENTAL_PAGES
+        var pageId: String? = null
+        var pages = 0
+        var newest = 0L
+        while (pages < pageBudget) {
+            when (val result = api.events(current.token, conv.id, since, pageId = pageId)) {
+                is ApiResult.Ok -> {
+                    noteRest(true)
+                    // The answer may land after the user opened another conversation.
+                    if (!isCurrent(conv.id)) return
+                    pages++
+                    // During a backfill the cursor only moves once the walk completes,
+                    // otherwise an interrupted load would skip the older pages forever.
+                    val added = ingestPage(
+                        result.value.items, store, conv.id, notify, advanceCursor = !backfill,
+                    )
+                    if (backfill) {
+                        result.value.items.forEach { newest = maxOf(newest, eventTimestamp(it)) }
+                        if (added > 0) _state.update { it.copy(loadingHistory = false) }
+                    }
+                    pageId = result.value.nextPageId
+                    if (pageId == null) {
+                        if (backfill && newest > 0) advanceServerCursor(newest)
+                        return
+                    }
+                }
+                ApiResult.Unauthorized -> {
+                    expiredSession(current)
+                    return
+                }
+                is ApiResult.Http -> {
+                    _state.update { it.copy(banner = "Sinkronisasi tertunda (HTTP ${result.code}).") }
+                    return
+                }
+                is ApiResult.Network -> {
+                    noteRest(false)
+                    _state.update { it.copy(banner = "Sinkronisasi tertunda (jaringan).") }
+                    return
+                }
+                else -> {
+                    _state.update { it.copy(banner = "Sinkronisasi tertunda (data tidak dikenal).") }
+                    return
+                }
+            }
+        }
+        if (backfill && newest > 0) advanceServerCursor(newest)
+    }
+
+    /** Same parser as the mapper: the server also emits naive UTC timestamps. */
+    private fun eventTimestamp(event: JsonObject): Long =
+        event["timestamp"]?.jsonPrimitive?.contentOrNull
+            ?.let(EventMapper::parseTimestamp) ?: 0L
+
+    /** Maps and stores one event; returns the message to show, or null if there is none. */
+    private suspend fun ingest(
+        event: JsonObject,
+        store: EventStore,
+        convId: String,
+        notify: Boolean,
+        advanceCursor: Boolean = true,
+    ): ChatMessage? {
+        if (!isCurrent(convId)) return null
+        return when (val mapped = EventMapper.map(event)) {
+            is EventMapper.Mapped.Message -> {
+                // Only a copy the server attributes to us replaces the optimistic bubble. An
+                // agent message that merely repeats our words must never delete it; the
+                // timestamp rule above covers the rare echo the server mislabels.
+                if (mapped.mine) dropLocalEcho(mapped.text)
+                if (isDuplicateEcho(mapped.text)) return null
+                val message = ChatMessage(
+                    id = mapped.id,
+                    text = mapped.text,
+                    mine = mapped.mine,
+                    timestampMs = mapped.timestampMs,
+                )
+                if (!isCurrent(convId)) return null
+                // The same message can arrive twice with different event ids (socket plus
+                // REST catch-up). Text, author and server timestamp identify it exactly.
+                if (!seenMessages.add(fingerprint(message))) return null
+                if (advanceCursor) advanceServerCursor(mapped.timestampMs)
+                if (!store.upsert(message)) return null
+                if (message.kind == MessageKind.TEXT) touchMeta(message)
+                if (notify && !mapped.mine) agentReplies.tryEmit(message)
+                message
+            }
+            is EventMapper.Mapped.Activity -> {
+                val message = ChatMessage(
+                    id = mapped.id,
+                    text = mapped.label,
+                    mine = false,
+                    timestampMs = mapped.timestampMs,
+                    kind = MessageKind.ACTIVITY,
+                )
+                if (!isCurrent(convId)) return null
+                if (advanceCursor) advanceServerCursor(mapped.timestampMs)
+                store.upsert(message)
+                message
+            }
+            is EventMapper.Mapped.Status -> {
+                mapped.label?.let { label -> _state.update { it.copy(executionStatus = label) } }
+                null
+            }
+            EventMapper.Mapped.Ignored -> null
+        }
+    }
+
+    private suspend fun ingestPage(
+        events: List<JsonObject>,
+        store: EventStore,
+        convId: String,
+        notify: Boolean,
+        advanceCursor: Boolean,
+    ): Int {
+        val fresh = ArrayList<ChatMessage>(events.size)
+        try {
+            events.forEach { ingest(it, store, convId, notify, advanceCursor = false)?.let(fresh::add) }
+        } finally {
+            // A page that dies halfway still moved the cursor; leaving it unsaved would refetch
+            // the same events forever on the next start.
+            if (advanceCursor) flushCursor()
+        }
+        publishAll(fresh)
+        reconcileLocalEchoes()
+        return fresh.size
+    }
+
+    /**
+     * Drops every delivered optimistic bubble whose text the server already sent back. Ingest
+     * removes it when the echo is recognised, but a bubble restored from the cache, or one
+     * written to a store created before the conversation id was adopted, survives that check
+     * and would sit next to the server copy as a duplicate.
+     */
+    private suspend fun reconcileLocalEchoes() {
+        val messages = _state.value.messages
+        // Text alone is not proof: an agent message with the same text must never delete a
+        // sent bubble. The shared rule also requires the server copy to be recent.
+        val stale = EchoRules.staleLocalCopies(messages)
+        if (stale.isEmpty()) return
+        val ids = stale.mapTo(HashSet()) { it.id }
+        stale.forEach { eventStore?.remove(it.id) }
+        _state.update { state -> state.copy(messages = state.messages.filterNot { it.id in ids }) }
+    }
+
+    /** Reads the live profile, so concurrent writers cannot resurrect stale fields. */
+    private fun updateProfile(transform: (TokenStore.Profile) -> TokenStore.Profile) {
+        val current = profile ?: return
+        val updated = transform(current)
+        if (updated == current) return
+        profile = updated
+        tokens.save(updated)
+    }
+
+    private fun publish(message: ChatMessage) = publishAll(listOf(message))
+
+    /**
+     * Streaming, polling and paged history all feed this list, so it is ordered by time
+     * instead of arrival. Sorting once per batch keeps a 2 000-event backfill cheap.
+     */
+    private fun publishAll(newMessages: List<ChatMessage>) {
+        if (newMessages.isEmpty()) return
+        _state.update { state ->
+            val byId = LinkedHashMap<String, ChatMessage>(state.messages.size + newMessages.size)
+            state.messages.forEach { byId[it.id] = it }
+            newMessages.forEach { byId[it.id] = it }
+            state.copy(messages = byId.values.sortedBy { it.timestampMs })
+        }
+    }
+
+    /** Keeps the list row (title, preview, time) current without a network call. */
+    private suspend fun touchMeta(message: ChatMessage) {
+        val meta = activeMeta ?: return
+        val preview = message.text.replace('\n', ' ').take(80)
+        val title = if (
+            meta.customTitle == null && meta.title == DEFAULT_TITLE && message.mine && message.text.isNotBlank()
+        ) {
+            message.text.replace('\n', ' ').take(40)
+        } else {
+            meta.title
+        }
+        val updatedMeta = meta.copy(
+            title = title,
+            preview = preview,
+            updatedAt = maxOf(meta.updatedAt, message.timestampMs),
+        )
+        if (updatedMeta == meta) return
+        activeMeta = updatedMeta
+        _state.update { state ->
+            state.copy(conversations = state.conversations.map { if (it.id == updatedMeta.id) updatedMeta else it })
+        }
+        // The list row must feel instant, but a backfill would otherwise write the whole
+        // encrypted profile once per message.
+        metaPersistJob?.cancel()
+        metaPersistJob = scope.launch {
+            delay(META_SAVE_MS)
+            persistMeta(updatedMeta, row = true)
+        }
+    }
+
+    private suspend fun updateMessage(message: ChatMessage) {
+        // The echo can land before the send call returns and drop the optimistic bubble.
+        // Re-inserting it here would bring the duplicate back, so a vanished message stays gone.
+        if (_state.value.messages.none { it.id == message.id }) return
+        eventStore?.upsert(message)
+        publish(message)
+    }
+
+    private suspend fun deliver(current: TokenStore.Profile, message: ChatMessage) {
+        var attempt = 0
+        val owningConversation = conversation?.id ?: activeMeta?.id ?: return
+        while (true) {
+            if (!isCurrent(owningConversation)) return
+            val conversationId = conversation?.id ?: activeMeta?.id ?: return
+            when (val result = api.sendMessage(current.token, conversationId, message.text)) {
+                is ApiResult.Ok -> {
+                    if (result.value.success) {
+                        if (_state.value.messages.any { it.id == message.id }) {
+                            updateMessage(message.copy(state = SendState.SENT))
+                        } else {
+                            eventStore?.remove(message.id)
+                        }
+                        touchMeta(message)
+                        clearDraft()
+                        noteRest(true)
+                        _state.update { it.copy(executionStatus = "running") }
+                        scope.launch {
+                            conversation?.let { syncEvents(current, it, notify = !isAppForeground()) }
+                        }
+                        return
+                    }
+                    fail(message, "Server menolak pesan: ${result.value.message ?: "tanpa alasan"}")
+                    return
+                }
+                ApiResult.Unauthorized -> {
+                    expiredSession(current)
+                    return
+                }
+                is ApiResult.Http -> {
+                    if (result.code == 409 && attempt < 3) {
+                        attempt++
+                        conversation = ensureConversation(current)
+                        continue
+                    }
+                    if (result.code == 410) {
+                        val reason = "Percakapan ini sudah tidak ada di server. Buat sesi baru."
+                        fail(message, reason)
+                        _state.update { it.copy(banner = reason, conversationGone = true) }
+                        return
+                    }
+                    fail(message, "Pesan gagal dikirim (HTTP ${result.code}).")
+                    return
+                }
+                is ApiResult.Network -> {
+                    noteRest(false)
+                    if (attempt < 4) {
+                        attempt++
+                        delay(backoff(attempt))
+                        continue
+                    }
+                    fail(message, "Tidak ada koneksi. Ketuk pesan untuk mencoba lagi.")
+                    return
+                }
+                else -> {
+                    fail(message, "Balasan server tidak dikenali.")
+                    return
+                }
+            }
+        }
+    }
+
+    private suspend fun fail(message: ChatMessage, reason: String) {
+        if (_state.value.messages.any { it.id == message.id }) {
+            updateMessage(message.copy(state = SendState.FAILED))
+        }
+        _state.update { it.copy(error = reason) }
+    }
+
+    private fun backoff(attempt: Int): Long = (1_000L shl (attempt - 1).coerceIn(0, 4)).coerceAtMost(16_000L)
+
+    /**
+     * Keeps the composer text per conversation, so changing screens loses nothing.
+     * The owner is captured here, not when the write happens: leaving the chat within the
+     * debounce window used to save the text onto whichever conversation was open by then.
+     */
+    fun setDraft(text: String) {
+        val ownerId = activeMeta?.id ?: return
+        if (_state.value.draft == text) return
+        _state.update { it.copy(draft = text) }
+        pendingDraft = ownerId to text
+        draftSaveJob?.cancel()
+        draftSaveJob = scope.launch {
+            delay(DRAFT_SAVE_MS)
+            flushPendingDraft()
+        }
+    }
+
+    /** Writes a debounced draft right away, so switching screens cannot strand it. */
+    private fun flushPendingDraft() {
+        val pending = pendingDraft ?: return
+        pendingDraft = null
+        draftSaveJob?.cancel()
+        draftSaveJob = null
+        persistDraft(pending.first, pending.second)
+    }
+
+    private fun clearDraft() {
+        pendingDraft = null
+        draftSaveJob?.cancel()
+        draftSaveJob = null
+        val ownerId = activeMeta?.id
+        if (!_state.value.draft.isEmpty()) _state.update { it.copy(draft = "") }
+        if (ownerId != null) persistDraft(ownerId, "")
+    }
+
+    private fun persistDraft(conversationId: String, text: String) {
+        val meta = profile?.conversations?.firstOrNull { it.id == conversationId } ?: return
+        if (meta.draft == text) return
+        val updated = meta.copy(draft = text)
+        if (activeMeta?.id == conversationId) activeMeta = updated
+        updateProfile { current ->
+            current.copy(
+                conversations = current.conversations.map { if (it.id == updated.id) updated else it },
+            )
+        }
+        _state.update { current ->
+            current.copy(
+                conversations = current.conversations.map { if (it.id == updated.id) updated else it },
+            )
+        }
+    }
+
+    /**
+     * "Offline" means nothing can reach the server. The socket dropping is not enough: polling
+     * keeps delivering replies, so reporting offline while messages arrive would be a lie.
+     */
+    private fun noteRest(healthy: Boolean) {
+        if (_state.value.restHealthy != healthy) _state.update { it.copy(restHealthy = healthy) }
+    }
+
+    private fun startStream() {
+        socketJob?.cancel()
+        socketJob = scope.launch {
+            var backoffMs = 1_000L
+            while (isActive) {
+                val conv = conversation ?: ensureConversation(profile ?: return@launch)
+                if (conv == null) {
+                    delay(3_000)
+                    continue
+                }
+                val sessionKey = conv.sessionApiKey
+                val url = conv.conversationUrl?.let { SessionSocket.socketUrl(it, conv.id, lastSeq) }
+                if (sessionKey == null || url == null) {
+                    _state.update { it.copy(connection = Connection.OFFLINE) }
+                    delay(3_000)
+                    continue
+                }
+                _state.update { it.copy(connection = Connection.CONNECTING) }
+                var live = false
+                val code = socket.run(url, sessionKey) { frame ->
+                    if (!live) {
+                        live = true
+                        socketLive = true
+                        _state.update { it.copy(connection = Connection.LIVE) }
+                    }
+                    inbound.trySend(Inbound(conv.id, frame))
+                }
+                socketLive = false
+                // A session that did deliver frames proves the server is fine: the next
+                // reconnect must not wait out the old backoff.
+                if (live) backoffMs = 1_000L
+                _state.update {
+                    it.copy(connection = if (isAppForeground()) Connection.POLLING else Connection.OFFLINE)
+                }
+                if (code == 4001) {
+                    if (expiredSession(profile)) return@launch
+                    delay(backoffMs)
+                    backoffMs = (backoffMs * 2).coerceAtMost(15_000L)
+                    continue
+                }
+                if (code == 4004) {
+                    conversation = null
+                    if (ensureConversation(profile ?: return@launch) == null) {
+                        _state.update { it.copy(banner = "Percakapan tidak ditemukan di server.") }
+                        return@launch
+                    }
+                }
+                delay(backoffMs)
+                backoffMs = (backoffMs * 2).coerceAtMost(15_000L)
+            }
+        }
+    }
+
+    /** True while [conversationId] is the one on screen; guards every shared write. */
+    private fun isCurrent(conversationId: String): Boolean = activeMeta?.id == conversationId
+
+    private suspend fun processFrame(frame: JsonObject) {
+        when (frame.str("type")) {
+            "durable" -> {
+                val seq = runCatching { frame["seq"]?.jsonPrimitive?.longOrNull }.getOrNull()
+                if (seq != null && seq > lastSeq) lastSeq = seq
+                val event = frame["event"] as? JsonObject ?: return
+                val mapped = EventMapper.map(event)
+                if (mapped is EventMapper.Mapped.Message && !mapped.mine) {
+                    // The durable message is the end of the stream. Matching on the item id
+                    // alone left the live bubble behind whenever the ids differed.
+                    clearStreamingIfMatches(mapped.id, force = true)
+                }
+                val store = eventStore ?: return
+                val convId = activeMeta?.id ?: return
+                ingest(event, store, convId, notify = true)?.let(::publish)
+            }
+            "item_started" -> {
+                streamingItemId = frame.str("item_id")
+                val text = synchronized(streaming) {
+                    streaming.clear()
+                    ""
+                }
+                _state.update { it.copy(streamingActive = true, streamingText = text) }
+            }
+            "delta" -> {
+                if (frame.str("kind") == "text") {
+                    val chunk = frame.str("content").orEmpty()
+                    // activateState clears this buffer from another coroutine; the lock keeps
+                    // the append from interleaving with it.
+                    val text = synchronized(streaming) {
+                        streaming.append(chunk)
+                        streaming.toString()
+                    }
+                    _state.update { it.copy(streamingText = text) }
+                }
+            }
+            "sync" -> {
+                // The server does not replay the backlog: it only says "you are current
+                // up to through_seq". Catch up over REST so correctness never depends on
+                // the socket — but never inside the frame consumer, or a slow request
+                // stalls every later frame.
+                frame["through_seq"]?.jsonPrimitive?.longOrNull?.let { if (it > lastSeq) lastSeq = it }
+                requestSync()
+            }
+            "item_aborted" -> clearStreamingIfMatches(frame.str("item_id"))
+            "error" -> _state.update { it.copy(banner = frame.str("detail") ?: "Ada masalah pada aliran data.") }
+            else -> Unit
+        }
+    }
+
+    private fun clearStreamingIfMatches(itemId: String?, force: Boolean = false) {
+        if (!force && itemId != null && streamingItemId != null && streamingItemId != itemId) return
+        streamingItemId = null
+        synchronized(streaming) { streaming.clear() }
+        _state.update { it.copy(streamingActive = false, streamingText = "") }
+    }
+
+    /** Conflated REST catch-up: many "sync" frames collapse into one walk. */
+    private fun requestSync() {
+        syncRequested.set(true)
+        if (syncRunner?.isActive == true) return
+        syncRunner = scope.launch {
+            while (syncRequested.getAndSet(false)) {
+                val current = profile ?: return@launch
+                val conv = conversation ?: continue
+                runCatching { syncEvents(current, conv, notify = !isAppForeground()) }
+            }
+        }
+    }
+
+    private fun startPolling() {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            var ticks = 0
+            while (isActive) {
+                delay(if (isAppForeground()) 10_000 else 20_000)
+                val snapshot = _state.value
+                val current = profile ?: continue
+                if (snapshot.phase != Phase.CHAT) continue
+                if (!isAppForeground() && !snapshot.backgroundEnabled) continue
+                val conv = conversation ?: continue
+                if (isAppForeground() && !socketLive) {
+                    _state.update { it.copy(connection = Connection.POLLING) }
+                }
+                // Sandbox/execution status only changes server-side. With the socket live the
+                // Status events keep it current; without it the poll is the only source, so a
+                // third-tick cadence would show a 30 s stale "berpikir…".
+                ticks++
+                if (!socketLive || ticks % 3 == 0) refreshConversation(current)
+                syncEvents(current, conv, notify = !isAppForeground())
+            }
+        }
+    }
+
+    /**
+     * The server echoes our own message as a MessageEvent. Keeping both the optimistic
+     * bubble and the echo would show every message twice, so the newest unconfirmed
+     * local bubble with the same text is dropped.
+     */
+    private fun fingerprint(message: ChatMessage): String =
+        "${message.mine}|${message.timestampMs}|${message.text}"
+
+    private fun rememberOutgoing(text: String) {
+        val now = clock()
+        synchronized(echoLock) {
+            recentOutgoing.entries.removeAll { now - it.value > ECHO_WINDOW_MS }
+            echoAccepted.remove(text)
+            recentOutgoing[text] = now
+        }
+    }
+
+    /**
+     * The server can echo one sent message twice under different labels (user and agent) and
+     * different timestamps. The first arrival wins and replaces the optimistic bubble; every
+     * later copy inside the window is the same message and is dropped. The claim is atomic
+     * because the socket and the REST catch-up can ingest the two copies at the same time.
+     */
+    private fun isDuplicateEcho(text: String): Boolean {
+        val key = text.trim()
+        val now = clock()
+        return synchronized(echoLock) {
+            val sentAt = recentOutgoing[key] ?: return false
+            if (now - sentAt > ECHO_COPY_WINDOW_MS) return false
+            !echoAccepted.add(key)
+        }
+    }
+
+    private suspend fun dropLocalEcho(text: String) {
+        val now = clock()
+        val candidate = _state.value.messages
+            .filter {
+                EchoRules.isLocal(it) &&
+                    it.state != SendState.FAILED &&
+                    it.text.trim() == text.trim() &&
+                    // Only a just-sent message can be echoed back; older identical text is a
+                    // message the user really sent again.
+                    now - it.timestampMs < ECHO_WINDOW_MS
+            }
+            .maxByOrNull { it.timestampMs } ?: return
+        eventStore?.remove(candidate.id)
+        _state.update { state -> state.copy(messages = state.messages.filterNot { it.id == candidate.id }) }
+    }
+
+    private fun advanceServerCursor(timestampMs: Long, persist: Boolean = true) {
+        if (timestampMs <= lastServerTs) return
+        lastServerTs = timestampMs
+        val meta = activeMeta ?: return
+        val updatedMeta = meta.copy(lastEventTs = timestampMs)
+        activeMeta = updatedMeta
+        if (!persist) {
+            // A page of 60 events used to seal the whole profile 60 times; the page end
+            // writes the final cursor once.
+            cursorPersistPending = true
+            return
+        }
+        persistMeta(updatedMeta)
+    }
+
+    private fun persistMeta(meta: ConversationMeta, row: Boolean = false) {
+        cursorPersistPending = false
+        updateProfile { current ->
+            current.copy(
+                conversations = current.conversations.map { stored ->
+                    if (stored.id != meta.id) stored
+                    else if (row) stored.mergeRow(meta) else stored.copy(lastEventTs = maxOf(stored.lastEventTs, meta.lastEventTs))
+                },
+            )
+        }
+    }
+
+    /**
+     * Field-wise merge: a cursor or preview write must never put back an older draft. Replacing
+     * the whole row with a snapshot is what lost drafts before.
+     */
+    private fun ConversationMeta.mergeRow(fresh: ConversationMeta): ConversationMeta = copy(
+        title = if (customTitle == null) fresh.title else title,
+        preview = fresh.preview.ifBlank { preview },
+        updatedAt = maxOf(updatedAt, fresh.updatedAt),
+        lastEventTs = maxOf(lastEventTs, fresh.lastEventTs),
+    )
+
+    /** Flushes a cursor left pending by batching, e.g. when a walk was interrupted. */
+    private fun flushCursor() {
+        if (!cursorPersistPending) return
+        val meta = activeMeta ?: return
+        persistMeta(meta)
+    }
+
+    private fun JsonObject.str(key: String): String? = runCatching {
+        (this[key] as? JsonPrimitive)?.contentOrNull
+    }.getOrNull()
+
+    private companion object {
+        const val DEFAULT_TITLE = "Percakapan baru"
+        /** How long an optimistic bubble can still be the echo of an incoming message. */
+        const val ECHO_WINDOW_MS = 10 * 60 * 1000L
+        /** How long a second copy of an already accepted echo is still the same message. */
+        const val ECHO_COPY_WINDOW_MS = 2 * 60 * 1000L
+        /** 100 events per page; 20 pages keeps a long conversation complete but bounded. */
+        const val MAX_HISTORY_PAGES = 20
+        /** Typing is saved after a pause, not on every keystroke. */
+        const val DRAFT_SAVE_MS = 500L
+        const val INCREMENTAL_PAGES = 5
+        /** Messages shown per load; older ones stay on disk until asked for. */
+        const val HISTORY_PAGE_SIZE = 1_500
+        /** Debounce for list-row (title/preview/cursor) writes. */
+        const val META_SAVE_MS = 1_200L
+    }
+}

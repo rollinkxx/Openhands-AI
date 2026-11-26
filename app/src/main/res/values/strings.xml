@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Agentic AI</string>
+    <string name="composer_hint">Ketik pesan</string>
+    <string name="cd_back">Kembali</string>
+    <string name="cd_more">Menu lainnya</string>
+    <string name="cd_send">Kirim</string>
+    <string name="cd_attach">Lampirkan</string>
+    <string name="cd_new_chat">Percakapan baru</string>
+</resources>

@@ -1,0 +1,59 @@
+package dev.rollink.chat
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.rollink.chat.service.ChatService
+import kotlinx.coroutines.launch
+
+class ChatViewModel(application: Application) : AndroidViewModel(application) {
+    private val container = (application as App).container
+
+    val state = container.repo.state
+
+    fun login(token: String) = container.repo.login(token)
+
+    fun send(text: String) = container.repo.send(text)
+
+    fun setDraft(text: String) = container.repo.setDraft(text)
+
+    fun resend(messageId: String) = container.repo.resend(messageId)
+
+    fun logout() {
+        ChatService.stop(getApplication())
+        container.repo.logout()
+    }
+
+    fun setBackgroundEnabled(enabled: Boolean) {
+        container.repo.setBackgroundEnabled(enabled)
+        if (enabled) {
+            ChatService.start(getApplication())
+        } else {
+            ChatService.stop(getApplication())
+        }
+    }
+
+    fun startFreshConversation() = container.repo.startFreshConversation()
+
+    fun showList() = container.repo.showList()
+
+    fun openConversation(id: String) = container.repo.openConversation(id)
+
+    fun newConversation() = container.repo.newConversation()
+
+    fun deleteConversation(id: String) = container.repo.deleteConversation(id)
+
+    fun renameConversation(id: String, title: String) = container.repo.renameConversation(id, title)
+
+    fun clearBanner() = container.repo.clearBanner()
+
+    fun loadOlder() = container.repo.loadOlderMessages()
+
+    fun setMemoryEnabled(enabled: Boolean) = container.repo.setMemoryEnabled(enabled)
+
+    fun refresh() {
+        viewModelScope.launch {
+            runCatching { container.repo.syncNow() }
+        }
+    }
+}

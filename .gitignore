@@ -1,0 +1,17 @@
+# Build output
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+
+# Secrets: release signing key must never be committed
+keystore/
+keystore.properties
+
+# Local toolchain
+.toolchain/
+
+# Release artifacts (rebuilt, not source)
+dist/*.apk
