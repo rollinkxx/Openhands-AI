@@ -49,6 +49,37 @@ Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada b
   diketuk; tidak ada markdown mentah yang bocor ke UI.
 - Uji manual di perangkat dengan gambar `file_editor` dan gambar HTTPS yang di-host.
 
+### B-008 — Tampilkan isi penalaran agen ("Thinking") di transcript
+
+**Status:** backlog, **menunggu klarifikasi pemilik; jangan dieksekusi dulu** (2026-11-26).
+
+**Konteks:**
+- Payload `MessageEvent` membawa penalaran agen di `reasoning_content`, `thinking_blocks[]`,
+  atau content part `type:thinking`. `EventMapper.reasoningText()` sudah membacanya dan
+  `ConversationRepository` menyimpannya sebagai `ChatMessage(kind = THINKING)`.
+- `ChatScreen` sengaja membuang baris `THINKING` dari transcript
+  (`if (... kind == MessageKind.THINKING) return@forEach`), jadi penalaran hanya tersimpan
+  untuk diagnostik dan tidak terlihat.
+- Pemilik meminta isi payload yang ditandai (blok **Thinking**) ditampilkan agar chat tidak
+  terasa kosong/sepi.
+
+**Pertanyaan yang harus dijawab sebelum implementasi:**
+1. Bentuk tampilan: blok **"Thinking"** yang bisa dibuka/tutup, atau teks penuh inline?
+   Kalau collapsible, default terbuka atau tertutup?
+2. Cakupan: hanya penalaran terbaru, atau semua penalaran di riwayat? Tampilkan selalu,
+   atau hanya saat tidak ada teks jawaban final?
+3. Apakah perlu toggle di Pengaturan (mis. "Tampilkan penalaran agen"), dan default-nya
+   aktif atau nonaktif?
+4. Batas panjang/redaksi: penalaran bisa memuat data sensitif. Perlu batas karakter,
+   redaksi, atau hanya ditampilkan saat mode debug?
+
+**Kriteria penerimaan (draf, menunggu jawaban):**
+- Baris `THINKING` muncul sebagai blok terpisah di transcript, tidak tercampur bubble
+  pengguna/agen dan tidak menduplikasi chip aktivitas.
+- Bisa dibuka/tutup dengan aksesibilitas yang benar; status buka/tutup stabil saat scroll.
+- Tidak ada kebocoran data sensitif di luar kebijakan yang dipilih pemilik.
+- Tes mapper/repository/Compose diperbarui; uji manual di perangkat.
+
 ## Menunggu keputusan pemilik
 
 1. **Visibilitas repo rilis**: tetap **privat** (keputusan pemilik 2026-11-24). Sejak
