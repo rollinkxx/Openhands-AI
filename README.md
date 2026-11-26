@@ -3,11 +3,11 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Package: `dev.rollink.chat` · versi **0.4.3** (versionCode 21)
+- Package: `dev.rollink.chat` · versi **0.4.4** (versionCode 22)
 - minSdk 26 (Android 8.0), targetSdk 35
-- - **Unduhan resmi:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.4.3/agentic-ai-0.4.3.apk
-  (rilis `agentic-ai-v0.4.3` di repo `rollinkxx/Openhands-AI`; repo privat → perlu login GitHub)
-- **Mirror tanpa login:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.4.3.apk (hidup selama sesi sandbox; lihat § Unduhan)
+- - **Unduhan resmi:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.4.4/agentic-ai-0.4.4.apk
+  (rilis `agentic-ai-v0.4.4` di repo `rollinkxx/Openhands-AI`; repo privat → perlu login GitHub)
+- **Mirror tanpa login:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.4.4.apk (hidup selama sesi sandbox; lihat § Unduhan)
 - Ukuran: **1,23 MB**
 
 ## Pasang
@@ -79,7 +79,7 @@ Bukti terakhir: **112 tes lulus** (termasuk Robolectric yang menjalankan
 `Application`+`MainActivity` dan alur repository terhadap MockWebServer),
 lint **0 error / 35 warning** (sisa: pembaruan dependensi opsional), APK release ter-sign v2 & zipalign.
 
-SHA-256 `dist/agentic-ai-0.4.3.apk`: `476e5585767f97911e78a1487859ad5f1d9b3965ad606cc6adf66b77b18440c9`.
+SHA-256 `dist/agentic-ai-0.4.4.apk`: `6b609a78fd2263777b93e75f7d4c4e1691eba425ce240462ff3b51902b4ea2eb`.
 
 ## Batasan yang diketahui
 
@@ -95,6 +95,9 @@ SHA-256 `dist/agentic-ai-0.4.3.apk`: `476e5585767f97911e78a1487859ad5f1d9b3965ad
 - Pemuatan awal mengambil 60 event terbaru; belum ada infinite scroll ke riwayat lama.
 
 ## Riwayat perbaikan
+**0.4.4** — penalaran agen ("Thinking") tampil tiga baris di transkrip, ketuk untuk membaca
+seluruhnya; dialog "Apa yang sedang dilakukan agen" dihapus. Rincian: `docs/AUDIT-2026-11-26.md`.
+
 **0.4.3** — kirim selalu menggulir ke pesan terbaru (termasuk saat keyboard memperkecil
 layar), "muat pesan lama" tidak menghapus pesan yang belum tersimpan di disk, cursor riwayat
 tersimpan walau pengambilan terputus, id percakapan dari notifikasi divalidasi, sinkronisasi

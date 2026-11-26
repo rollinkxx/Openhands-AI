@@ -4,18 +4,12 @@ Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada b
 
 ## Menunggu keputusan pemilik
 
-1. **Tampilan aktivitas agen** (dulu ada contoh "10 aktivitas…"). Permintaan pemilik:
-   "pindahkan tampilan aktivitas agen ke tempat aktivitas yang dihapus, hapus dialog
-   'apa yang sedang agen lakukan', tampilkan isi dari indeks 'message'".
-   **Belum dikerjakan karena ambigu** — perlu jawaban atas:
-   - "10 aktivitas…" itu di mana persisnya: di atas daftar pesan, di bawah nama agen, atau
-     di baris status?
-   - "isi dari indeks 'message'" maksudnya payload `message` menta dari event, atau teks
-     pesan terakir?
-2. **Visibilitas repo rilis**: repo `rollinkxx/Openhands-AI` masih privat, jadi tautan
+1. **Visibilitas repo rilis**: repo `rollinkxx/Openhands-AI` masih privat, jadi tautan
    GitHub meminta login. Perlu keputusan untuk menjadikannya publik.
-3. **Konfirmasi unduhan di perangkat**: APK besar (~1,6 MB) belum ada layar konfirmasi
+2. **Konfirmasi unduhan di perangkat**: APK besar (~1,6 MB) belum ada layar konfirmasi
    sebelum mengunduh.
+3. **Tampilan penalaran**: dipilih "tiga baris + dialog" pada 0.4.4. Bila setelah dipakai
+   terasa terlalu panjang/pendek, jumlah baris tinggal diubah di `ThinkingRow`.
 
 ## Peningatan mutu (bukan bug)
 

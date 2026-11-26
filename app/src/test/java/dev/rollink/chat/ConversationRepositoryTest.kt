@@ -9,12 +9,16 @@ import dev.rollink.chat.data.SecretBox
 import dev.rollink.chat.data.SessionSocket
 import dev.rollink.chat.data.TokenStore
 import dev.rollink.chat.domain.ChatMessage
+import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -85,6 +89,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
 
     /** Simulates the socket and the REST catch-up delivering the same message twice. */
     var duplicateEvents: Boolean = false
+
+    /** Reasoning-only events, the way the server emits the agent's "Thinking" text. */
+    @Volatile
+    var thinkingTexts: List<String> = emptyList()
 
     /** Request log, so tests can assert ordering instead of guessing at timings. */
     val requestLog: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -278,6 +286,17 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 )
             }
         }
+        thinkingTexts.forEachIndexed { index, text ->
+            val ts = isoSecond(HISTORY_BASE + 5000 + index)
+            val eventId = "think-$conversationId-$index"
+            events += Ev(
+                id = eventId,
+                ts = ts,
+                json = """{"id":"$eventId","kind":"MessageEvent","source":"agent",""" +
+                    """"timestamp":"$ts","llm_message":{"role":"assistant","content":[],""" +
+                    """"reasoning_content":"$text"}}""",
+            )
+        }
         val snapshot = sent[conversationId]?.toList().orEmpty()
         snapshot.forEachIndexed { index, text ->
             events += Ev(
@@ -376,6 +395,26 @@ class ConversationRepositoryTest {
     @After
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    fun `agent reasoning is stored as thinking and never announced as a reply`() {
+        api.thinkingTexts = listOf("Saya periksa berkas dulu")
+        val replies = mutableListOf<String>()
+        val watcher = CoroutineScope(Dispatchers.Default).launch {
+            repo.agentReplies.collect { replies += it.text }
+        }
+        runBlocking { repo.syncNow() }
+        await("reasoning stored") {
+            repo.state.value.messages.any { it.kind == MessageKind.THINKING }
+        }
+        val thinking = repo.state.value.messages.first { it.kind == MessageKind.THINKING }
+        assertEquals("Saya periksa berkas dulu", thinking.text)
+        assertTrue(
+            "reasoning must not be announced as an agent reply",
+            replies.none { it.contains("periksa berkas") },
+        )
+        watcher.cancel()
     }
 
     @Test

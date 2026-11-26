@@ -24,8 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,6 +111,50 @@ fun MessageBubble(
     }
 }
 
+/**
+ * The agent's reasoning, kept short in the transcript: three lines, then a tap opens the
+ * whole text. It is deliberately quieter than a bubble — it is not a reply.
+ */
+@Composable
+fun ThinkingRow(
+    text: String,
+    time: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.Start,
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .background(palette.dateChip, RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            BasicText(
+                text = "Thinking · $time",
+                style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
+            )
+            BasicText(
+                text = text,
+                modifier = Modifier.padding(top = 2.dp),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    color = palette.textPrimary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                ),
+            )
+        }
+    }
+}
+
 @Composable
 fun ActivityChip(label: String, count: Int, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -140,7 +184,6 @@ fun ActivityChip(label: String, count: Int, modifier: Modifier = Modifier) {
 @Composable
 fun TypingBubble(
     label: String? = null,
-    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -148,20 +191,13 @@ fun TypingBubble(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .testTag("agent-typing")
             .padding(horizontal = 6.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.Start,
     ) {
         Row(
             modifier = Modifier
                 .background(palette.bubbleIn, RoundedCornerShape(8.dp))
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .then(
-                    if (onClick != null) {
-                        Modifier.semantics { contentDescription = "Apa yang sedang dilakukan agen" }
-                    } else {
-                        Modifier
-                    },
-                )
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,

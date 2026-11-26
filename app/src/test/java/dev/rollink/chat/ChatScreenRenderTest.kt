@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
@@ -476,7 +477,7 @@ class ChatScreenRenderTest {
         }
 
         // Last message is the agent's, so nothing is being awaited.
-        compose.onNodeWithContentDescription("Apa yang sedang dilakukan agen").assertDoesNotExist()
+        compose.onNodeWithTag("agent-typing").assertDoesNotExist()
     }
 
     @Test
@@ -503,7 +504,7 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Apa yang sedang dilakukan agen").assertExists()
+        compose.onNodeWithTag("agent-typing").assertExists()
     }
 
     @Test
@@ -612,25 +613,19 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `typing indicator explains what the agent is doing`() {
-        val state = chatState(execution = "running").copy(
-            streamingActive = true,
-            // Only the user's message is a bubble, so the agent still owes a reply.
+    fun `agent reasoning is shown short in the transcript and opens in full when tapped`() {
+        val reasoning = "All committed, working tree clean. Now the final report. Must include " +
+            "the outstanding tasks, the forensic findings and the emulator evidence."
+        val state = chatState().copy(
+            streamingActive = false,
             messages = listOf(
-                ChatMessage("m1", "selesaikan tes", mine = true, timestampMs = now),
+                ChatMessage("m1", "selesaikan audit", mine = true, timestampMs = now),
                 ChatMessage(
-                    "a1",
-                    "Menjalankan perintah: npm test",
+                    "t1",
+                    reasoning,
                     mine = false,
                     timestampMs = now + 120_000,
-                    kind = MessageKind.ACTIVITY,
-                ),
-                ChatMessage(
-                    "a2",
-                    "Membaca app/src/main/AndroidManifest.xml",
-                    mine = false,
-                    timestampMs = now + 180_000,
-                    kind = MessageKind.ACTIVITY,
+                    kind = MessageKind.THINKING,
                 ),
             ),
         )
@@ -648,22 +643,23 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Apa yang sedang dilakukan agen").performClick()
+        // The old "what is the agent doing" dialog is gone for good.
+        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertDoesNotExist()
+        compose.onNodeWithText("Penalaran agen").assertDoesNotExist()
 
-        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertIsDisplayed()
-        assertTrue(
-            "newest activity missing from the dialog",
-            compose.onAllNodesWithText("Membaca app/src/main/AndroidManifest.xml", substring = true)
-                .fetchSemanticsNodes().isNotEmpty(),
-        )
-        assertTrue(
-            "earlier activity missing from the dialog",
-            compose.onAllNodesWithText("Menjalankan perintah: npm test", substring = true)
-                .fetchSemanticsNodes().isNotEmpty(),
-        )
+        compose.onNodeWithText("Thinking", substring = true).assertIsDisplayed()
+        // Only the short row so far.
+        compose.onAllNodesWithText(reasoning, substring = true).assertCountEquals(1)
+
+        compose.onNodeWithText(reasoning, substring = true).performClick()
+
+        // The dialog carries the whole text next to the row it came from.
+        compose.onNodeWithText("Penalaran agen").assertIsDisplayed()
+        compose.onAllNodesWithText(reasoning, substring = true).assertCountEquals(2)
 
         compose.onNodeWithText("Tutup").performClick()
-        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertDoesNotExist()
+        compose.onNodeWithText("Penalaran agen").assertDoesNotExist()
+        compose.onAllNodesWithText(reasoning, substring = true).assertCountEquals(1)
     }
 
     @Test

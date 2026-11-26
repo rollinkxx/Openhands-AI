@@ -34,7 +34,6 @@ fun ChatTopBar(
     onBack: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
-    onSubtitle: (() -> Unit)? = null,
 ) {
     val palette = LocalPalette.current
     Row(
@@ -72,11 +71,6 @@ fun ChatTopBar(
                 style = TextStyle(color = palette.textOnBrand, fontSize = 12.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = if (onSubtitle == null) {
-                    Modifier
-                } else {
-                    Modifier.clickable(role = Role.Button, onClick = onSubtitle)
-                },
             )
         }
         BarIcon(

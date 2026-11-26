@@ -1009,6 +1009,19 @@ class ConversationRepository(
                 store.upsert(message)
                 message
             }
+            is EventMapper.Mapped.Thinking -> {
+                val message = ChatMessage(
+                    id = mapped.id,
+                    text = mapped.text,
+                    mine = false,
+                    timestampMs = mapped.timestampMs,
+                    kind = MessageKind.THINKING,
+                )
+                if (!isCurrent(convId)) return null
+                if (advanceCursor) advanceServerCursor(mapped.timestampMs)
+                store.upsert(message)
+                message
+            }
             is EventMapper.Mapped.Status -> {
                 mapped.label?.let { label -> _state.update { it.copy(executionStatus = label) } }
                 null

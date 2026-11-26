@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 enum class SendState { SENDING, SENT, FAILED }
 
 @Serializable
-enum class MessageKind { TEXT, ACTIVITY, SYSTEM }
+enum class MessageKind { TEXT, ACTIVITY, SYSTEM, THINKING }
 
 @Serializable
 data class ChatMessage(

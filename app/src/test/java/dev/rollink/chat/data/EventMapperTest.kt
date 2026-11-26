@@ -53,6 +53,73 @@ class EventMapperTest {
     }
 
     @Test
+    fun `reasoning content becomes thinking instead of a message`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"t1","kind":"MessageEvent","source":"agent","timestamp":"2026-11-24T10:00:00Z",
+                 "llm_message":{"role":"assistant","content":[],
+                                "reasoning_content":"Saya periksa berkas dulu."}}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(mapped is EventMapper.Mapped.Thinking)
+        val thinking = mapped as EventMapper.Mapped.Thinking
+        assertEquals("Saya periksa berkas dulu.", thinking.text)
+        assertEquals("t1", thinking.id)
+    }
+
+    @Test
+    fun `thinking blocks are joined in order`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"t2","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[],
+                                "thinking_blocks":[{"type":"thinking","thinking":"langkah satu"},
+                                                   {"type":"thinking","thinking":"langkah dua"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Thinking
+        assertEquals("langkah satu\nlangkah dua", mapped.text)
+    }
+
+    @Test
+    fun `a content part typed thinking is reasoning too`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"t3","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"thinking","thinking":"menimbang opsi"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Thinking
+        assertEquals("menimbang opsi", mapped.text)
+    }
+
+    @Test
+    fun `the answer wins over the reasoning of the same event`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"m9","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text","text":"Selesai."}],
+                                "reasoning_content":"sudah selesai"}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("Selesai.", mapped.text)
+    }
+
+    @Test
+    fun `a payload with only the top level message field is still a message`() {
+        val mapped = EventMapper.map(
+            event("""{"id":"m7","kind":"MessageEvent","source":"agent","message":"teks lama"}"""),
+        ) as EventMapper.Mapped.Message
+        assertEquals("teks lama", mapped.text)
+    }
+
+    @Test
     fun `action event becomes an activity label from summary`() {
         val mapped = EventMapper.map(
             event(
