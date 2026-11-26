@@ -7,6 +7,7 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 - minSdk 26 (Android 8.0), targetSdk 35
 - **APK uji 0.4.5:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.4.5.apk
   (tanpa login; hidup selama sesi sandbox; lihat § Unduhan)
+- **Cadangan mirror:** https://work-2-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.4.5.apk
 - **Rilis resmi terakhir:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.4.4/agentic-ai-0.4.4.apk
   (repo privat → perlu login GitHub)
 - Ukuran: **1,53 MiB** (1.605.151 byte)
