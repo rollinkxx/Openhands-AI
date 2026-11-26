@@ -8,6 +8,18 @@
   161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
+## Status terbaru (2026-11-26, rilis 0.5.2)
+- **0.5.2 / versionCode 26 dirilis** (PR #14 merged `6758167`, tag `agentic-ai-v0.5.2`).
+  Perbaikan utama: percakapan baru mengirim `conversation_id: null` (id acak membuat server
+  mencari percakapan lama → gagal), stream lama tetap hidup sampai percakapan baru siap,
+  batch UI/UX (ikon pilih aksesibel, latar seleksi hanya saat mode pilih, cuplikan aktivitas,
+  hapus banyak dengan aktif terakhir, dialog salin read-only).
+- **Gate**: 210 unit test (0 gagal), ktlint/detekt bersih, lint 0 error/51 warning, kover baris
+  82,6% / cabang 49,7%, debug+release+SBOM OK. APK 1.789.170 B, sha256
+  `1aee3d5814c359c73e420196db5e9bd0e50e3f9de819d2e3b807432380d35f0e`, v2 + zipalign.
+- **Quirk**: `cyclonedxBom` harus dipisah dari `build/reports` milik Kover; emulator TCG butuh
+  `ANDROID_I_WANT_MY_TCG=yes` dan sesi ini macet offline > 12 menit (instrumented test di-skip CI).
+
 ## Status terbaru (2026-11-26, sesi data URI)
 - **PR #12 merged 2026-11-26** (`155483d`): data URI images + ImageAuth + multi-select delete + compact settings. CI PR dan CI `main` hijau; 207 unit test. Versi masih 0.5.0/24.
 - **Data URI + ImageAuth selesai**: `DataUriFetcher` Coil, `ImageAuth` menggantikan dua parameter
