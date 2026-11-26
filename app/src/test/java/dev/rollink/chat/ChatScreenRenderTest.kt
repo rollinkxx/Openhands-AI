@@ -334,11 +334,11 @@ class ChatScreenRenderTest {
 
         compose.onNodeWithText("assalamu'alaikum").performTouchInput { longClick() }
 
-        compose.onNodeWithText("Pilih teks").assertIsDisplayed()
+        compose.onNodeWithText("Salin pesan").assertIsDisplayed()
         compose.onNodeWithText(
-            "Semua teks sudah terpilih. Geser pegangan untuk memilih sebagian, " +
-                "lalu ketuk Salin pada menu sistem.",
+            "Teks pesan bisa diseleksi. Ketuk Salin semua untuk menyalin seluruh pesan.",
         ).assertIsDisplayed()
+        compose.onNodeWithTag("message-copy-preview").assertIsDisplayed()
 
         compose.onNodeWithText("Salin semua").performClick()
         assertEquals("assalamu'alaikum", clipboardText())
@@ -705,6 +705,7 @@ class ChatScreenRenderTest {
                     mine = false,
                     timestampMs = now + 120_000,
                     kind = MessageKind.ACTIVITY,
+                    detail = "src/main/App.kt",
                 ),
                 ChatMessage(
                     "a2",
@@ -712,6 +713,7 @@ class ChatScreenRenderTest {
                     mine = false,
                     timestampMs = now + 180_000,
                     kind = MessageKind.ACTIVITY,
+                    detail = "./gradlew test",
                 ),
             ),
         )
@@ -743,7 +745,9 @@ class ChatScreenRenderTest {
 
         compose.onNodeWithText("Apa yang sedang dilakukan agen").assertIsDisplayed()
         compose.onNodeWithText("membaca berkas", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("src/main/App.kt").assertIsDisplayed()
         compose.onAllNodesWithText("menjalankan tes", substring = true).assertCountEquals(2)
+        compose.onNodeWithText("./gradlew test").assertIsDisplayed()
 
         compose.onNodeWithText("Tutup").performClick()
         compose.onNodeWithText("Apa yang sedang dilakukan agen").assertDoesNotExist()
@@ -863,6 +867,40 @@ class ChatScreenRenderTest {
     }
 
     @Test
+    fun `the active conversation does not get a different background`() {
+        val conversations = listOf(
+            ConversationMeta(id = "c-1", title = "Percakapan baru"),
+            ConversationMeta(id = "c-2", title = "Riset kopi"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = conversations,
+                        activeConversationId = "c-1",
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = {},
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        val bounds = compose.onNodeWithTag("conversation-row-c-1").fetchSemanticsNode().boundsInRoot
+        val bitmap = renderToBitmap()
+        val pixel = bitmap.getPixel(
+            (bounds.left + 2).toInt(),
+            (bounds.top + bounds.height / 2).toInt(),
+        )
+        assertEquals(LightPalette.background.toArgb(), pixel)
+    }
+
+    @Test
     fun `tapping a conversation row opens the conversation`() {
         var opened: String? = null
         val conversations = listOf(
@@ -958,7 +996,7 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText("Pilih").performClick()
+        compose.onNodeWithContentDescription("Pilih percakapan").performClick()
         compose.onNodeWithText("Pilih percakapan").assertIsDisplayed()
         compose.onNodeWithText("Riset kopi").performClick()
         compose.onNodeWithText("Rencana rilis").performClick()
@@ -969,6 +1007,48 @@ class ChatScreenRenderTest {
         compose.onNodeWithText("Hapus sekarang").performClick()
 
         assertEquals(setOf("c-2", "c-3"), deleted)
+    }
+
+    @Test
+    fun `a background refresh does not close the batch delete dialog`() {
+        var conversations by mutableStateOf(
+            listOf(
+                ConversationMeta(id = "c-1", title = "Percakapan baru"),
+                ConversationMeta(id = "c-2", title = "Riset kopi"),
+                ConversationMeta(id = "c-3", title = "Rencana rilis"),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = conversations,
+                        activeConversationId = "c-1",
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = {},
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Pilih percakapan").performClick()
+        compose.onNodeWithText("Riset kopi").performClick()
+        compose.onNodeWithText("Rencana rilis").performClick()
+        compose.onNodeWithText("Hapus").performClick()
+        compose.onNodeWithText("Hapus 2 percakapan?").assertIsDisplayed()
+
+        // A sync can drop a row while the user is confirming; the dialog must keep the
+        // snapshot the user selected instead of silently shrinking or disappearing.
+        conversations = conversations.filterNot { it.id == "c-3" }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Hapus 2 percakapan?").assertIsDisplayed()
     }
 
     @Test
@@ -998,7 +1078,7 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText("Pilih").performClick()
+        compose.onNodeWithContentDescription("Pilih percakapan").performClick()
         compose.onNodeWithText("Pilih semua").performClick()
         compose.onNodeWithText("3 dipilih").assertIsDisplayed()
         compose.onNodeWithText("Batal semua").performClick()
@@ -1037,12 +1117,12 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText("Pilih").performClick()
+        compose.onNodeWithContentDescription("Pilih percakapan").performClick()
         compose.onNodeWithText("Riset kopi").performClick()
         compose.onNodeWithText("1 dipilih").assertIsDisplayed()
         compose.onNodeWithContentDescription("Batal pilih").performClick()
 
-        compose.onNodeWithText("Pilih").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Pilih percakapan").assertIsDisplayed()
         compose.onNodeWithText("1 dipilih").assertDoesNotExist()
     }
 
@@ -1171,6 +1251,7 @@ class ChatScreenRenderTest {
                                 id = "c-1",
                                 title = "Percakapan",
                                 lastActivity = "membaca berkas",
+                                lastActivityDetail = "terminal · ./gradlew test",
                                 activityCount = 2,
                             ),
                         ),
@@ -1186,6 +1267,7 @@ class ChatScreenRenderTest {
         }
 
         compose.onNodeWithText("2 aktivitas · membaca berkas").assertExists()
+        compose.onNodeWithText("terminal · ./gradlew test").assertExists()
     }
 
     @Test

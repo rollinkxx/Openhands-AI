@@ -1,3 +1,4 @@
+import org.cyclonedx.gradle.CycloneDxTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -26,8 +27,8 @@ android {
         applicationId = "rollink.agenticai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "0.5.1"
+        versionCode = 26
+        versionName = "0.5.2"
         resourceConfigurations += setOf("en", "in")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -156,4 +157,9 @@ kover {
             }
         }
     }
+}
+
+tasks.named<CycloneDxTask>("cyclonedxBom") {
+    // Kover owns build/reports; sharing it makes Gradle reject the combined gate.
+    destination = layout.buildDirectory.dir("reports/cyclonedx").get().asFile
 }

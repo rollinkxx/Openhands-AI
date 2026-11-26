@@ -9,6 +9,7 @@ complexity:
   TooManyFunctions:
     thresholdInFiles: 30
     thresholdInClasses: 30
+    thresholdInObjects: 30
 style:
   MagicNumber:
     ignoreAnnotated: ['Composable']

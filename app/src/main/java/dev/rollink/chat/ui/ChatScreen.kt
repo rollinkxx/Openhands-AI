@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,10 +37,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
@@ -505,19 +504,33 @@ private fun ActivityDialog(status: String, activities: List<ChatMessage>, onDism
                     )
                 }
                 recent.forEach { activity ->
-                    BasicText(
-                        text = stringResource(
-                            R.string.activity_dialog_entry,
-                            timeOf(activity.timestampMs),
-                            activity.text,
-                        ),
-                        modifier = Modifier.padding(bottom = 8.dp),
-                        style = TextStyle(
-                            color = palette.textPrimary,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                        ),
-                    )
+                    Column(Modifier.padding(bottom = 8.dp)) {
+                        BasicText(
+                            text = stringResource(
+                                R.string.activity_dialog_entry,
+                                timeOf(activity.timestampMs),
+                                activity.text,
+                            ),
+                            style = TextStyle(
+                                color = palette.textPrimary,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                            ),
+                        )
+                        if (activity.detail.isNotBlank()) {
+                            BasicText(
+                                text = activity.detail,
+                                modifier = Modifier.padding(top = 2.dp),
+                                style = TextStyle(
+                                    color = palette.textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                ),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
             Row(
@@ -535,16 +548,12 @@ private fun ActivityDialog(status: String, activities: List<ChatMessage>, onDism
 }
 
 /**
- * Lets the reader take part of a message: the text is a read-only field with everything
- * preselected, so the selection handles are already there and the system copy action
- * copies exactly what is highlighted.
+ * Lets the reader copy a message without turning it into an editable field. The text is
+ * still selectable, but the sheet reads as a message preview with explicit actions.
  */
 @Composable
 private fun MessageSelectSheet(text: String, onCopyAll: () -> Unit, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
-    var value by remember(text) {
-        mutableStateOf(TextFieldValue(text, selection = TextRange(0, text.length)))
-    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -582,16 +591,16 @@ private fun MessageSelectSheet(text: String, onCopyAll: () -> Unit, onDismiss: (
                     .verticalScroll(rememberScrollState())
                     .padding(12.dp),
             ) {
-                BasicTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    readOnly = true,
-                    textStyle = TextStyle(
-                        color = palette.textPrimary,
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                    ),
-                )
+                SelectionContainer(modifier = Modifier.testTag("message-copy-preview")) {
+                    BasicText(
+                        text = text,
+                        style = TextStyle(
+                            color = palette.textPrimary,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                        ),
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

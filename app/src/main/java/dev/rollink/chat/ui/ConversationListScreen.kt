@@ -91,10 +91,13 @@ fun ConversationListScreen(
     val existingIds = remember(state.conversations) {
         state.conversations.mapTo(linkedSetOf()) { it.id }
     }
-    LaunchedEffect(existingIds) {
-        val pruned = selectedIds.intersect(existingIds)
-        if (pruned != selectedIds) selectedIds = pruned
-        pendingDeleteMany = pendingDeleteMany?.intersect(existingIds)?.takeIf { it.isNotEmpty() }
+    LaunchedEffect(existingIds, selectionMode) {
+        // A background refresh must not silently drop a selection or close the confirmation
+        // dialog. Prune only after selection mode ends; the delete call reports stale ids.
+        if (!selectionMode) {
+            val pruned = selectedIds.intersect(existingIds)
+            if (pruned != selectedIds) selectedIds = pruned
+        }
         if (existingIds.isEmpty()) selectionMode = false
     }
 
@@ -171,13 +174,13 @@ fun ConversationListScreen(
                         ),
                     )
                     if (state.conversations.isNotEmpty()) {
-                        TopBarTextAction(
-                            label = stringResource(R.string.list_select),
+                        ListIconButton(
+                            drawableRes = R.drawable.ic_check_box,
+                            contentDescription = stringResource(R.string.cd_select_conversations),
                             onClick = {
                                 selectionMode = true
                                 selectedIds = emptySet()
                             },
-                            contentDescription = stringResource(R.string.cd_select_conversations),
                         )
                     }
                     ListIconButton(
@@ -409,7 +412,8 @@ private fun ConversationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (checked || selected) palette.dateChip else palette.background)
+            .background(if (selectionMode && checked) palette.dateChip else palette.background)
+            .testTag("conversation-row-${meta.id}")
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { this.selected = checked }
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -430,7 +434,7 @@ private fun ConversationRow(
                     style = TextStyle(
                         color = palette.textPrimary,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -455,6 +459,19 @@ private fun ConversationRow(
                     count = meta.activityCount.coerceAtLeast(1),
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                if (meta.lastActivityDetail.isNotBlank()) {
+                    BasicText(
+                        text = meta.lastActivityDetail,
+                        modifier = Modifier.padding(top = 2.dp),
+                        style = TextStyle(
+                            color = palette.textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (selectionMode) {

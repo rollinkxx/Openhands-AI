@@ -320,6 +320,7 @@ class ConversationRepository(
                 customTitle = known?.customTitle,
                 draft = known?.draft.orEmpty(),
                 lastActivity = known?.lastActivity.orEmpty(),
+                lastActivityDetail = known?.lastActivityDetail.orEmpty(),
                 lastActivityAt = known?.lastActivityAt ?: 0L,
                 activityCount = known?.activityCount ?: 0,
             )
@@ -411,14 +412,9 @@ class ConversationRepository(
         _state.update { it.copy(creating = true, banner = "Membuat percakapan baru…") }
         scope.launch {
             try {
-                socketJob?.cancel()
-                pollJob?.cancel()
-                val requestId = UUID.randomUUID().toString()
-                // Each conversation gets its own sandbox, so its memory is isolated.
-                val started = api.startConversation(
-                    current.token,
-                    StartConversationRequest(conversationId = requestId),
-                )
+                // A null conversation id asks the server to mint a fresh conversation.
+                // Sending a random id makes the server look for that existing conversation.
+                val started = api.startConversation(current.token, StartConversationRequest())
                 when (started) {
                     is ApiResult.Ok -> {
                         val task = awaitStartTask(current, started.value.id)
@@ -475,7 +471,10 @@ class ConversationRepository(
             val deleted = LinkedHashSet<String>()
             var failed = 0
             var unauthorized = false
-            for (id in ids) {
+            // The active conversation is the one the server is most likely to still be
+            // tearing down, so remove it last and leave the other rows deletable.
+            val ordered = ids.sortedBy { it == current.activeConversationId }
+            for (id in ordered) {
                 when (val result = runCatching { api.deleteConversation(current.token, id) }.getOrNull()) {
                     is ApiResult.Ok -> deleted += id
                     is ApiResult.Unauthorized -> {
@@ -493,7 +492,7 @@ class ConversationRepository(
                 _state.update { it.copy(banner = deleteFailureMessage(failed)) }
                 return@launch
             }
-            deleted.forEach { EventStore(appContext, it).clear() }
+            deleted.forEach { runCatching { EventStore(appContext, it).clear() } }
             val latest = profile ?: current
             val remaining = latest.conversations.filterNot { it.id in deleted }
             val wasActive = latest.activeConversationId in deleted
@@ -1145,6 +1144,7 @@ class ConversationRepository(
                     mine = false,
                     timestampMs = mapped.timestampMs,
                     kind = MessageKind.ACTIVITY,
+                    detail = mapped.detail,
                 )
                 if (!isCurrent(convId)) return null
                 if (advanceCursor) advanceServerCursor(mapped.timestampMs)
@@ -1252,6 +1252,7 @@ class ConversationRepository(
             preview = metaPreview(meta, message),
             updatedAt = maxOf(meta.updatedAt, message.timestampMs),
             lastActivity = if (isActivity) message.text else meta.lastActivity,
+            lastActivityDetail = if (isActivity) message.detail else meta.lastActivityDetail,
             lastActivityAt = if (isActivity) message.timestampMs else meta.lastActivityAt,
             activityCount = metaActivityCount(meta, message),
         )
@@ -1692,6 +1693,7 @@ class ConversationRepository(
         updatedAt = maxOf(updatedAt, fresh.updatedAt),
         lastEventTs = maxOf(lastEventTs, fresh.lastEventTs),
         lastActivity = fresh.lastActivity.ifBlank { lastActivity },
+        lastActivityDetail = fresh.lastActivityDetail.ifBlank { lastActivityDetail },
         lastActivityAt = maxOf(lastActivityAt, fresh.lastActivityAt),
         // The count describes the latest run, so a new run may legitimately be smaller.
         activityCount = fresh.activityCount,
