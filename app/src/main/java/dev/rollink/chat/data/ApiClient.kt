@@ -104,6 +104,40 @@ class ApiClient(
     suspend fun resumeSandbox(token: String, sandboxId: String): ApiResult<Unit> =
         request(post("/api/v1/sandboxes/$sandboxId/resume", token, "{}")) { }
 
+    /**
+     * Interrupt the agent's current run on its own agent server. This is deliberately not
+     * the sandbox pause endpoint: the cloud sandbox keeps running and can resume the same
+     * session with [runConversation].
+     */
+    suspend fun interruptConversation(conversationUrl: String, sessionKey: String): ApiResult<Unit> =
+        agentPost(conversationUrl, "interrupt", sessionKey)
+
+    /** Resume the agent run after an interrupt. */
+    suspend fun runConversation(conversationUrl: String, sessionKey: String): ApiResult<Unit> =
+        agentPost(conversationUrl, "run", sessionKey)
+
+    private suspend fun agentPost(conversationUrl: String, action: String, sessionKey: String): ApiResult<Unit> {
+        if (sessionKey.isBlank()) return ApiResult.Http(401, "Sesi agen tidak tersedia.")
+        val target = runCatching {
+            (conversationUrl.trimEnd('/') + "/" + action).toHttpUrl()
+        }.getOrNull() ?: return ApiResult.Network(IllegalArgumentException("URL agen tidak valid"))
+        // The session key is a bearer credential: never send it over cleartext.
+        if (!target.isHttps && target.host != "localhost" && target.host != "127.0.0.1") {
+            return ApiResult.Network(IllegalArgumentException("URL agen harus HTTPS"))
+        }
+        return request(
+            {
+                execute(
+                    Request.Builder()
+                        .url(target)
+                        .header("X-Session-API-Key", sessionKey)
+                        .post("{}".toRequestBody(JSON_MEDIA))
+                        .build(),
+                )
+            },
+        ) { }
+    }
+
     private suspend fun <T> request(call: suspend () -> ApiResult<String>, decode: (String) -> T): ApiResult<T> =
         when (val raw = call()) {
             is ApiResult.Ok -> try {

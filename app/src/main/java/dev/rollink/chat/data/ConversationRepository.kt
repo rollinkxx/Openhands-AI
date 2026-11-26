@@ -1,6 +1,7 @@
 package dev.rollink.chat.data
 
 import android.content.Context
+import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
@@ -318,6 +319,9 @@ class ConversationRepository(
                 lastEventTs = known?.lastEventTs ?: 0L,
                 customTitle = known?.customTitle,
                 draft = known?.draft.orEmpty(),
+                lastActivity = known?.lastActivity.orEmpty(),
+                lastActivityAt = known?.lastActivityAt ?: 0L,
+                activityCount = known?.activityCount ?: 0,
             )
         }
         val known = merged.map { it.id }.toSet()
@@ -458,54 +462,95 @@ class ConversationRepository(
         }
     }
 
-    fun deleteConversation(id: String) {
+    fun deleteConversation(id: String) = deleteConversations(setOf(id))
+
+    /**
+     * Deletes every requested conversation. Successful deletes leave the device; failed
+     * ones stay so a later refresh cannot resurrect a row the server still owns.
+     */
+    fun deleteConversations(ids: Set<String>) {
+        if (ids.isEmpty()) return
         val current = profile ?: return
         scope.launch {
-            when (val result = runCatching { api.deleteConversation(current.token, id) }.getOrNull()) {
-                // Removing the row locally while the server still has it makes it reappear on
-                // the next refresh, so a failed delete keeps the row and says why.
-                is ApiResult.Ok, null -> Unit
-                is ApiResult.Unauthorized -> {
-                    expiredSession(current)
-                    return@launch
-                }
-                else -> {
-                    _state.update {
-                        it.copy(banner = "Gagal menghapus percakapan di server. Coba lagi.")
+            val deleted = LinkedHashSet<String>()
+            var failed = 0
+            var unauthorized = false
+            for (id in ids) {
+                when (val result = runCatching { api.deleteConversation(current.token, id) }.getOrNull()) {
+                    is ApiResult.Ok -> deleted += id
+                    is ApiResult.Unauthorized -> {
+                        unauthorized = true
+                        break
                     }
-                    return@launch
+                    else -> failed++
                 }
             }
-            EventStore(appContext, id).clear()
+            if (unauthorized) {
+                expiredSession(current)
+                return@launch
+            }
+            if (deleted.isEmpty()) {
+                _state.update { it.copy(banner = deleteFailureMessage(failed)) }
+                return@launch
+            }
+            deleted.forEach { EventStore(appContext, it).clear() }
             val latest = profile ?: current
-            val remaining = latest.conversations.filterNot { it.id == id }
-            val wasActive = latest.activeConversationId == id
+            val remaining = latest.conversations.filterNot { it.id in deleted }
+            val wasActive = latest.activeConversationId in deleted
             val nextId = if (wasActive) remaining.firstOrNull()?.id else latest.activeConversationId
             updateProfile { it.copy(conversations = remaining, activeConversationId = nextId) }
             _state.update { it.copy(conversations = remaining, activeConversationId = nextId) }
-            if (!wasActive) return@launch
-            val meta = remaining.firstOrNull { it.id == nextId }
-            if (meta == null) {
-                socketJob?.cancel()
-                pollJob?.cancel()
-                activeMeta = null
-                conversation = null
-                eventStore = null
-                lastServerTs = 0
-                _state.update { it.copy(messages = emptyList(), screen = Screen.LIST, conversationId = null) }
-            } else {
-                activate(profile ?: latest, meta)
+            if (wasActive) {
+                val meta = remaining.firstOrNull { it.id == nextId }
+                if (meta == null) {
+                    socketJob?.cancel()
+                    pollJob?.cancel()
+                    activeMeta = null
+                    conversation = null
+                    eventStore = null
+                    lastServerTs = 0
+                    _state.update {
+                        it.copy(
+                            messages = emptyList(),
+                            screen = Screen.LIST,
+                            conversationId = null,
+                            draft = "",
+                            streamingText = "",
+                            streamingActive = false,
+                            loadingHistory = false,
+                            executionStatus = null,
+                            sandboxStatus = null,
+                            contextWindow = 0,
+                            perTurnToken = 0,
+                            agentActionBusy = false,
+                            conversationGone = false,
+                        )
+                    }
+                } else {
+                    activate(profile ?: latest, meta)
+                }
+            }
+            if (failed > 0) {
+                _state.update { it.copy(banner = deleteFailureMessage(failed)) }
             }
         }
+    }
+
+    private fun deleteFailureMessage(failed: Int): String = if (failed == 1) {
+        appContext.getString(R.string.list_delete_failed)
+    } else {
+        appContext.getString(R.string.list_delete_many_failed, failed)
     }
 
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        // Claimed synchronously: the composer keeps the text until the server answers, so a
-        // second tap used to queue the same message again and deliver it twice. Reading the
-        // state flag was not enough, because it is set inside the coroutine.
+        // Claimed synchronously: a second tap used to queue the same message again and deliver
+        // it twice. Reading the state flag was not enough, because it is set inside the coroutine.
         if (!sendGate.compareAndSet(false, true)) return
+        // Clear before the network call: the optimistic bubble already carries the text, and
+        // leaving it in the composer made a slow or failed send look like it was never sent.
+        clearDraft()
         scope.launch {
             try {
                 sendMutex.withLock {
@@ -551,6 +596,79 @@ class ConversationRepository(
                 }
             } finally {
                 sendGate.set(false)
+            }
+        }
+    }
+
+    /** Interrupt the agent's current run; the sandbox and its session stay alive. */
+    fun pauseAgent() {
+        val current = profile ?: return
+        if (_state.value.agentActionBusy) return
+        _state.update { it.copy(agentActionBusy = true) }
+        scope.launch {
+            try {
+                val conv = conversation ?: fetchConversation(current)
+                if (conv == null) {
+                    _state.update { it.copy(banner = "Percakapan tidak ditemukan di server.") }
+                    return@launch
+                }
+                conversation = conv
+                val url = conv.conversationUrl
+                val key = conv.sessionApiKey
+                if (url.isNullOrBlank() || key.isNullOrBlank()) {
+                    _state.update { it.copy(banner = "Sesi agen belum siap untuk dijeda.") }
+                    return@launch
+                }
+                when (val result = api.interruptConversation(url, key)) {
+                    is ApiResult.Ok -> _state.update {
+                        it.copy(executionStatus = "paused", streamingActive = false, streamingText = "")
+                    }
+                    ApiResult.Unauthorized -> expiredSession(current)
+                    is ApiResult.Http -> if (result.code == 409) {
+                        _state.update { it.copy(executionStatus = "paused") }
+                    } else {
+                        _state.update { it.copy(banner = "Gagal menjeda agen (HTTP ${result.code}).") }
+                    }
+                    else -> _state.update { it.copy(banner = "Tidak ada koneksi saat menjeda agen.") }
+                }
+            } finally {
+                _state.update { it.copy(agentActionBusy = false) }
+            }
+        }
+    }
+
+    /** Resume the agent run after an interrupt, waking a paused sandbox first if needed. */
+    fun resumeAgent() {
+        val current = profile ?: return
+        if (_state.value.agentActionBusy) return
+        _state.update { it.copy(agentActionBusy = true) }
+        scope.launch {
+            try {
+                var conv = conversation ?: fetchConversation(current)
+                if (conv == null) {
+                    _state.update { it.copy(banner = "Percakapan tidak ditemukan di server.") }
+                    return@launch
+                }
+                conv = wakeSandboxIfNeeded(current, conv)
+                conversation = conv
+                val url = conv.conversationUrl
+                val key = conv.sessionApiKey
+                if (url.isNullOrBlank() || key.isNullOrBlank()) {
+                    _state.update { it.copy(banner = "Sesi agen belum siap untuk dijalankan.") }
+                    return@launch
+                }
+                when (val result = api.runConversation(url, key)) {
+                    is ApiResult.Ok -> _state.update { it.copy(executionStatus = "running") }
+                    ApiResult.Unauthorized -> expiredSession(current)
+                    is ApiResult.Http -> if (result.code == 409) {
+                        _state.update { it.copy(executionStatus = "running") }
+                    } else {
+                        _state.update { it.copy(banner = "Gagal menjalankan agen (HTTP ${result.code}).") }
+                    }
+                    else -> _state.update { it.copy(banner = "Tidak ada koneksi saat menjalankan agen.") }
+                }
+            } finally {
+                _state.update { it.copy(agentActionBusy = false) }
             }
         }
     }
@@ -717,6 +835,8 @@ class ConversationRepository(
             it.copy(
                 activeConversationId = meta.id,
                 conversationId = meta.id,
+                imageBaseUrl = "",
+                imageSessionKey = "",
                 draft = freshMeta.draft,
                 messages = emptyList(),
                 streamingText = "",
@@ -726,6 +846,9 @@ class ConversationRepository(
                 error = null,
                 executionStatus = null,
                 sandboxStatus = null,
+                contextWindow = 0,
+                perTurnToken = 0,
+                agentActionBusy = false,
                 loadingHistory = true,
                 conversationGone = false,
             )
@@ -749,7 +872,14 @@ class ConversationRepository(
         // A delivered bubble left over from an earlier session is the same message as the
         // server's copy, so the cache alone must not show it twice.
         reconcileLocalEchoes()
+        // The persisted count may predate this rule; the cached transcript is the truth.
+        refreshActivityMeta()
         return updated
+    }
+
+    private suspend fun refreshActivityMeta() {
+        val latest = _state.value.messages.lastOrNull { it.kind == MessageKind.ACTIVITY } ?: return
+        touchMeta(latest)
     }
 
     private suspend fun ensureConversation(current: TokenStore.Profile): AppConversation? {
@@ -767,6 +897,8 @@ class ConversationRepository(
         adoptSandbox(current, conv)
         _state.update {
             it.copy(
+                imageBaseUrl = conv.conversationUrl.orEmpty(),
+                imageSessionKey = conv.sessionApiKey.orEmpty(),
                 sandboxStatus = conv.sandboxStatus,
                 executionStatus = conv.executionStatus ?: it.executionStatus,
                 subtitle = when (conv.sandboxStatus) {
@@ -887,6 +1019,13 @@ class ConversationRepository(
         return null
     }
 
+    private suspend fun wakeSandboxIfNeeded(current: TokenStore.Profile, conv: AppConversation): AppConversation {
+        val needsWake = conv.sandboxStatus == "PAUSED" ||
+            conv.sandboxStatus == "STARTING" ||
+            conv.conversationUrl.isNullOrBlank()
+        return if (needsWake) resumeSandbox(current, conv) else conv
+    }
+
     private suspend fun resumeSandbox(current: TokenStore.Profile, conv: AppConversation): AppConversation {
         val sandboxId = conv.sandboxId ?: return conv
         _state.update { it.copy(subtitle = "melanjutkan sandbox…") }
@@ -988,6 +1127,7 @@ class ConversationRepository(
                     text = mapped.text,
                     mine = mapped.mine,
                     timestampMs = mapped.timestampMs,
+                    images = mapped.images,
                 )
                 if (!isCurrent(convId)) return null
                 // The same message can arrive twice with different event ids (socket plus
@@ -995,7 +1135,6 @@ class ConversationRepository(
                 if (!seenMessages.add(fingerprint(message))) return null
                 if (advanceCursor) advanceServerCursor(mapped.timestampMs)
                 if (!store.upsert(message)) return null
-                if (message.kind == MessageKind.TEXT) touchMeta(message)
                 if (notify && !mapped.mine) agentReplies.tryEmit(message)
                 message
             }
@@ -1009,8 +1148,8 @@ class ConversationRepository(
                 )
                 if (!isCurrent(convId)) return null
                 if (advanceCursor) advanceServerCursor(mapped.timestampMs)
-                store.upsert(message)
-                message
+                if (store.upsert(message)) return message
+                null
             }
             is EventMapper.Mapped.Thinking -> {
                 val message = ChatMessage(
@@ -1026,7 +1165,13 @@ class ConversationRepository(
                 message
             }
             is EventMapper.Mapped.Status -> {
-                mapped.label?.let { label -> _state.update { it.copy(executionStatus = label) } }
+                _state.update { state ->
+                    state.copy(
+                        executionStatus = mapped.label ?: state.executionStatus,
+                        contextWindow = mapped.contextWindow ?: state.contextWindow,
+                        perTurnToken = mapped.perTurnToken ?: state.perTurnToken,
+                    )
+                }
                 null
             }
             EventMapper.Mapped.Ignored -> null
@@ -1049,6 +1194,9 @@ class ConversationRepository(
             if (advanceCursor) flushCursor()
         }
         publishAll(fresh)
+        // Meta must see the whole page: counting a run while its earlier events were still
+        // unpublished made the list say "1 aktivitas" for a chip that showed five.
+        fresh.sortedBy { it.timestampMs }.forEach { touchMeta(it) }
         reconcileLocalEchoes()
         return fresh.size
     }
@@ -1095,21 +1243,17 @@ class ConversationRepository(
         }
     }
 
-    /** Keeps the list row (title, preview, time) current without a network call. */
+    /** Keeps the list row (title, preview, time, activity) current without a network call. */
     private suspend fun touchMeta(message: ChatMessage) {
         val meta = activeMeta ?: return
-        val preview = message.text.replace('\n', ' ').take(80)
-        val title = if (
-            meta.customTitle == null && meta.title == DEFAULT_TITLE && message.mine && message.text.isNotBlank()
-        ) {
-            message.text.replace('\n', ' ').take(40)
-        } else {
-            meta.title
-        }
+        val isActivity = message.kind == MessageKind.ACTIVITY
         val updatedMeta = meta.copy(
-            title = title,
-            preview = preview,
+            title = metaTitle(meta, message),
+            preview = metaPreview(meta, message),
             updatedAt = maxOf(meta.updatedAt, message.timestampMs),
+            lastActivity = if (isActivity) message.text else meta.lastActivity,
+            lastActivityAt = if (isActivity) message.timestampMs else meta.lastActivityAt,
+            activityCount = metaActivityCount(meta, message),
         )
         if (updatedMeta == meta) return
         activeMeta = updatedMeta
@@ -1124,6 +1268,45 @@ class ConversationRepository(
             persistMeta(updatedMeta, row = true)
         }
     }
+
+    private fun metaPreview(meta: ConversationMeta, message: ChatMessage): String = when {
+        message.kind == MessageKind.ACTIVITY -> meta.preview
+        message.text.isNotBlank() -> message.text.replace('\n', ' ').take(80)
+        message.images.isNotEmpty() -> appContext.getString(R.string.preview_image)
+        else -> meta.preview
+    }
+
+    private fun metaTitle(meta: ConversationMeta, message: ChatMessage): String {
+        val canRename = meta.customTitle == null && meta.title == DEFAULT_TITLE
+        return if (canRename && message.mine && message.text.isNotBlank()) {
+            message.text.replace('\n', ' ').take(40)
+        } else {
+            meta.title
+        }
+    }
+
+    private fun metaActivityCount(meta: ConversationMeta, message: ChatMessage): Int {
+        if (message.kind != MessageKind.ACTIVITY) return meta.activityCount
+        val messages = _state.value.messages
+        // Only the newest activity run is shown in the list. Older runs must not overwrite it
+        // when a page is ingested newest-first.
+        val latest = messages.lastOrNull { it.kind == MessageKind.ACTIVITY } ?: return meta.activityCount
+        if (latest.id != message.id) return meta.activityCount
+        return activityRunCount(messages, latest.id)
+    }
+
+    /** Counts the activity messages in one transcript run, skipping hidden reasoning. */
+    private fun activityRunCount(messages: List<ChatMessage>, id: String): Int {
+        val index = messages.indexOfFirst { it.id == id }
+        if (index < 0) return 1
+        var start = index
+        while (start > 0 && messages[start - 1].kind.isActivityRunPart()) start--
+        var end = index
+        while (end + 1 < messages.size && messages[end + 1].kind.isActivityRunPart()) end++
+        return messages.subList(start, end + 1).count { it.kind == MessageKind.ACTIVITY }
+    }
+
+    private fun MessageKind.isActivityRunPart(): Boolean = this == MessageKind.ACTIVITY || this == MessageKind.THINKING
 
     private suspend fun updateMessage(message: ChatMessage) {
         // The echo can land before the send call returns and drop the optimistic bubble.
@@ -1148,7 +1331,6 @@ class ConversationRepository(
                             eventStore?.remove(message.id)
                         }
                         touchMeta(message)
-                        clearDraft()
                         noteRest(true)
                         _state.update { it.copy(executionStatus = "running") }
                         scope.launch {
@@ -1335,7 +1517,10 @@ class ConversationRepository(
                 }
                 val store = eventStore ?: return
                 val convId = activeMeta?.id ?: return
-                ingest(event, store, convId, notify = true)?.let(::publish)
+                ingest(event, store, convId, notify = true)?.let { message ->
+                    publish(message)
+                    touchMeta(message)
+                }
             }
             "item_started" -> {
                 streamingItemId = frame.str("item_id")
@@ -1506,6 +1691,10 @@ class ConversationRepository(
         preview = fresh.preview.ifBlank { preview },
         updatedAt = maxOf(updatedAt, fresh.updatedAt),
         lastEventTs = maxOf(lastEventTs, fresh.lastEventTs),
+        lastActivity = fresh.lastActivity.ifBlank { lastActivity },
+        lastActivityAt = maxOf(lastActivityAt, fresh.lastActivityAt),
+        // The count describes the latest run, so a new run may legitimately be smaller.
+        activityCount = fresh.activityCount,
     )
 
     /** Flushes a cursor left pending by batching, e.g. when a walk was interrupted. */

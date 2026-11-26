@@ -246,6 +246,7 @@ class ChatScreenRenderTest {
                     onOpen = {},
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
                 )
@@ -368,13 +369,12 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `the live bubble fades out instead of vanishing when the final message lands`() {
+    fun `streaming text is replaced by the durable message without a duplicate`() {
         val live = chatState(execution = "running").copy(
             streamingActive = true,
             streamingText = "Two failures to fix",
         )
         val state = mutableStateOf(live)
-        compose.mainClock.autoAdvance = false
         compose.setContent {
             RollinkTheme {
                 ChatScreen(
@@ -389,10 +389,9 @@ class ChatScreenRenderTest {
                 )
             }
         }
-        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
         compose.onNodeWithText("Two failures to fix", substring = true).assertExists()
 
-        // The durable message lands: the stream ends, the bubble must fade, not blink away.
         state.value = live.copy(
             streamingActive = false,
             streamingText = "",
@@ -403,23 +402,10 @@ class ChatScreenRenderTest {
                 timestampMs = now + 240_000,
             ),
         )
-        // Sample frame by frame: a single big jump skips the exit animation entirely.
-        var framesWithBoth = 0
-        repeat(12) {
-            compose.mainClock.advanceTimeBy(40)
-            if (compose.onAllNodesWithText("Two failures to fix", substring = true)
-                    .fetchSemanticsNodes().size == 2
-            ) {
-                framesWithBoth++
-            }
-        }
+        compose.waitForIdle()
 
-        assertTrue(
-            "the live bubble must fade out while the final message is already there",
-            framesWithBoth > 0,
-        )
         assertEquals(
-            "after the fade only the final message remains",
+            "the durable message must replace the streaming copy",
             1,
             compose.onAllNodesWithText("Two failures to fix", substring = true).fetchSemanticsNodes().size,
         )
@@ -487,7 +473,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `three dots opens the settings content directly`() {
+    fun `the title opens the settings content directly`() {
         var settings = 0
         compose.setContent {
             RollinkTheme {
@@ -504,15 +490,17 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Menu lainnya").performClick()
+        compose.onNodeWithTag("settings-title").performClick()
 
         assertEquals("no intermediate menu", 1, settings)
         // The old menu is gone, so nothing else may capture the click.
         compose.onNodeWithText("Pengaturan").assertDoesNotExist()
+        // The title itself is the only settings entry point; no icon competes with it.
+        compose.onNodeWithContentDescription("Buka pengaturan").assertDoesNotExist()
     }
 
     @Test
-    fun `agent activity is not listed in the transcript`() {
+    fun `agent activity is summarised in one chip instead of a bubble`() {
         val state = chatState().copy(
             messages = chatState().messages + ChatMessage(
                 id = "a1",
@@ -537,7 +525,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText("membaca berkas").assertDoesNotExist()
+        compose.onNodeWithTag("activity-chip").assertIsDisplayed()
+        compose.onNodeWithText("1 aktivitas · membaca berkas").assertIsDisplayed()
     }
 
     @Test
@@ -559,7 +548,7 @@ class ChatScreenRenderTest {
         }
 
         // Last message is the agent's, so nothing is being awaited.
-        compose.onNodeWithTag("agent-typing").assertDoesNotExist()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -586,7 +575,7 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithTag("agent-typing").assertExists()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -696,7 +685,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `agent reasoning is shown short in the transcript and opens in full when tapped`() {
+    fun `activity chip replaces reasoning and opens the activity list when tapped`() {
         val reasoning = "All committed, working tree clean. Now the final report. Must include " +
             "the outstanding tasks, the forensic findings and the emulator evidence."
         val state = chatState().copy(
@@ -707,7 +696,110 @@ class ChatScreenRenderTest {
                     "t1",
                     reasoning,
                     mine = false,
+                    timestampMs = now + 60_000,
+                    kind = MessageKind.THINKING,
+                ),
+                ChatMessage(
+                    "a1",
+                    "membaca berkas",
+                    mine = false,
                     timestampMs = now + 120_000,
+                    kind = MessageKind.ACTIVITY,
+                ),
+                ChatMessage(
+                    "a2",
+                    "menjalankan tes",
+                    mine = false,
+                    timestampMs = now + 180_000,
+                    kind = MessageKind.ACTIVITY,
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        // Reasoning stays in the store but is not part of the transcript any more.
+        compose.onNodeWithText("Thinking", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Penalaran agen").assertDoesNotExist()
+
+        // One chip summarises the run, and it names the newest action.
+        compose.onNodeWithText("2 aktivitas", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("membaca berkas", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithTag("activity-chip").assertIsDisplayed().performClick()
+
+        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertIsDisplayed()
+        compose.onNodeWithText("membaca berkas", substring = true).assertIsDisplayed()
+        compose.onAllNodesWithText("menjalankan tes", substring = true).assertCountEquals(2)
+
+        compose.onNodeWithText("Tutup").performClick()
+        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertDoesNotExist()
+        compose.onNodeWithText("membaca berkas", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("2 aktivitas", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the activity chip carries the working indicator`() {
+        val state = chatState().copy(
+            streamingActive = true,
+            sending = false,
+            messages = listOf(
+                ChatMessage("m1", "kerjakan", mine = true, timestampMs = now),
+                ChatMessage(
+                    "a1",
+                    "membaca berkas",
+                    mine = false,
+                    timestampMs = now + 60_000,
+                    kind = MessageKind.ACTIVITY,
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("activity-chip").assertIsDisplayed()
+        compose.onNodeWithTag("activity-typing", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `hidden reasoning does not count as the agent reply`() {
+        val reasoning = "Saya perlu memeriksa dua berkas dulu."
+        val state = chatState().copy(
+            streamingActive = true,
+            sending = false,
+            messages = listOf(
+                ChatMessage("m1", "kerjakan", mine = true, timestampMs = now),
+                ChatMessage(
+                    "t1",
+                    reasoning,
+                    mine = false,
+                    timestampMs = now + 60_000,
                     kind = MessageKind.THINKING,
                 ),
             ),
@@ -727,23 +819,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        // The old "what is the agent doing" dialog is gone for good.
-        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertDoesNotExist()
-        compose.onNodeWithText("Penalaran agen").assertDoesNotExist()
-
-        compose.onNodeWithText("Thinking", substring = true).assertIsDisplayed()
-        // Only the short row so far.
-        compose.onAllNodesWithText(reasoning, substring = true).assertCountEquals(1)
-
-        compose.onNodeWithText(reasoning, substring = true).performClick()
-
-        // The dialog carries the whole text next to the row it came from.
-        compose.onNodeWithText("Penalaran agen").assertIsDisplayed()
-        compose.onAllNodesWithText(reasoning, substring = true).assertCountEquals(2)
-
-        compose.onNodeWithText("Tutup").performClick()
-        compose.onNodeWithText("Penalaran agen").assertDoesNotExist()
-        compose.onAllNodesWithText(reasoning, substring = true).assertCountEquals(1)
+        compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -761,6 +838,7 @@ class ChatScreenRenderTest {
                     onOpen = {},
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
                 )
@@ -803,6 +881,7 @@ class ChatScreenRenderTest {
                     onOpen = { opened = it },
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
                 )
@@ -832,6 +911,7 @@ class ChatScreenRenderTest {
                     onOpen = {},
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { id, title -> renamed = id to title },
                     onOpenSettings = {},
                 )
@@ -852,6 +932,121 @@ class ChatScreenRenderTest {
     }
 
     @Test
+    fun `batch selection deletes the chosen conversations`() {
+        var deleted: Set<String>? = null
+        val conversations = listOf(
+            ConversationMeta(id = "c-1", title = "Percakapan baru"),
+            ConversationMeta(id = "c-2", title = "Riset kopi"),
+            ConversationMeta(id = "c-3", title = "Rencana rilis"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = conversations,
+                        activeConversationId = "c-1",
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = { deleted = it },
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Pilih").performClick()
+        compose.onNodeWithText("Pilih percakapan").assertIsDisplayed()
+        compose.onNodeWithText("Riset kopi").performClick()
+        compose.onNodeWithText("Rencana rilis").performClick()
+        compose.onNodeWithText("2 dipilih").assertIsDisplayed()
+
+        compose.onNodeWithText("Hapus").performClick()
+        compose.onNodeWithText("Hapus 2 percakapan?").assertIsDisplayed()
+        compose.onNodeWithText("Hapus sekarang").performClick()
+
+        assertEquals(setOf("c-2", "c-3"), deleted)
+    }
+
+    @Test
+    fun `select all can be toggled before a batch delete`() {
+        var deleted: Set<String>? = null
+        val conversations = listOf(
+            ConversationMeta(id = "c-1", title = "Percakapan baru"),
+            ConversationMeta(id = "c-2", title = "Riset kopi"),
+            ConversationMeta(id = "c-3", title = "Rencana rilis"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = conversations,
+                        activeConversationId = "c-1",
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = { deleted = it },
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Pilih").performClick()
+        compose.onNodeWithText("Pilih semua").performClick()
+        compose.onNodeWithText("3 dipilih").assertIsDisplayed()
+        compose.onNodeWithText("Batal semua").performClick()
+        compose.onNodeWithText("Pilih percakapan").assertIsDisplayed()
+        compose.onNodeWithText("Pilih semua").performClick()
+
+        compose.onNodeWithText("Hapus").performClick()
+        compose.onNodeWithText("Hapus 3 percakapan?").assertIsDisplayed()
+        compose.onNodeWithText("Hapus sekarang").performClick()
+
+        assertEquals(setOf("c-1", "c-2", "c-3"), deleted)
+    }
+
+    @Test
+    fun `leaving selection mode clears the selection`() {
+        val conversations = listOf(
+            ConversationMeta(id = "c-1", title = "Percakapan baru"),
+            ConversationMeta(id = "c-2", title = "Riset kopi"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = conversations,
+                        activeConversationId = "c-1",
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = {},
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Pilih").performClick()
+        compose.onNodeWithText("Riset kopi").performClick()
+        compose.onNodeWithText("1 dipilih").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Batal pilih").performClick()
+
+        compose.onNodeWithText("Pilih").assertIsDisplayed()
+        compose.onNodeWithText("1 dipilih").assertDoesNotExist()
+    }
+
+    @Test
     fun `every conversation row is separated by a divider`() {
         val conversations = (1..3).map { ConversationMeta(id = "c-$it", title = "Judul $it") }
         compose.setContent {
@@ -866,6 +1061,7 @@ class ChatScreenRenderTest {
                     onOpen = {},
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
                 )
@@ -873,6 +1069,156 @@ class ChatScreenRenderTest {
         }
 
         compose.onAllNodesWithTag("conversation-divider").assertCountEquals(3)
+    }
+
+    @Test
+    fun `context badge shows usage and opens the details`() {
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = chatState().copy(contextWindow = 1_000_000, perTurnToken = 213_400),
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("context-badge").assertIsDisplayed()
+        compose.onNodeWithText("21%", substring = true).assertExists()
+
+        compose.onNodeWithTag("context-badge").performClick()
+
+        compose.onNodeWithText("Context window").assertExists()
+        compose.onNodeWithText("213.4k / 1.0M token").assertExists()
+    }
+
+    @Test
+    fun `pause and resume call the agent controls`() {
+        var paused = 0
+        var resumed = 0
+        val state = mutableStateOf(chatState(execution = "running"))
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state.value,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                    onPauseAgent = { paused++ },
+                    onResumeAgent = { resumed++ },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Jeda agen").performClick()
+        assertEquals(1, paused)
+
+        state.value = chatState(execution = "paused")
+        compose.onNodeWithContentDescription("Lanjutkan agen").performClick()
+        assertEquals(1, resumed)
+    }
+
+    @Test
+    fun `an image-only message renders an image instead of an empty bubble`() {
+        val state = chatState().copy(
+            messages = listOf(
+                ChatMessage(
+                    id = "img-1",
+                    text = "",
+                    mine = false,
+                    timestampMs = now,
+                    images = listOf("https://example.com/shot.png"),
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("message-image", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `the conversation list shows the latest activity`() {
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = listOf(
+                            ConversationMeta(
+                                id = "c-1",
+                                title = "Percakapan",
+                                lastActivity = "membaca berkas",
+                                activityCount = 2,
+                            ),
+                        ),
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = {},
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("2 aktivitas · membaca berkas").assertExists()
+    }
+
+    @Test
+    fun `streaming does not yank a reader back to the bottom`() {
+        val listState = LazyListState()
+        val state = mutableStateOf(
+            longChat().copy(streamingActive = true, streamingText = "langkah pertama"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state.value,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                    listState = listState,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        kotlinx.coroutines.runBlocking { listState.scrollToItem(0) }
+        compose.waitForIdle()
+        assertEquals(0, listState.firstVisibleItemIndex)
+
+        state.value = state.value.copy(streamingText = "langkah pertama dan kedua")
+        compose.waitForIdle()
+
+        assertEquals("the reader must stay where they scrolled", 0, listState.firstVisibleItemIndex)
     }
 
     private fun renderToBitmap(): Bitmap {

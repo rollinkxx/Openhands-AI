@@ -3,17 +3,19 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Package: `dev.rollink.chat` · versi **0.4.4** (versionCode 22)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.0** (versionCode 24)
 - minSdk 26 (Android 8.0), targetSdk 35
-- - **Unduhan resmi:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.4.4/agentic-ai-0.4.4.apk
-  (rilis `agentic-ai-v0.4.4` di repo `rollinkxx/Openhands-AI`; repo privat → perlu login GitHub)
-- **Mirror tanpa login:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.4.4.apk (hidup selama sesi sandbox; lihat § Unduhan)
-- Ukuran: **1,23 MB**
+- **APK uji 0.5.0:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.0.apk
+  (tanpa login; hidup selama sesi sandbox; lihat § Unduhan)
+- **Cadangan mirror:** https://work-2-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.0.apk
+- **Rilis resmi terakhir:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.4.4/agentic-ai-0.4.4.apk
+  (repo privat → perlu login GitHub)
+- Ukuran: **1,65 MiB** (1.726.574 byte)
 
 ## Pasang
 
 ```bash
-adb install -r dist/agentic-ai-0.3.2.apk
+adb install -r dist/agentic-ai-0.5.0.apk
 ```
 
 Atau salin APK ke HP lalu buka (izinkan "install unknown apps" untuk file manager).
@@ -48,6 +50,7 @@ catch-up tiap 15 menit sebagai jaring pengaman).
   (alias `rollink.profile.v1`); tidak pernah masuk log, URL, atau backup
   (`allowBackup=false`, `dataExtractionRules` mengecualikan sharedpref & `files/chat`).
 - Kredensial WebSocket dikirim sebagai frame `auth` pertama, bukan query string.
+- Session key agen hanya dikirim ke URL HTTPS; URL non-HTTPS ditolak sebelum request.
 - Hanya HTTPS; `usesCleartextTraffic=false`.
 - Riwayat chat disimpan lokal sebagai JSONL di `files/chat/<conversation>.jsonl`,
   maksimum 4000 pesan per percakapan.
@@ -81,7 +84,7 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (2026-11-26): **161 tes lulus** (termasuk Robolectric yang menjalankan
+Bukti terakhir (2026-11-26): **189 tes lulus** (termasuk Robolectric yang menjalankan
 `Application`+`MainActivity`, alur repository terhadap MockWebServer, uji aksesibilitas
 yang menyusuri pohon semantik, dan uji yang menolak teks UI hardcoded), ktlint bersih,
 detekt bersih terhadap baseline, cakupan baris 81,7% (gerbang 75%), lint **0 error**,
@@ -90,7 +93,7 @@ APK release ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
 Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
 `HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
-SHA-256 `dist/agentic-ai-0.4.4.apk`: `6b609a78fd2263777b93e75f7d4c4e1691eba425ce240462ff3b51902b4ea2eb`.
+SHA-256 `dist/agentic-ai-0.5.0.apk`: `0ad2f9f16ffbab7c29ab560bc7118640c6aaa49161393ab7b511d8aed335fade`.
 
 ## Batasan yang diketahui
 
@@ -100,14 +103,30 @@ SHA-256 `dist/agentic-ai-0.4.4.apk`: `6b609a78fd2263777b93e75f7d4c4e1691eba425ce
 - TalkBack dan rasio kontras belum diukur; lihat `docs/ACCESSIBILITY.md`.
 - Notifikasi latar bergantung pada OEM: sebagian vendor mematikan service; perlu
   whitelist baterai. Fallback: polling saat app dibuka + catch-up 15 menit.
-- Belum ada: unggah file/gambar, balasan suara, multi-akun, tema kustom, i18n
-  selain Indonesia.
-- Chip tanggal selalu "HARI INI"; pemisah tanggal historis belum diimplementasikan.
+- Belum ada: unggah gambar dari perangkat, balasan suara, multi-akun, tema kustom,
+  i18n selain Indonesia.
+- Pemisah tanggal per hari belum ada; chip tanggal memakai tanggal pesan tertua yang terlihat.
 - `Sesi baru` di Pengaturan membuat percakapan baru secara sadar; riwayat lama
   tetap tersimpan di perangkat tetapi tidak lagi ditampilkan.
 - Pemuatan awal mengambil 60 event terbaru; belum ada infinite scroll ke riwayat lama.
 
 ## Riwayat perbaikan
+**0.5.0** — UI chat ditingkatkan: gambar dari agen tampil inline (Coil) dan bisa dibuka
+layar penuh; header baru dengan avatar warna per percakapan, indikator mengetik, tombol
+jeda/lanjutkan agen, dan badge context window yang bisa diketuk; tautan di pesan bisa
+diketuk; daftar percakapan menampilkan chip aktivitas terakhir dan avatar berwarna;
+streaming tidak lagi memaksa gulir ke bawah saat pengguna sedang membaca riwayat.
+Kredensial sesi agen tidak pernah dikirim ke URL non-HTTPS. Bukti: 189 tes unit
+(0 gagal), ktlint/detekt bersih, cakupan baris 81,7%, lint 0 error, APK release
+ter-sign v2 + zipalign.
+
+**0.4.5** — penalaran agen tidak lagi tampil di transkrip. Aktivitas alat diringkas menjadi
+satu chip `N aktivitas · ringkasan`; ketuk untuk melihat delapan aktivitas terakhir. Penalaran
+tetap disimpan untuk diagnostik, tetapi tidak dihitung sebagai balasan dan tidak memunculkan
+indikator kedua. Chip memakai target sentuh 48dp dan teksnya berasal dari resource.
+Bukti: 166 tes unit (0 gagal), lint 0 error, APK ter-sign v2 + zipalign, dipasang dan
+dijalankan di emulator API 34 tanpa `FATAL` dari proses aplikasi.
+
 **0.4.4** — penalaran agen ("Thinking") tampil tiga baris di transkrip, ketuk untuk membaca
 seluruhnya; dialog "Apa yang sedang dilakukan agen" dihapus. Rincian: `docs/AUDIT-2026-11-26.md`.
 

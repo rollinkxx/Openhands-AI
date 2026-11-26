@@ -19,6 +19,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resend(messageId: String) = container.repo.resend(messageId)
 
+    fun pauseAgent() = container.repo.pauseAgent()
+
+    fun resumeAgent() = container.repo.resumeAgent()
+
     fun logout() {
         ChatService.stop(getApplication())
         container.repo.logout()
@@ -42,6 +46,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun newConversation() = container.repo.newConversation()
 
     fun deleteConversation(id: String) = container.repo.deleteConversation(id)
+
+    fun deleteConversations(ids: Set<String>) = container.repo.deleteConversations(ids)
 
     fun renameConversation(id: String, title: String) = container.repo.renameConversation(id, title)
 

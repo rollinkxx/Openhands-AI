@@ -113,6 +113,7 @@ private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(nul
                     onOpen = vm::openConversation,
                     onNew = vm::newConversation,
                     onDelete = vm::deleteConversation,
+                    onDeleteMany = vm::deleteConversations,
                     onRename = vm::renameConversation,
                     onOpenSettings = { settingsOpen = true },
                 )
@@ -126,6 +127,8 @@ private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(nul
                     onStartFresh = vm::startFreshConversation,
                     onBack = vm::showList,
                     onLoadOlder = vm::loadOlder,
+                    onPauseAgent = vm::pauseAgent,
+                    onResumeAgent = vm::resumeAgent,
                 )
             }
             if (settingsOpen) {

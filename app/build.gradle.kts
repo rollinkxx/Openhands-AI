@@ -26,8 +26,8 @@ android {
         applicationId = "rollink.agenticai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.4.4"
+        versionCode = 24
+        versionName = "0.5.0"
         resourceConfigurations += setOf("en", "in")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -112,6 +112,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.coil.compose)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.profileinstaller)
 

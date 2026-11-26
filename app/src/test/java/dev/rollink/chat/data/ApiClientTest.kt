@@ -127,4 +127,47 @@ class ApiClientTest {
         enqueue(200, """{"id":""")
         assertTrue(api.me("t") is ApiResult.Decode)
     }
+
+    @Test
+    fun `interrupt posts to the agent conversation with the session key`() = runTest {
+        enqueue(200, """{}""")
+        val result = api.interruptConversation(server.url("/api/conversations/c-1/").toString(), "sk")
+        assertTrue(result is ApiResult.Ok)
+
+        val request = server.takeRequest()
+        assertEquals("/api/conversations/c-1/interrupt", request.path)
+        assertEquals("POST", request.method)
+        assertEquals("sk", request.getHeader("X-Session-API-Key"))
+        assertEquals(null, request.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `run posts to the agent conversation after an interrupt`() = runTest {
+        enqueue(200, """{}""")
+        api.runConversation(server.url("/api/conversations/c-1").toString(), "sk")
+        assertEquals("/api/conversations/c-1/run", server.takeRequest().path)
+    }
+
+    @Test
+    fun `a blank session key never reaches the network`() = runTest {
+        val result = api.interruptConversation(server.url("/api/conversations/c-1").toString(), "")
+        assertEquals(401, (result as ApiResult.Http).code)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `a cleartext agent URL is rejected before the key leaves the app`() = runTest {
+        val result = api.interruptConversation("http://example.com/api/conversations/c-1", "sk")
+        assertTrue(result is ApiResult.Network)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `resume sandbox posts to the sandbox endpoint`() = runTest {
+        enqueue(200, """{}""")
+        api.resumeSandbox("t", "s-1")
+        val request = server.takeRequest()
+        assertEquals("/api/v1/sandboxes/s-1/resume", request.path)
+        assertEquals("Bearer t", request.getHeader("Authorization"))
+    }
 }

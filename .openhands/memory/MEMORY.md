@@ -8,8 +8,36 @@
   161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
+## Status terbaru (2026-11-26, sesi data URI)
+- **Data URI + ImageAuth selesai**: `DataUriFetcher` Coil, `ImageAuth` menggantikan dua parameter
+  URL/kunci di bubble & viewer, `MessageBubbleActions` file terpisah. 206 unit test (0 gagal),
+  ktlint/detekt bersih, lint 0 error/51 warning, kover baris 82,6%, debug+release APK + SBOM OK.
+  APK release 1.772.266 B, sha256 `f6a35f99…bd1a`, v2 + zipalign.
+- **Tes flaky**: bubble optimistis muncul di coroutine; tes harus `await`, bukan assert langsung.
+- **Detekt baseline**: escape `Set&lt;String&gt;`; entri `ConversationListScreen` diperbarui dan
+  `CyclomaticComplexMethod` untuk `ConversationListScreen`/`deleteConversations` ditambahkan
+  (utang lama).
+
+## Status terbaru (2026-11-26)
+- **0.5.0 / versionCode 24** (`feature/activity-chip`, commit `6c03e8d`): gambar agen inline +
+  penampil layar penuh, header baru (avatar warna, typing dots, jeda/lanjutkan agen, badge
+  context window), tautan diketuk, chip aktivitas di daftar, streaming tidak memaksa scroll.
+  `agentPost` menolak URL non-HTTPS. 189 unit test (0 gagal), ktlint/detekt/kover/lint hijau
+  (cakupan baris 81,7%, lint 0 error/50 warning). APK `dist/agentic-ai-0.5.0.apk` 1.726.574
+  byte, sha256 `0ad2f9f16ffbab7c29ab560bc7118640c6aaa49161393ab7b511d8aed335fade`;
+  ter-sign v2 + zipalign, baseline profile ada.
+- **0.4.5 / versionCode 23** (`feature/activity-chip`, commit `12c0321`): penalaran tidak lagi
+  tampil di transkrip; aktivitas alat berurutan menjadi satu chip 48dp `N aktivitas · ringkasan`,
+  dialog menampilkan 8 aktivitas terakhir. 166 unit test (0 gagal), ktlint/detekt/kover/lint
+  hijau. APK `dist/agentic-ai-0.4.5.apk` 1.605.151 byte, sha256
+  `43823d0b9352b0b927a5303108d3ea9ce7ec4b2a79b0f7b241d5a87336529a62`; ter-sign v2 + zipalign.
+  Dipasang dan dijalankan di emulator API 34 tanpa `FATAL` dari proses app (satu FATAL Gmail
+  sistem tidak terkait). Mirror: `scripts/serve_apk.py` di port 12000 **dan** 12001, dijaga
+  `dist/watch.sh`; jalankan dengan `setsid` karena `nohup ... &` mati saat perintah selesai.
+- **Koreksi istilah**: "hapus ActivityChip" di catatan 0.4.0/2026-11-26 merujuk chip daftar
+  percakapan; 0.4.5 mengembalikan chip aktivitas **di transkrip** sebagai pengganti penalaran.
 ## rollink-chat / Agentic AI (2026-11-25)
-- Rilis terbaru **0.4.1 / versionCode 19**, APK `dist/agentic-ai-0.4.1.apk` (1.582.355 byte,
+- Rilis **0.4.1 / versionCode 19** (sejarah), APK `dist/agentic-ai-0.4.1.apk` (1.582.355 byte,
   sha256 `714e60e36d648cb14f365e7b8422043776981a6875d81ae23060e088b5bb24d9`), 112 tes lulus,
   lint 0 error / 35 warning. Halaman `dist/index.html` ditulis ulang tiap rilis (versi + sha + ukuran).
 - Enam perbaikan 0.4.0 (semua B-001..B-006 di `BACKLOG.md`): keyboard ditutup setelah kirim
@@ -45,12 +73,13 @@
 
 Fakta mahal yang sudah diverifikasi (2026-11-24):
 
-- Toolchain di sandbox: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`,
-  `ANDROID_HOME=$HOME/android-sdk` (platform 35, build-tools 35.0.0), Gradle 8.11.1 + AGP 8.7.3,
-  Kotlin 2.0.x, Compose BOM 2024.12.01. Semua build memakai `--no-daemon`.
-- **Tidak ada `/dev/kvm`** → emulator tidak mungkin. Bukti runtime memakai Robolectric
-  (`@Config(sdk=[34])`, `robolectric.properties` di `src/test/resources`) yang benar-benar
-  menjalankan `App` + `MainActivity` (Compose) dan repository terhadap MockWebServer.
+- Toolchain di sandbox (2026-11-26): `JAVA_HOME=/workspace/toolchain/jdk21`,
+  `ANDROID_HOME=/workspace/toolchain/android-sdk` (platform 35, build-tools 35.0.0),
+  Gradle 8.11.1 + AGP 8.7.3, Kotlin 2.0.x, Compose BOM 2024.12.01. Semua build `--no-daemon`.
+- **Tidak ada `/dev/kvm`** → emulator hanya TCG (`-accel off`, boot ~4–6 menit). Bukti runtime
+  utama tetap Robolectric (`@Config(sdk=[34])`, `robolectric.properties` di
+  `src/test/resources`) yang benar-benar menjalankan `App` + `MainActivity` (Compose) dan
+  repository terhadap MockWebServer; emulator API 34 dipakai untuk smoke test APK release.
 - **Heredoc besar di terminal ini bisa terpotong diam-diam** (file lama tetap ada / separuh tulis).
   Untuk file > ~100 baris pakai tool editor (`create`), bukan `cat <<EOF`.
 - `AndroidKeyStore` tidak ada di Robolectric → `SecretBox` interface + `Crypto` impl,

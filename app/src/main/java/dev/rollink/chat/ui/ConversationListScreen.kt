@@ -2,6 +2,7 @@ package dev.rollink.chat.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,18 +25,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,9 +51,9 @@ import androidx.compose.ui.window.Dialog
 import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.ui.components.ActivitySummaryChip
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.TintedIcon
-import dev.rollink.chat.util.Initials
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -69,14 +75,30 @@ fun ConversationListScreen(
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
     onDelete: (String) -> Unit,
+    onDeleteMany: (Set<String>) -> Unit,
     onRename: (String, String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     var pendingDelete by remember { mutableStateOf<ConversationMeta?>(null) }
+    var pendingDeleteMany by remember { mutableStateOf<Set<String>?>(null) }
     var renaming by remember { mutableStateOf<ConversationMeta?>(null) }
     var actionsFor by remember { mutableStateOf<ConversationMeta?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    val existingIds = remember(state.conversations) {
+        state.conversations.mapTo(linkedSetOf()) { it.id }
+    }
+    LaunchedEffect(existingIds) {
+        val pruned = selectedIds.intersect(existingIds)
+        if (pruned != selectedIds) selectedIds = pruned
+        pendingDeleteMany = pendingDeleteMany?.intersect(existingIds)?.takeIf { it.isNotEmpty() }
+        if (existingIds.isEmpty()) selectionMode = false
+    }
+
+    val allSelected = state.conversations.isNotEmpty() && selectedIds.size == state.conversations.size
 
     Box(modifier = modifier.fillMaxSize().background(palette.background)) {
         Column(Modifier.fillMaxSize()) {
@@ -86,27 +108,82 @@ fun ConversationListScreen(
                     .background(palette.brand)
                     .statusBarsPadding()
                     .height(56.dp)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(
-                    text = stringResource(R.string.app_name),
-                    modifier = Modifier.weight(1f),
-                    style = TextStyle(
-                        color = palette.textOnBrand,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                )
-                Box(
-                    modifier = Modifier.size(48.dp).clickable(role = Role.Button, onClick = onOpenSettings),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    TintedIcon(
-                        painter = painterResource(R.drawable.ic_more_vert),
+                if (selectionMode) {
+                    ListIconButton(
+                        drawableRes = R.drawable.ic_arrow_back,
+                        contentDescription = stringResource(R.string.cd_cancel_selection),
+                        onClick = {
+                            selectionMode = false
+                            selectedIds = emptySet()
+                        },
+                    )
+                    BasicText(
+                        text = if (selectedIds.isEmpty()) {
+                            stringResource(R.string.list_select_prompt)
+                        } else {
+                            pluralStringResource(
+                                R.plurals.list_selected_count,
+                                selectedIds.size,
+                                selectedIds.size,
+                            )
+                        },
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                        style = TextStyle(
+                            color = palette.textOnBrand,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TopBarTextAction(
+                        label = if (allSelected) {
+                            stringResource(R.string.list_clear_selection)
+                        } else {
+                            stringResource(R.string.list_select_all)
+                        },
+                        onClick = {
+                            selectedIds = if (allSelected) emptySet() else existingIds.toSet()
+                        },
+                        contentDescription = if (allSelected) {
+                            stringResource(R.string.cd_clear_selection)
+                        } else {
+                            stringResource(R.string.cd_select_all)
+                        },
+                    )
+                    TopBarTextAction(
+                        label = stringResource(R.string.list_delete_selected),
+                        onClick = { if (selectedIds.isNotEmpty()) pendingDeleteMany = selectedIds },
+                        enabled = selectedIds.isNotEmpty(),
+                        contentDescription = stringResource(R.string.cd_delete_selected),
+                    )
+                } else {
+                    BasicText(
+                        text = stringResource(R.string.app_name),
+                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        style = TextStyle(
+                            color = palette.textOnBrand,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                    if (state.conversations.isNotEmpty()) {
+                        TopBarTextAction(
+                            label = stringResource(R.string.list_select),
+                            onClick = {
+                                selectionMode = true
+                                selectedIds = emptySet()
+                            },
+                            contentDescription = stringResource(R.string.cd_select_conversations),
+                        )
+                    }
+                    ListIconButton(
+                        drawableRes = R.drawable.ic_more_vert,
                         contentDescription = stringResource(R.string.cd_more),
-                        tint = palette.textOnBrand,
-                        modifier = Modifier.size(22.dp),
+                        onClick = onOpenSettings,
                     )
                 }
             }
@@ -153,8 +230,22 @@ fun ConversationListScreen(
                             ConversationRow(
                                 meta = meta,
                                 selected = meta.id == state.activeConversationId,
-                                onClick = { onOpen(meta.id) },
-                                onLongClick = { actionsFor = meta },
+                                checked = meta.id in selectedIds,
+                                selectionMode = selectionMode,
+                                onClick = {
+                                    if (selectionMode) {
+                                        selectedIds = selectedIds.toggle(meta.id)
+                                    } else {
+                                        onOpen(meta.id)
+                                    }
+                                },
+                                onLongClick = {
+                                    if (selectionMode) {
+                                        selectedIds = selectedIds.toggle(meta.id)
+                                    } else {
+                                        actionsFor = meta
+                                    }
+                                },
                             )
                             Box(
                                 modifier = Modifier
@@ -199,6 +290,11 @@ fun ConversationListScreen(
     actionsFor?.let { meta ->
         ConversationActions(
             title = meta.title,
+            onSelect = {
+                actionsFor = null
+                selectionMode = true
+                selectedIds = setOf(meta.id)
+            },
             onRename = {
                 actionsFor = null
                 renaming = meta
@@ -232,31 +328,99 @@ fun ConversationListScreen(
             },
         )
     }
+
+    pendingDeleteMany?.let { ids ->
+        ConfirmDeleteManyDialog(
+            count = ids.size,
+            onDismiss = { pendingDeleteMany = null },
+            onConfirm = {
+                pendingDeleteMany = null
+                selectionMode = false
+                selectedIds = emptySet()
+                onDeleteMany(ids)
+            },
+        )
+    }
+}
+
+private fun Set<String>.toggle(id: String): Set<String> = if (id in this) this - id else this + id
+
+@Composable
+private fun TopBarTextAction(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    contentDescription: String? = null,
+) {
+    val palette = LocalPalette.current
+    Box(
+        modifier = Modifier
+            .height(48.dp)
+            .clickable(
+                enabled = enabled,
+                onClickLabel = contentDescription,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = palette.textOnBrand.copy(alpha = if (enabled) 1f else 0.4f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun ListIconButton(drawableRes: Int, contentDescription: String, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        TintedIcon(
+            painter = painterResource(drawableRes),
+            contentDescription = null,
+            tint = palette.textOnBrand,
+            modifier = Modifier.size(22.dp),
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(meta: ConversationMeta, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ConversationRow(
+    meta: ConversationMeta,
+    selected: Boolean,
+    checked: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     val palette = LocalPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (selected) palette.dateChip else palette.background)
+            .background(if (checked || selected) palette.dateChip else palette.background)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { this.selected = checked }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .background(palette.brand.copy(alpha = 0.18f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText(
-                text = Initials.of(meta.title),
-                style = TextStyle(color = palette.brand, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-            )
-        }
+        ConversationAvatar(
+            initials = dev.rollink.chat.util.Initials.of(meta.title),
+            color = conversationColor(meta.id),
+            size = 46.dp,
+            textSize = 16.sp,
+        )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -285,12 +449,52 @@ private fun ConversationRow(meta: ConversationMeta, selected: Boolean, onClick: 
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (meta.lastActivity.isNotBlank()) {
+                ActivitySummaryChip(
+                    label = meta.lastActivity,
+                    count = meta.activityCount.coerceAtLeast(1),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        if (selectionMode) {
+            Spacer(Modifier.width(8.dp))
+            SelectionCheck(checked = checked, id = meta.id)
         }
     }
 }
 
 @Composable
-private fun ConversationActions(title: String, onRename: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun SelectionCheck(checked: Boolean, id: String) {
+    val palette = LocalPalette.current
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(if (checked) palette.brand else palette.background)
+            .border(1.5.dp, if (checked) palette.brand else palette.textSecondary, CircleShape)
+            .testTag("conversation-check-$id"),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            TintedIcon(
+                painter = painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                tint = palette.textOnBrand,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConversationActions(
+    title: String,
+    onSelect: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val palette = LocalPalette.current
     Box(
         modifier = Modifier
@@ -314,6 +518,7 @@ private fun ConversationActions(title: String, onRename: () -> Unit, onDelete: (
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            ActionRow(label = stringResource(R.string.list_select), onClick = onSelect)
             ActionRow(label = stringResource(R.string.list_rename), onClick = onRename)
             ActionRow(label = stringResource(R.string.list_delete), onClick = onDelete, danger = true)
         }
@@ -435,6 +640,45 @@ private fun ConfirmDeleteDialog(title: String, onDismiss: () -> Unit, onConfirm:
                 TextAction(label = stringResource(R.string.action_cancel), onClick = onDismiss)
                 Spacer(Modifier.width(16.dp))
                 TextAction(label = stringResource(R.string.action_delete), onClick = onConfirm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDeleteManyDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val palette = LocalPalette.current
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(palette.composer, RoundedCornerShape(16.dp))
+                .padding(20.dp),
+        ) {
+            BasicText(
+                text = stringResource(R.string.list_delete_many_title, count),
+                style = TextStyle(
+                    color = palette.textPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+            BasicText(
+                text = stringResource(R.string.list_delete_many_body),
+                modifier = Modifier.padding(top = 8.dp),
+                style = TextStyle(color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextAction(label = stringResource(R.string.action_cancel), onClick = onDismiss)
+                Spacer(Modifier.width(16.dp))
+                TextAction(
+                    label = stringResource(R.string.list_delete_many_confirm),
+                    onClick = onConfirm,
+                    color = palette.danger,
+                )
             }
         }
     }

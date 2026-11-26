@@ -16,6 +16,8 @@ proxy jaringan.
 | Token bocor lewat log | Tidak ada logging kredensial; pesan error hanya kode HTTP |
 | Token bocor lewat URL | Auth WS dikirim sebagai frame pertama |
 | MITM | Hanya HTTPS, `usesCleartextTraffic=false`, tidak ada pinning (lihat bawah) |
+| Session key agen bocor ke URL non-HTTPS | `agentPost` menolak URL selain HTTPS (localhost hanya untuk tes) |
+| Gambar dari server membocorkan kredensial | Coil memuat URL dari event tanpa menyertakan token sesi |
 | Data tersisa setelah keluar | `Keluar` menghapus profil terenkripsi; riwayat chat tetap di perangkat |
 | Komponen diekspor tidak sengaja | `MainActivity` (launcher, memang harus exported) dan `ChatService` (`exported=false`, `specialUse`). Komponen WorkManager/ProfileInstaller yang exported dilindungi izin signature (`DUMP`) dari library, bukan kode kita |
 | Akses tanpa izin notifikasi | Izin `POST_NOTIFICATIONS` diminta saat runtime |

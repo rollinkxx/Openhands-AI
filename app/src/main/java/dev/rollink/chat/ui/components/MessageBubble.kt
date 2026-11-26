@@ -1,10 +1,5 @@
 package dev.rollink.chat.ui.components
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,28 +8,38 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import dev.rollink.chat.R
+import dev.rollink.chat.data.ImageAuth
+import dev.rollink.chat.data.ImageUrls
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.ui.LocalPalette
+import dev.rollink.chat.ui.linkify
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -44,8 +49,9 @@ fun MessageBubble(
     mine: Boolean,
     modifier: Modifier = Modifier,
     state: SendState? = null,
-    onClick: (() -> Unit)? = null,
-    onLongPress: (() -> Unit)? = null,
+    images: List<String> = emptyList(),
+    imageAuth: ImageAuth = ImageAuth(),
+    actions: MessageBubbleActions = MessageBubbleActions(),
 ) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(
@@ -63,15 +69,16 @@ fun MessageBubble(
         Box(
             modifier = Modifier
                 .widthIn(max = 320.dp)
+                .shadow(2.dp, shape)
                 .background(if (mine) palette.bubbleOut else palette.bubbleIn, shape)
                 .then(
-                    if (onClick != null || onLongPress != null) {
+                    if (actions.onClick != null || actions.onLongPress != null) {
                         // A bubble is tappable for selection, so it has to be tall enough to hit.
                         Modifier
                             .heightIn(min = 48.dp)
                             .combinedClickable(
-                                onClick = { onClick?.invoke() },
-                                onLongClick = { onLongPress?.invoke() },
+                                onClick = { actions.onClick?.invoke() },
+                                onLongClick = { actions.onLongPress?.invoke() },
                             )
                     } else {
                         Modifier
@@ -80,125 +87,189 @@ fun MessageBubble(
                 .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 5.dp),
         ) {
             Column {
-                BasicText(
-                    text = text,
-                    style = TextStyle(
-                        color = palette.textPrimary,
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                    ),
-                )
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .padding(top = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (text.isNotBlank()) {
                     BasicText(
-                        text = when (state) {
-                            SendState.FAILED -> "$time · gagal, ketuk untuk kirim ulang"
-                            SendState.SENDING -> "$time · mengirim"
-                            else -> time
-                        },
+                        text = linkify(text, palette.link),
                         style = TextStyle(
-                            color = if (state == SendState.FAILED) palette.danger else palette.textSecondary,
-                            fontSize = 11.sp,
+                            color = palette.textPrimary,
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
                         ),
                     )
-                    if (mine && state == SendState.SENT) {
-                        BasicText(
-                            text = " ✓✓",
-                            style = TextStyle(color = palette.tick, fontSize = 11.sp),
-                        )
-                    }
                 }
+                images.forEach { image ->
+                    MessageImage(
+                        image = image,
+                        imageAuth = imageAuth,
+                        onClick = actions.onImageClick,
+                        modifier = Modifier.padding(top = if (text.isBlank()) 0.dp else 6.dp),
+                    )
+                }
+                BubbleFooter(time = time, mine = mine, state = state)
             }
         }
+    }
+}
+
+@Composable
+private fun BubbleFooter(time: String, mine: Boolean, state: SendState?) {
+    val palette = LocalPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            text = when (state) {
+                SendState.FAILED -> "$time · gagal, ketuk untuk kirim ulang"
+                SendState.SENDING -> "$time · mengirim"
+                else -> time
+            },
+            style = TextStyle(
+                color = if (state == SendState.FAILED) palette.danger else palette.textSecondary,
+                fontSize = 11.sp,
+            ),
+        )
+        if (mine && state == SendState.SENT) {
+            BasicText(
+                text = " ✓✓",
+                style = TextStyle(color = palette.tick, fontSize = 11.sp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MessageImage(
+    image: String,
+    imageAuth: ImageAuth,
+    onClick: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(6.dp)
+    val resolved = ImageUrls.resolve(image, imageAuth.baseUrl)
+    val request = ImageRequest.Builder(context).data(resolved).crossfade(true)
+    ImageUrls.sessionKeyFor(resolved, imageAuth.baseUrl, imageAuth.sessionKey)?.let { key ->
+        request.addHeader("X-Session-API-Key", key)
+    }
+    SubcomposeAsyncImage(
+        model = request.build(),
+        contentDescription = stringResource(R.string.cd_image_message),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 96.dp, max = 260.dp)
+            .clip(shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        onClickLabel = stringResource(R.string.image_open),
+                        onClick = { onClick(image) },
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .testTag("message-image"),
+        contentScale = ContentScale.Fit,
+        loading = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp)
+                    .background(palette.divider.copy(alpha = 0.25f), shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = "…",
+                    style = TextStyle(color = palette.textSecondary, fontSize = 18.sp),
+                )
+            }
+        },
+        error = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp)
+                    .background(palette.divider.copy(alpha = 0.25f), shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = stringResource(R.string.image_unavailable),
+                    style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
+                )
+            }
+        },
+    )
+}
+
+/** Compact activity summary for a conversation-list row. */
+@Composable
+fun ActivitySummaryChip(label: String, count: Int, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    val text = pluralStringResource(R.plurals.activity_chip, count, count, label)
+    Box(
+        modifier = modifier
+            .background(palette.dateChip, RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .testTag("list-activity-chip"),
+    ) {
+        BasicText(
+            text = text,
+            style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 /**
- * The agent's reasoning, kept short in the transcript: three lines, then a tap opens the
- * whole text. It is deliberately quieter than a bubble — it is not a reply.
+ * One run of tool calls, summarised in a single row. The visual pill stays small, but the
+ * clickable target is 48dp so it is reachable with a thumb.
  */
 @Composable
-fun ThinkingRow(text: String, time: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ActivityChip(
+    label: String,
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+) {
     val palette = LocalPalette.current
+    val text = pluralStringResource(R.plurals.activity_chip, count, count, label)
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("activity-chip")
             .padding(horizontal = 10.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .widthIn(max = 320.dp)
+                .widthIn(max = 300.dp)
                 .background(palette.dateChip, RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
-            BasicText(
-                text = stringResource(R.string.bubble_thinking, time),
-                style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
-            )
             BasicText(
                 text = text,
-                modifier = Modifier.padding(top = 2.dp),
-                maxLines = 3,
+                style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = TextStyle(
-                    color = palette.textPrimary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                ),
             )
         }
-    }
-}
-
-@Composable
-fun TypingBubble(label: String? = null, modifier: Modifier = Modifier) {
-    val palette = LocalPalette.current
-    val transition = rememberInfiniteTransition(label = "typing")
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("agent-typing")
-            .padding(horizontal = 6.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.Start,
-    ) {
-        Row(
-            modifier = Modifier
-                .background(palette.bubbleIn, RoundedCornerShape(8.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (label != null) {
-                BasicText(
-                    text = label,
-                    modifier = Modifier.widthIn(max = 220.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
-                )
-            }
-            repeat(3) { index ->
-                val alpha by transition.animateFloat(
-                    initialValue = 0.25f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 600, delayMillis = index * 160),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                    label = "dot$index",
-                )
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(palette.textSecondary.copy(alpha = alpha), CircleShape),
-                )
-            }
+        if (busy) {
+            Spacer(Modifier.width(6.dp))
+            TypingDots(
+                description = stringResource(R.string.cd_agent_working),
+                tint = palette.textSecondary,
+                tag = "activity-typing",
+            )
         }
     }
 }
@@ -206,6 +277,7 @@ fun TypingBubble(label: String? = null, modifier: Modifier = Modifier) {
 @Composable
 fun StreamingBubble(text: String, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
+    val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 2.dp, bottomEnd = 8.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -215,10 +287,8 @@ fun StreamingBubble(text: String, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .widthIn(max = 320.dp)
-                .background(
-                    palette.bubbleIn,
-                    RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 2.dp, bottomEnd = 8.dp),
-                )
+                .shadow(2.dp, shape)
+                .background(palette.bubbleIn, shape)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
         ) {
             BasicText(

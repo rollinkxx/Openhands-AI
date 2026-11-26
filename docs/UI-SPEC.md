@@ -17,6 +17,11 @@ Acuan visual: WhatsApp Android. Tujuannya bukan meniru logo/merek, tetapi
 | `composer` | `#FFFFFF` | `#1F2C34` |
 | `icon` | `#54656F` | `#8696A0` |
 | `dateChip` | `#FFFFFF` | `#182229` |
+| `divider` | `#CFC7B9` | `#2A3942` |
+| `danger` | `#C62828` | `#FF8A80` |
+| `tick` | `#53BDEB` | `#53BDEB` |
+| `scrim` | `#66000000` | `#99000000` |
+| `link` | `#00695C` | `#53BDEB` |
 
 ## Geometri
 
@@ -36,32 +41,39 @@ Acuan visual: WhatsApp Android. Tujuannya bukan meniru logo/merek, tetapi
 | Composer | pill 24 dp, tinggi min 48 dp, teks 16 sp |
 | Tombol kirim | 48 dp lingkaran penuh, ikon 22 dp |
 | Target sentuh minimum | 48×48 dp |
+| Badge context | 64×48 dp, teks 12 sp + 9 sp |
+| Avatar daftar | 46 dp, inisial 16 sp |
+| Gambar inline | lebar penuh bubble, tinggi 96–260 dp, sudut 6 dp |
 
 ## Perilaku (yang membuat terasa WhatsApp)
 
 1. **Bubble menempel ke sisi pengirim**, bukan di tengah. Pesan sendiri hijau.
 2. **Jam di dalam bubble**, rata kanan bawah, warna `textSecondary`.
-3. **Pemisah tanggal** di tengah ("HARI INI", "KEMARIN", "12/11/2026").
+3. **Pemisah tanggal** di tengah ("HARI INI", "KEMARIN", "24 November 2025").
 4. **Composer**: ikon mikrofon saat kosong, berubah jadi tombol kirim hijau saat ada teks. `ImeAction.Send` mengirim tanpa menutup keyboard.
 5. **Auto-scroll** ke pesan terakhir saat ada pesan baru.
 6. **Status bar berwarna sama dengan app bar**, navigasi bawah mengikuti latar.
-7. **Typing/streaming**: titik-titik animasi di bubble masuk saat agen mulai, lalu teks mengalir ke bubble yang sama (bukan bubble baru per token).
-8. **Tool call agen** dirender sebagai kartu kecil abu-abu di dalam bubble ("terminal · 0.4 s"), dapat diperluas. Bukan blok JSON mentah.
+7. **Typing/streaming**: titik-titik animasi di header saat agen mulai, lalu teks mengalir di baris streaming (bukan bubble baru per token). Streaming tidak memaksa gulir bila pengguna sedang membaca riwayat.
+8. **Tool call agen** dirender sebagai chip ringkas `N aktivitas · ringkasan`; ketuk untuk delapan aktivitas terakhir. Bukan blok JSON mentah.
 9. **Long-press bubble** → salin teks; tautan & blok kode tetap dapat dibaca.
 10. **Kirim ulang** dengan menekan ikon peringatan; status: jam → centang → centang ganda biru.
+11. **Gambar inline**: gambar dari agen tampil di bubble, ketuk untuk layar penuh; URL teks menjadi tautan yang bisa diketuk.
+12. **Kontrol agen**: tombol jeda/lanjutkan di header memanggil endpoint interrupt/run agen; status "paused" menang atas indikator streaming.
+13. **Context window**: badge `ctx`/persentase di header membuka dialog pemakaian context; data berasal dari event `stats`/`full_state`.
+14. **Daftar percakapan**: avatar berwarna stabil per id dan chip `N aktivitas · ringkasan` untuk aktivitas terakhir.
 
 ## Larangan (agar tidak menyimpang dari target "minimal")
 
 - Tanpa Material 3/appcompat; hanya `foundation` + komponen kustom.
 - Tanpa font kustom (pakai Roboto sistem).
 - Tanpa wallpaper doodle (menambah aset; latar solid + warna sesuai token).
-- Tanpa library ikon besar; semua ikon vector XML yang dibuat sendiri (5 buah saat ini).
+- Tanpa library ikon besar; semua ikon vector XML yang dibuat sendiri (8 ikon UI saat ini).
 
 ## Anggaran ukuran
 
 | Komponen | Anggaran |
 |---|---|
-| APK release total | ≤ 4 MB (terukur F0: **0,88 MB** tanpa jaringan/DB) |
+| APK release total | ≤ 4 MB (terukur 0.5.0: **1,65 MB** dengan Coil; F0 0,88 MB) |
 | Aset gambar | ≤ 50 KB |
 | Font | 0 |
 | Native lib | hanya yang dibawa AndroidX (~37 KB) |

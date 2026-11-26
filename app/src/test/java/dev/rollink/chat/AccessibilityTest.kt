@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -17,6 +18,7 @@ import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
 import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
@@ -47,6 +49,13 @@ class AccessibilityTest {
         messages = listOf(
             ChatMessage("m1", "assalamu'alaikum", mine = true, timestampMs = now, state = SendState.SENT),
             ChatMessage("m2", "Wa'alaikumussalam.", mine = false, timestampMs = now + 60_000),
+            ChatMessage(
+                "a1",
+                "membaca berkas",
+                mine = false,
+                timestampMs = now + 90_000,
+                kind = MessageKind.ACTIVITY,
+            ),
         ),
         connection = Connection.LIVE,
         subtitle = "agen otonom",
@@ -133,7 +142,7 @@ class AccessibilityTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Menu lainnya").assertExists()
+        compose.onNodeWithTag("settings-title").assertExists()
         compose.onNodeWithContentDescription("Lampirkan").assertExists()
         compose.onNodeWithText("Ketik pesan").assertExists()
         compose.onNodeWithText("assalamu'alaikum").assertExists()

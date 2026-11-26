@@ -3,11 +3,6 @@ package dev.rollink.chat.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -48,20 +44,24 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
+import dev.rollink.chat.data.ImageAuth
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.EchoRules
 import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.domain.statusLine
+import dev.rollink.chat.ui.components.ActivityChip
 import dev.rollink.chat.ui.components.ChatComposer
+import dev.rollink.chat.ui.components.ChatHeaderState
 import dev.rollink.chat.ui.components.ChatTopBar
+import dev.rollink.chat.ui.components.ContextWindowDialog
 import dev.rollink.chat.ui.components.DateChip
+import dev.rollink.chat.ui.components.ImageViewerDialog
 import dev.rollink.chat.ui.components.MessageBubble
+import dev.rollink.chat.ui.components.MessageBubbleActions
 import dev.rollink.chat.ui.components.StreamingBubble
 import dev.rollink.chat.ui.components.TextAction
-import dev.rollink.chat.ui.components.ThinkingRow
-import dev.rollink.chat.ui.components.TypingBubble
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -71,13 +71,18 @@ import kotlinx.coroutines.flow.drop
 internal sealed interface ChatRow {
     data class Bubble(val message: ChatMessage) : ChatRow
 
-    /** The agent's reasoning, drawn as a short note that opens in full when tapped. */
-    data class Thinking(val message: ChatMessage) : ChatRow
+    /** Consecutive tool calls, drawn as one chip that opens the full list when tapped. */
+    data class Activities(val messages: List<ChatMessage>) : ChatRow
 }
 
 internal fun ChatRow.chatMessage(): ChatMessage = when (this) {
     is ChatRow.Bubble -> message
-    is ChatRow.Thinking -> message
+    is ChatRow.Activities -> messages.first()
+}
+
+internal fun ChatRow.key(): String = when (this) {
+    is ChatRow.Bubble -> message.id
+    is ChatRow.Activities -> "activities-${messages.first().id}"
 }
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH.mm")
@@ -107,15 +112,32 @@ internal fun transcriptDate(rows: List<ChatRow>, state: ChatUiState): String {
 /** Same rule as the repository, so the screen cannot hide a message the store kept. */
 internal fun buildRows(state: ChatUiState): List<ChatRow> {
     val echoed = EchoRules.staleLocalCopies(state.messages).mapTo(HashSet()) { it.id }
-    // Tool calls stay in the stored transcript but are not rows: the reasoning note and the
-    // live indicator already say what the agent is doing.
-    return state.messages
-        .filterNot { it.id in echoed || it.kind == MessageKind.ACTIVITY }
-        .map {
-            if (it.kind == MessageKind.THINKING) ChatRow.Thinking(it) else ChatRow.Bubble(it)
+    val rows = ArrayList<ChatRow>()
+    val activityRun = ArrayList<ChatMessage>()
+
+    fun flushActivities() {
+        if (activityRun.isNotEmpty()) {
+            rows += ChatRow.Activities(activityRun.toList())
+            activityRun.clear()
         }
+    }
+
+    state.messages.forEach { message ->
+        // Reasoning is stored for diagnostics but is not part of the transcript.
+        if (message.id in echoed || message.kind == MessageKind.THINKING) return@forEach
+        if (message.kind == MessageKind.ACTIVITY) {
+            activityRun += message
+        } else {
+            flushActivities()
+            rows += ChatRow.Bubble(message)
+        }
+    }
+    flushActivities()
+    return rows
 }
 
+// A Compose screen is one declarative tree: splitting it only moves the branches around.
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
 fun ChatScreen(
     state: ChatUiState,
@@ -127,12 +149,16 @@ fun ChatScreen(
     onStartFresh: () -> Unit,
     onBack: () -> Unit,
     onLoadOlder: () -> Unit = {},
+    onPauseAgent: () -> Unit = {},
+    onResumeAgent: () -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
 ) {
     val palette = LocalPalette.current
     var selectedMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var hint by remember { mutableStateOf<String?>(null) }
+    var contextOpen by remember { mutableStateOf(false) }
+    var imageViewer by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val clipboard = remember {
         context.getSystemService(ClipboardManager::class.java)
@@ -159,14 +185,22 @@ fun ChatScreen(
 
     // Instant, never animated: an animation is interrupted by the next history page and
     // leaves the list stranded mid-conversation, so opening a chat must land on the last row.
-    // The list starts with the date chip, so bubble i sits at index i + 1 and the newest one
-    // is at rows.size. Using rows.lastIndex stopped one row short — the newest message of a
-    // send stayed below the fold.
-    val lastListIndex = rows.size
-    // Following is sticky: the list keeps itself at the newest row whenever content, the live
-    // row or the viewport changes (a send opens or closes the keyboard, which resizes the
-    // list) — until the user scrolls up to read, which turns following off.
+    // The list starts with the date chip, then an optional "older" row, then the transcript,
+    // then the optional streaming row.
+    val streaming = state.streamingText.isNotBlank()
+    val lastListIndex = rows.size +
+        (if (state.moreHistoryAvailable) 1 else 0) +
+        (if (streaming) 1 else 0)
+    // Following is sticky: the list keeps itself at the newest row whenever content or the
+    // viewport changes (a send opens or closes the keyboard, which resizes the list) — until
+    // the user scrolls up to read, which turns following off. Streaming must never yank a
+    // reader back to the bottom on every token.
     var followNewest by remember { mutableStateOf(true) }
+    LaunchedEffect(state.activeConversationId) {
+        // A new conversation always opens at its newest message, even if the previous one
+        // was left scrolled up.
+        followNewest = true
+    }
     LaunchedEffect(listState) {
         // Only a finished gesture may change the intent: the very first frame already has
         // content below the fold, so judging on the initial layout would disable following
@@ -175,13 +209,13 @@ fun ChatScreen(
             .drop(1)
             .collect { scrolling -> if (!scrolling) followNewest = !listState.canScrollForward }
     }
-    LaunchedEffect(lastListIndex, state.activeConversationId, state.streamingActive) {
-        if (rows.isNotEmpty() && (followNewest || state.streamingActive)) {
+    LaunchedEffect(lastListIndex, state.activeConversationId) {
+        if (rows.isNotEmpty() && followNewest) {
             listState.scrollToItem(lastListIndex)
         }
     }
     LaunchedEffect(state.streamingText.length) {
-        if (state.streamingText.isNotEmpty() && rows.isNotEmpty()) {
+        if (streaming && rows.isNotEmpty() && followNewest) {
             listState.scrollToItem(lastListIndex)
         }
     }
@@ -203,16 +237,37 @@ fun ChatScreen(
         loadingHistory = state.loadingHistory,
         restHealthy = state.restHealthy,
     )
-    var thinkingOpen by remember { mutableStateOf<ChatMessage?>(null) }
+    var activityOpen by remember { mutableStateOf(false) }
+    val activeMeta = state.conversations.firstOrNull { it.id == state.activeConversationId }
+    val awaitingReply = state.messages
+        .lastOrNull { it.kind != MessageKind.ACTIVITY && it.kind != MessageKind.THINKING }
+        ?.mine ?: state.sending
+    val agentWorking = awaitingReply && (state.streamingActive || state.sending)
+    val suppressTyping = rows.lastOrNull() is ChatRow.Activities
+    val showTyping = !suppressTyping && agentWorking
+    val showActivityTyping = suppressTyping && agentWorking
+    val agentPaused = state.executionStatus == "paused"
+    val agentRunning = !agentPaused && (state.executionStatus == "running" || state.streamingActive)
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(palette.background)) {
             ChatTopBar(
-                title = state.conversations.firstOrNull { it.id == state.activeConversationId }?.title
-                    ?: "Agentic AI",
-                subtitle = status,
+                header = ChatHeaderState(
+                    title = activeMeta?.title ?: stringResource(R.string.app_name),
+                    subtitle = status,
+                    conversationId = state.activeConversationId.orEmpty(),
+                    contextWindow = state.contextWindow,
+                    perTurnToken = state.perTurnToken,
+                    agentRunning = agentRunning,
+                    agentPaused = agentPaused,
+                    agentActionBusy = state.agentActionBusy,
+                    showTyping = showTyping,
+                ),
                 onBack = onBack,
-                onMore = onOpenSettings,
+                onOpenSettings = onOpenSettings,
+                onPauseAgent = onPauseAgent,
+                onResumeAgent = onResumeAgent,
+                onContextClick = { contextOpen = true },
             )
 
             val banner = state.error ?: state.banner
@@ -287,37 +342,39 @@ fun ChatScreen(
                                 )
                             }
                         }
-                        items(rows.size, key = { index -> keyOf(rows[index], index) }) { index ->
+                        items(rows.size, key = { index -> keyOf(rows[index]) }) { index ->
                             when (val row = rows[index]) {
-                                is ChatRow.Thinking -> ThinkingRow(
-                                    text = row.message.text,
-                                    time = timeOf(row.message.timestampMs),
-                                    onClick = { thinkingOpen = row.message },
+                                is ChatRow.Activities -> ActivityChip(
+                                    label = row.messages.lastOrNull()?.text
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?: stringResource(R.string.activity_fallback),
+                                    count = row.messages.size,
+                                    onClick = { activityOpen = true },
+                                    busy = showActivityTyping && index == rows.lastIndex,
                                 )
                                 is ChatRow.Bubble -> MessageBubble(
                                     text = row.message.text,
                                     time = timeOf(row.message.timestampMs),
                                     mine = row.message.mine,
                                     state = if (row.message.mine) row.message.state else null,
-                                    onClick = if (row.message.state == SendState.FAILED) {
-                                        { onResend(row.message.id) }
-                                    } else {
-                                        null
-                                    },
-                                    onLongPress = { selectedMessage = row.message },
+                                    images = row.message.images,
+                                    imageAuth = ImageAuth(state.imageBaseUrl, state.imageSessionKey),
+                                    actions = MessageBubbleActions(
+                                        onClick = if (row.message.state == SendState.FAILED) {
+                                            { onResend(row.message.id) }
+                                        } else {
+                                            null
+                                        },
+                                        onLongPress = { selectedMessage = row.message },
+                                        onImageClick = { imageViewer = it },
+                                    ),
                                 )
                             }
                         }
+                        if (streaming) {
+                            item(key = "streaming") { StreamingBubble(text = state.streamingText) }
+                        }
                     }
-                    // Outside the lazy list on purpose: a list item is torn down together with its
-                    // animation, so the live bubble would blink away instead of fading.
-                    AgentLiveRow(
-                        state = state,
-                        // Once the agent has answered the last message there is nothing to announce.
-                        awaitingReply = state.messages
-                            .lastOrNull { it.kind != MessageKind.ACTIVITY }
-                            ?.mine ?: state.sending,
-                    )
                 }
             }
 
@@ -327,6 +384,7 @@ fun ChatScreen(
                 onSend = {
                     val text = state.draft.trim()
                     if (text.isNotEmpty()) {
+                        followNewest = true
                         onSend(text)
                         // Sending ends the typing session: leaving the field focused keeps the IME
                         // over the reply the user just asked for.
@@ -337,11 +395,11 @@ fun ChatScreen(
             )
         }
 
-        thinkingOpen?.let { message ->
-            ThinkingDialog(
-                text = message.text,
-                time = timeOf(message.timestampMs),
-                onDismiss = { thinkingOpen = null },
+        if (activityOpen) {
+            ActivityDialog(
+                status = status,
+                activities = rows.filterIsInstance<ChatRow.Activities>().flatMap { it.messages },
+                onDismiss = { activityOpen = false },
             )
         }
 
@@ -356,57 +414,50 @@ fun ChatScreen(
             )
         }
 
+        if (contextOpen) {
+            ContextWindowDialog(
+                contextWindow = state.contextWindow,
+                perTurnToken = state.perTurnToken,
+                onDismiss = { contextOpen = false },
+            )
+        }
+
+        imageViewer?.let { image ->
+            ImageViewerDialog(
+                image = image,
+                imageAuth = ImageAuth(state.imageBaseUrl, state.imageSessionKey),
+                onDismiss = { imageViewer = null },
+            )
+        }
+
+        // A toast-sized hint must not be a full-screen sibling: an invisible overlay over the
+        // transcript swallows every scroll gesture after the agent finishes.
         hint?.let { message ->
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                Box(
-                    modifier = Modifier
-                        .padding(bottom = 92.dp)
-                        .background(palette.dateChip, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                ) {
-                    BasicText(
-                        text = message,
-                        style = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 92.dp)
+                    .background(palette.dateChip, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 16.dp, vertical = 9.dp)
+                    .testTag("chat-hint"),
+            ) {
+                BasicText(
+                    text = message,
+                    style = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
+                )
             }
         }
     }
 }
 
-/**
- * The live "agent is working" bubble. Kept mounted and animated so it fades out slowly
- * when the final message lands, instead of blinking away and leaving a stale copy.
- */
+private fun keyOf(row: ChatRow): String = row.key()
+
+/** The recent tool calls, opened by tapping the activity chip. */
 @Composable
-private fun AgentLiveRow(state: ChatUiState, awaitingReply: Boolean) {
-    var lastStreamed by remember { mutableStateOf("") }
-    if (state.streamingText.isNotBlank()) lastStreamed = state.streamingText
-    // Streaming text keeps the old fade-out. The bare typing indicator only exists while the
-    // agent still owes a reply, and disappears as soon as the answer lands.
-    val visible = state.streamingText.isNotBlank() ||
-        (awaitingReply && (state.streamingActive || state.sending))
-
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(durationMillis = 150)),
-        exit = fadeOut(animationSpec = tween(durationMillis = 320)) +
-            shrinkVertically(animationSpec = tween(durationMillis = 320)),
-    ) {
-        if (lastStreamed.isNotBlank()) {
-            StreamingBubble(text = lastStreamed)
-        } else {
-            TypingBubble()
-        }
-    }
-}
-
-private fun keyOf(row: ChatRow, index: Int): String = row.chatMessage().id
-
-/** The whole reasoning text, opened by tapping its short row in the transcript. */
-@Composable
-private fun ThinkingDialog(text: String, time: String, onDismiss: () -> Unit) {
+private fun ActivityDialog(status: String, activities: List<ChatMessage>, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
+    val recent = activities.takeLast(8).reversed()
+    BackHandler(onBack = onDismiss)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -424,7 +475,7 @@ private fun ThinkingDialog(text: String, time: String, onDismiss: () -> Unit) {
                 .padding(18.dp),
         ) {
             BasicText(
-                text = stringResource(R.string.chat_reasoning_title),
+                text = stringResource(R.string.activity_dialog_title),
                 style = TextStyle(
                     color = palette.textPrimary,
                     fontSize = 16.sp,
@@ -432,25 +483,42 @@ private fun ThinkingDialog(text: String, time: String, onDismiss: () -> Unit) {
                 ),
             )
             BasicText(
-                text = time,
-                modifier = Modifier.padding(top = 2.dp),
-                style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+                text = status,
+                modifier = Modifier.padding(top = 4.dp),
+                style = TextStyle(color = palette.brand, fontSize = 13.sp),
             )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .heightIn(max = 360.dp)
+                    .padding(top = 12.dp)
+                    .heightIn(max = 280.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                BasicText(
-                    text = text,
-                    style = TextStyle(
-                        color = palette.textPrimary,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                    ),
-                )
+                if (recent.isEmpty()) {
+                    BasicText(
+                        text = stringResource(R.string.activity_dialog_empty),
+                        style = TextStyle(
+                            color = palette.textSecondary,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        ),
+                    )
+                }
+                recent.forEach { activity ->
+                    BasicText(
+                        text = stringResource(
+                            R.string.activity_dialog_entry,
+                            timeOf(activity.timestampMs),
+                            activity.text,
+                        ),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                        style = TextStyle(
+                            color = palette.textPrimary,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        ),
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),

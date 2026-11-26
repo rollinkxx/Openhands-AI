@@ -81,7 +81,8 @@ fun ToggleRow(
         modifier = modifier
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(vertical = 10.dp),
+            .heightIn(min = 48.dp)
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -89,12 +90,12 @@ fun ToggleRow(
             androidx.compose.foundation.layout.Column {
                 BasicText(
                     text = label,
-                    style = TextStyle(color = palette.textPrimary, fontSize = 15.sp),
+                    style = TextStyle(color = palette.textPrimary, fontSize = 14.sp),
                 )
                 if (description != null) {
                     BasicText(
                         text = description,
-                        style = TextStyle(color = palette.textSecondary, fontSize = 12.sp, lineHeight = 16.sp),
+                        style = TextStyle(color = palette.textSecondary, fontSize = 11.sp, lineHeight = 15.sp),
                     )
                 }
             }
