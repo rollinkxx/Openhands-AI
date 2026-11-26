@@ -37,6 +37,7 @@ data class ConversationMeta(
     /** Last tool activity, shown in the conversation list like the transcript chip. */
     val lastActivity: String = "",
     val lastActivityAt: Long = 0,
+    /** Size of the latest activity run, matching the transcript chip. */
     val activityCount: Int = 0,
 )
 
@@ -58,6 +59,9 @@ data class ChatUiState(
     val error: String? = null,
     val backgroundEnabled: Boolean = true,
     val conversationId: String? = null,
+    /** Agent-server base URL and key used to fetch inline images from the conversation host. */
+    val imageBaseUrl: String = "",
+    val imageSessionKey: String = "",
     val sandboxStatus: String? = null,
     val executionStatus: String? = null,
     /** Context-window size reported by the agent server; 0 means unknown. */

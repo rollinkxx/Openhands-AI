@@ -47,6 +47,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteConversation(id: String) = container.repo.deleteConversation(id)
 
+    fun deleteConversations(ids: Set<String>) = container.repo.deleteConversations(ids)
+
     fun renameConversation(id: String, title: String) = container.repo.renameConversation(id, title)
 
     fun clearBanner() = container.repo.clearBanner()

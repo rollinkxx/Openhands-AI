@@ -33,6 +33,8 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import dev.rollink.chat.R
+import dev.rollink.chat.data.ImageAuth
+import dev.rollink.chat.data.ImageUrls
 import dev.rollink.chat.domain.contextPercent
 import dev.rollink.chat.domain.formatTokenCount
 import dev.rollink.chat.ui.LocalPalette
@@ -111,8 +113,13 @@ fun ContextWindowDialog(contextWindow: Int, perTurnToken: Int, onDismiss: () -> 
 }
 
 @Composable
-fun ImageViewerDialog(image: String, onDismiss: () -> Unit) {
+fun ImageViewerDialog(image: String, imageAuth: ImageAuth = ImageAuth(), onDismiss: () -> Unit) {
     val closeLabel = stringResource(R.string.image_close)
+    val resolved = ImageUrls.resolve(image, imageAuth.baseUrl)
+    val request = ImageRequest.Builder(LocalContext.current).data(resolved).crossfade(true)
+    ImageUrls.sessionKeyFor(resolved, imageAuth.baseUrl, imageAuth.sessionKey)?.let { key ->
+        request.addHeader("X-Session-API-Key", key)
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -127,7 +134,7 @@ fun ImageViewerDialog(image: String, onDismiss: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             SubcomposeAsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(image).crossfade(true).build(),
+                model = request.build(),
                 contentDescription = stringResource(R.string.cd_image_message),
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,

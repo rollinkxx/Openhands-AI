@@ -1,10 +1,5 @@
 package dev.rollink.chat.ui.components
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -77,7 +70,11 @@ fun ChatTopBar(
             modifier = Modifier
                 .weight(1f)
                 .height(48.dp)
-                .clickable(role = Role.Button, onClick = onOpenSettings)
+                .clickable(
+                    onClickLabel = stringResource(R.string.cd_open_settings),
+                    role = Role.Button,
+                    onClick = onOpenSettings,
+                )
                 .testTag("settings-title")
                 .padding(start = 10.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -103,18 +100,13 @@ fun ChatTopBar(
                     )
                     if (header.showTyping) {
                         Spacer(Modifier.width(5.dp))
-                        TypingDots(description = stringResource(R.string.cd_agent_working))
+                        TypingDots(
+                            description = stringResource(R.string.cd_agent_working),
+                            tag = "header-typing",
+                        )
                     }
                 }
             }
-            TintedIcon(
-                painter = painterResource(R.drawable.ic_settings),
-                contentDescription = stringResource(R.string.cd_open_settings),
-                tint = palette.textOnBrand.copy(alpha = 0.8f),
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .size(16.dp),
-            )
         }
         if (header.agentRunning || header.agentPaused) {
             BarIcon(
@@ -175,36 +167,6 @@ private fun ContextBadge(contextWindow: Int, perTurnToken: Int, onClick: () -> U
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-private fun TypingDots(description: String? = null) {
-    val palette = LocalPalette.current
-    val transition = rememberInfiniteTransition(label = "header-typing")
-    Row(
-        modifier = Modifier
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .testTag("header-typing"),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        repeat(3) { index ->
-            val alpha by transition.animateFloat(
-                initialValue = 0.25f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 600, delayMillis = index * 160),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-                label = "header-dot$index",
-            )
-            Box(
-                modifier = Modifier
-                    .size(4.dp)
-                    .background(palette.textOnBrand.copy(alpha = alpha), CircleShape),
-            )
-        }
     }
 }
 

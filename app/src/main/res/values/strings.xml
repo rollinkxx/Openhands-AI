@@ -70,6 +70,25 @@
     <string name="list_rename_field">Nama percakapan</string>
     <string name="list_delete_title">Hapus percakapan?</string>
     <string name="list_delete_body">&quot;%1$s&quot; akan dihapus dari perangkat dan dari server. Tindakan ini tidak bisa dibatalkan.</string>
+    <string name="list_select">Pilih</string>
+    <string name="list_select_prompt">Pilih percakapan</string>
+    <string name="list_select_all">Pilih semua</string>
+    <string name="list_clear_selection">Batal semua</string>
+    <string name="list_delete_selected">Hapus</string>
+    <string name="list_delete_many_title">Hapus %1$d percakapan?</string>
+    <string name="list_delete_many_body">Percakapan yang dipilih akan dihapus dari perangkat dan dari server. Tindakan ini tidak bisa dibatalkan.</string>
+    <string name="list_delete_many_confirm">Hapus sekarang</string>
+    <string name="list_delete_failed">Gagal menghapus percakapan di server. Coba lagi.</string>
+    <string name="list_delete_many_failed">Gagal menghapus %1$d percakapan di server. Coba lagi.</string>
+    <string name="cd_cancel_selection">Batal pilih</string>
+    <string name="cd_select_conversations">Pilih percakapan</string>
+    <string name="cd_select_all">Pilih semua percakapan</string>
+    <string name="cd_clear_selection">Batal pilih semua</string>
+    <string name="cd_delete_selected">Hapus percakapan terpilih</string>
+    <plurals name="list_selected_count">
+        <item quantity="one">%1$d dipilih</item>
+        <item quantity="other">%1$d dipilih</item>
+    </plurals>
     <plurals name="activity_chip">
         <item quantity="one">%1$d aktivitas · %2$s</item>
         <item quantity="other">%1$d aktivitas · %2$s</item>

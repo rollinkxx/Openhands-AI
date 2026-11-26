@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,17 +53,18 @@ fun SettingsDialog(
                 .fillMaxWidth()
                 .background(palette.composer, RoundedCornerShape(16.dp))
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .testTag("settings-card")
+                .padding(16.dp),
         ) {
             BasicText(
                 text = stringResource(R.string.settings_title),
                 style = TextStyle(
                     color = palette.textPrimary,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             InfoRow(stringResource(R.string.settings_signed_in_as), state.signedInAs ?: "—")
             InfoRow(stringResource(R.string.settings_conversation), state.conversationId?.take(8)?.plus("…") ?: "—")
             InfoRow(stringResource(R.string.settings_sandbox), state.sandboxStatus ?: "—")
@@ -102,20 +104,20 @@ fun SettingsDialog(
                     } else {
                         stringResource(R.string.settings_memory_chars, state.memoryContext.length)
                     },
-                    modifier = Modifier.padding(top = 10.dp),
-                    style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
+                    modifier = Modifier.padding(top = 6.dp),
+                    style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp)
-                        .background(palette.background, RoundedCornerShape(12.dp))
-                        .padding(12.dp),
+                        .padding(top = 4.dp)
+                        .background(palette.background, RoundedCornerShape(10.dp))
+                        .padding(10.dp),
                 ) {
                     BasicText(
                         text = preview.ifBlank { stringResource(R.string.settings_memory_empty) },
-                        style = TextStyle(color = palette.textPrimary, fontSize = 13.sp, lineHeight = 18.sp),
-                        maxLines = 8,
+                        style = TextStyle(color = palette.textPrimary, fontSize = 12.sp, lineHeight = 16.sp),
+                        maxLines = 5,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -145,15 +147,15 @@ fun SettingsDialog(
 @Composable
 private fun InfoRow(label: String, value: String) {
     val palette = LocalPalette.current
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         BasicText(
             text = label,
             modifier = Modifier.weight(1f),
-            style = TextStyle(color = palette.textSecondary, fontSize = 13.sp),
+            style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
         )
         BasicText(
             text = value,
-            style = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
+            style = TextStyle(color = palette.textPrimary, fontSize = 12.sp),
         )
     }
 }
@@ -164,7 +166,7 @@ private fun Divider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp)
+            .padding(vertical = 6.dp)
             .height(1.dp)
             .background(palette.divider),
     )

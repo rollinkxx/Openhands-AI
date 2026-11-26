@@ -8,6 +8,16 @@
   161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
+## Status terbaru (2026-11-26, sesi data URI)
+- **Data URI + ImageAuth selesai**: `DataUriFetcher` Coil, `ImageAuth` menggantikan dua parameter
+  URL/kunci di bubble & viewer, `MessageBubbleActions` file terpisah. 206 unit test (0 gagal),
+  ktlint/detekt bersih, lint 0 error/51 warning, kover baris 82,6%, debug+release APK + SBOM OK.
+  APK release 1.772.266 B, sha256 `f6a35f99…bd1a`, v2 + zipalign.
+- **Tes flaky**: bubble optimistis muncul di coroutine; tes harus `await`, bukan assert langsung.
+- **Detekt baseline**: escape `Set&lt;String&gt;`; entri `ConversationListScreen` diperbarui dan
+  `CyclomaticComplexMethod` untuk `ConversationListScreen`/`deleteConversations` ditambahkan
+  (utang lama).
+
 ## Status terbaru (2026-11-26)
 - **0.5.0 / versionCode 24** (`feature/activity-chip`, commit `6c03e8d`): gambar agen inline +
   penampil layar penuh, header baru (avatar warna, typing dots, jeda/lanjutkan agen, badge

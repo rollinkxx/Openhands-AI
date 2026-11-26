@@ -246,6 +246,7 @@ class ChatScreenRenderTest {
                     onOpen = {},
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
                 )
@@ -494,6 +495,8 @@ class ChatScreenRenderTest {
         assertEquals("no intermediate menu", 1, settings)
         // The old menu is gone, so nothing else may capture the click.
         compose.onNodeWithText("Pengaturan").assertDoesNotExist()
+        // The title itself is the only settings entry point; no icon competes with it.
+        compose.onNodeWithContentDescription("Buka pengaturan").assertDoesNotExist()
     }
 
     @Test
@@ -749,7 +752,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `a visible activity chip is the only working indicator`() {
+    fun `the activity chip carries the working indicator`() {
         val state = chatState().copy(
             streamingActive = true,
             sending = false,
@@ -780,6 +783,7 @@ class ChatScreenRenderTest {
         }
 
         compose.onNodeWithTag("activity-chip").assertIsDisplayed()
+        compose.onNodeWithTag("activity-typing", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertDoesNotExist()
     }
 
@@ -834,6 +838,7 @@ class ChatScreenRenderTest {
                     onOpen = {},
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
                 )
@@ -876,6 +881,7 @@ class ChatScreenRenderTest {
                     onOpen = { opened = it },
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
                 )
@@ -905,6 +911,7 @@ class ChatScreenRenderTest {
                     onOpen = {},
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { id, title -> renamed = id to title },
                     onOpenSettings = {},
                 )
@@ -925,6 +932,121 @@ class ChatScreenRenderTest {
     }
 
     @Test
+    fun `batch selection deletes the chosen conversations`() {
+        var deleted: Set<String>? = null
+        val conversations = listOf(
+            ConversationMeta(id = "c-1", title = "Percakapan baru"),
+            ConversationMeta(id = "c-2", title = "Riset kopi"),
+            ConversationMeta(id = "c-3", title = "Rencana rilis"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = conversations,
+                        activeConversationId = "c-1",
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = { deleted = it },
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Pilih").performClick()
+        compose.onNodeWithText("Pilih percakapan").assertIsDisplayed()
+        compose.onNodeWithText("Riset kopi").performClick()
+        compose.onNodeWithText("Rencana rilis").performClick()
+        compose.onNodeWithText("2 dipilih").assertIsDisplayed()
+
+        compose.onNodeWithText("Hapus").performClick()
+        compose.onNodeWithText("Hapus 2 percakapan?").assertIsDisplayed()
+        compose.onNodeWithText("Hapus sekarang").performClick()
+
+        assertEquals(setOf("c-2", "c-3"), deleted)
+    }
+
+    @Test
+    fun `select all can be toggled before a batch delete`() {
+        var deleted: Set<String>? = null
+        val conversations = listOf(
+            ConversationMeta(id = "c-1", title = "Percakapan baru"),
+            ConversationMeta(id = "c-2", title = "Riset kopi"),
+            ConversationMeta(id = "c-3", title = "Rencana rilis"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = conversations,
+                        activeConversationId = "c-1",
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = { deleted = it },
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Pilih").performClick()
+        compose.onNodeWithText("Pilih semua").performClick()
+        compose.onNodeWithText("3 dipilih").assertIsDisplayed()
+        compose.onNodeWithText("Batal semua").performClick()
+        compose.onNodeWithText("Pilih percakapan").assertIsDisplayed()
+        compose.onNodeWithText("Pilih semua").performClick()
+
+        compose.onNodeWithText("Hapus").performClick()
+        compose.onNodeWithText("Hapus 3 percakapan?").assertIsDisplayed()
+        compose.onNodeWithText("Hapus sekarang").performClick()
+
+        assertEquals(setOf("c-1", "c-2", "c-3"), deleted)
+    }
+
+    @Test
+    fun `leaving selection mode clears the selection`() {
+        val conversations = listOf(
+            ConversationMeta(id = "c-1", title = "Percakapan baru"),
+            ConversationMeta(id = "c-2", title = "Riset kopi"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = conversations,
+                        activeConversationId = "c-1",
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = {},
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Pilih").performClick()
+        compose.onNodeWithText("Riset kopi").performClick()
+        compose.onNodeWithText("1 dipilih").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Batal pilih").performClick()
+
+        compose.onNodeWithText("Pilih").assertIsDisplayed()
+        compose.onNodeWithText("1 dipilih").assertDoesNotExist()
+    }
+
+    @Test
     fun `every conversation row is separated by a divider`() {
         val conversations = (1..3).map { ConversationMeta(id = "c-$it", title = "Judul $it") }
         compose.setContent {
@@ -939,6 +1061,7 @@ class ChatScreenRenderTest {
                     onOpen = {},
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
                 )
@@ -1055,6 +1178,7 @@ class ChatScreenRenderTest {
                     onOpen = {},
                     onNew = {},
                     onDelete = {},
+                    onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
                 )

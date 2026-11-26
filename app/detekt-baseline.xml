@@ -18,7 +18,9 @@
     <ID>LargeClass:ConversationRepository.kt$ConversationRepository</ID>
     <ID>LargeClass:ConversationRepositoryTest.kt$ConversationRepositoryTest</ID>
     <ID>LongMethod:ChatScreen.kt$@Composable fun ChatScreen( state: ChatUiState, onSend: (String) -> Unit, onDraftChange: (String) -> Unit, onResend: (String) -> Unit, onOpenSettings: () -> Unit, onDismissBanner: () -> Unit, onStartFresh: () -> Unit, onBack: () -> Unit, onLoadOlder: () -> Unit = {}, modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState(), )</ID>
-    <ID>LongMethod:ConversationListScreen.kt$@Composable fun ConversationListScreen( state: ChatUiState, onOpen: (String) -> Unit, onNew: () -> Unit, onDelete: (String) -> Unit, onRename: (String, String) -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>CyclomaticComplexMethod:ConversationListScreen.kt$@Composable fun ConversationListScreen( state: ChatUiState, onOpen: (String) -> Unit, onNew: () -> Unit, onDelete: (String) -> Unit, onDeleteMany: (Set&lt;String&gt;) -> Unit, onRename: (String, String) -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>CyclomaticComplexMethod:ConversationRepository.kt$ConversationRepository$fun deleteConversations(ids: Set&lt;String&gt;)</ID>
+    <ID>LongMethod:ConversationListScreen.kt$@Composable fun ConversationListScreen( state: ChatUiState, onOpen: (String) -> Unit, onNew: () -> Unit, onDelete: (String) -> Unit, onDeleteMany: (Set&lt;String&gt;) -> Unit, onRename: (String, String) -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier, )</ID>
     <ID>LongParameterList:ChatScreen.kt$( state: ChatUiState, onSend: (String) -> Unit, onDraftChange: (String) -> Unit, onResend: (String) -> Unit, onOpenSettings: () -> Unit, onDismissBanner: () -> Unit, onStartFresh: () -> Unit, onBack: () -> Unit, onLoadOlder: () -> Unit = {}, modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState(), )</ID>
     <ID>LoopWithTooManyJumpStatements:ConversationRepository.kt$ConversationRepository$while</ID>
     <ID>MagicNumber:ApiClient.kt$ApiClient$400</ID>

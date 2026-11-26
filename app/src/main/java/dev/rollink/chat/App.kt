@@ -4,8 +4,11 @@ import android.app.Activity
 import android.app.Application
 import android.os.Build
 import android.os.Bundle
+import coil.ImageLoader
+import coil.ImageLoaderFactory
 import dev.rollink.chat.data.ApiClient
 import dev.rollink.chat.data.ConversationRepository
+import dev.rollink.chat.data.DataUriFetcher
 import dev.rollink.chat.data.SessionSocket
 import dev.rollink.chat.data.TokenStore
 import dev.rollink.chat.service.ChatService
@@ -13,7 +16,7 @@ import dev.rollink.chat.service.Notifications
 import dev.rollink.chat.service.SyncWorker
 import dev.rollink.chat.util.CrashReporter
 
-class App : Application() {
+class App : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
@@ -48,6 +51,11 @@ class App : Application() {
         container.repo.start()
         runCatching { SyncWorker.schedule(this) }
     }
+
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .components { add(DataUriFetcher.Factory()) }
+        .crossfade(true)
+        .build()
 }
 
 class AppContainer(private val context: android.content.Context) {

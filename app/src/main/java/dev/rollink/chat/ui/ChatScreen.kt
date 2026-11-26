@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
+import dev.rollink.chat.data.ImageAuth
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.EchoRules
@@ -58,6 +59,7 @@ import dev.rollink.chat.ui.components.ContextWindowDialog
 import dev.rollink.chat.ui.components.DateChip
 import dev.rollink.chat.ui.components.ImageViewerDialog
 import dev.rollink.chat.ui.components.MessageBubble
+import dev.rollink.chat.ui.components.MessageBubbleActions
 import dev.rollink.chat.ui.components.StreamingBubble
 import dev.rollink.chat.ui.components.TextAction
 import java.time.Instant
@@ -240,8 +242,10 @@ fun ChatScreen(
     val awaitingReply = state.messages
         .lastOrNull { it.kind != MessageKind.ACTIVITY && it.kind != MessageKind.THINKING }
         ?.mine ?: state.sending
+    val agentWorking = awaitingReply && (state.streamingActive || state.sending)
     val suppressTyping = rows.lastOrNull() is ChatRow.Activities
-    val showTyping = !suppressTyping && awaitingReply && (state.streamingActive || state.sending)
+    val showTyping = !suppressTyping && agentWorking
+    val showActivityTyping = suppressTyping && agentWorking
     val agentPaused = state.executionStatus == "paused"
     val agentRunning = !agentPaused && (state.executionStatus == "running" || state.streamingActive)
 
@@ -346,6 +350,7 @@ fun ChatScreen(
                                         ?: stringResource(R.string.activity_fallback),
                                     count = row.messages.size,
                                     onClick = { activityOpen = true },
+                                    busy = showActivityTyping && index == rows.lastIndex,
                                 )
                                 is ChatRow.Bubble -> MessageBubble(
                                     text = row.message.text,
@@ -353,13 +358,16 @@ fun ChatScreen(
                                     mine = row.message.mine,
                                     state = if (row.message.mine) row.message.state else null,
                                     images = row.message.images,
-                                    onClick = if (row.message.state == SendState.FAILED) {
-                                        { onResend(row.message.id) }
-                                    } else {
-                                        null
-                                    },
-                                    onLongPress = { selectedMessage = row.message },
-                                    onImageClick = { imageViewer = it },
+                                    imageAuth = ImageAuth(state.imageBaseUrl, state.imageSessionKey),
+                                    actions = MessageBubbleActions(
+                                        onClick = if (row.message.state == SendState.FAILED) {
+                                            { onResend(row.message.id) }
+                                        } else {
+                                            null
+                                        },
+                                        onLongPress = { selectedMessage = row.message },
+                                        onImageClick = { imageViewer = it },
+                                    ),
                                 )
                             }
                         }
@@ -415,7 +423,11 @@ fun ChatScreen(
         }
 
         imageViewer?.let { image ->
-            ImageViewerDialog(image = image, onDismiss = { imageViewer = null })
+            ImageViewerDialog(
+                image = image,
+                imageAuth = ImageAuth(state.imageBaseUrl, state.imageSessionKey),
+                onDismiss = { imageViewer = null },
+            )
         }
 
         // A toast-sized hint must not be a full-screen sibling: an invisible overlay over the

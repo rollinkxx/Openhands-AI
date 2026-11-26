@@ -89,6 +89,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var thinkingTexts: List<String> = emptyList()
 
+    /** Tool actions, the way the server emits ActionEvent summaries. */
+    @Volatile
+    var activityTexts: List<String> = emptyList()
+
     /** Request log, so tests can assert ordering instead of guessing at timings. */
     val requestLog: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
@@ -113,9 +117,17 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var suppressSendEcho: Boolean = false
 
+    /** Holds the send response so the optimistic composer state can be observed. */
+    @Volatile
+    var sendDelayMs: Long = 0
+
     /** When true DELETE /app-conversations/{id} answers 500. */
     @Volatile
     var deleteFails: Boolean = false
+
+    /** Per-conversation DELETE failures, so a batch can fail partially. */
+    @Volatile
+    var deleteFailIds: Set<String> = emptySet()
 
     /** Answers 401 on the events endpoint once: a hiccup, not an expired session. */
     @Volatile
@@ -204,12 +216,14 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 json(conversationJson(id))
             }
 
-            request.method == "DELETE" && path.startsWith("/api/v1/app-conversations/") ->
-                if (deleteFails) {
+            request.method == "DELETE" && path.startsWith("/api/v1/app-conversations/") -> {
+                val id = path.substringAfterLast('/')
+                if (deleteFails || id in deleteFailIds) {
                     MockResponse().setResponseCode(500).setBody("""{"detail":"boom"}""")
                 } else {
                     json("""{"success":true}""")
                 }
+            }
 
             request.method == "POST" && path.startsWith("/api/v1/sandboxes/") -> {
                 resumed = true
@@ -220,6 +234,7 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
             path.contains("/send-message") -> {
                 val conversationId = path.substringAfter("/api/v1/app-conversations/")
                     .substringBefore("/send-message")
+                if (sendDelayMs > 0) Thread.sleep(sendDelayMs)
                 val code = synchronized(sendFailures) { sendFailures.removeFirstOrNull() } ?: 200
                 if (code == 200) {
                     runCatching {
@@ -290,6 +305,16 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 json = """{"id":"$eventId","kind":"MessageEvent","source":"agent",""" +
                     """"timestamp":"$ts","llm_message":{"role":"assistant","content":[],""" +
                     """"reasoning_content":"$text"}}""",
+            )
+        }
+        activityTexts.forEachIndexed { index, text ->
+            val ts = isoSecond(HISTORY_BASE + 6000 + index)
+            val eventId = "act-$conversationId-$index"
+            events += Ev(
+                id = eventId,
+                ts = ts,
+                json = """{"id":"$eventId","kind":"ActionEvent","source":"agent",""" +
+                    """"timestamp":"$ts","summary":"$text","tool_name":"terminal"}""",
             )
         }
         val snapshot = sent[conversationId]?.toList().orEmpty()
@@ -823,6 +848,22 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun `the list activity count matches the latest transcript run`() {
+        api.serverConversations = listOf("c-1")
+        api.activityTexts = listOf("membaca berkas", "menjalankan tes")
+        repo.logout()
+        repo.login("token-123")
+
+        await("activity run loaded") {
+            repo.state.value.messages.count { it.kind == MessageKind.ACTIVITY } == 2
+        }
+        await("list count matches the chip") {
+            repo.state.value.conversations.first { it.id == "c-1" }.activityCount == 2
+        }
+        assertEquals(2, repo.state.value.conversations.first { it.id == "c-1" }.activityCount)
+    }
+
+    @Test
     fun `deleting a conversation removes it locally and on the server`() {
         repo.newConversation()
         await("second conversation active") { repo.state.value.activeConversationId == "c-2" }
@@ -838,6 +879,91 @@ class ConversationRepositoryTest {
             api.calls.any { it == "DELETE /api/v1/app-conversations/c-2" },
         )
         assertEquals(listOf("c-1"), tokens.load()?.conversations?.map { it.id })
+    }
+
+    @Test
+    fun `deleting several conversations removes them locally and on the server`() {
+        repo.newConversation()
+        await("second conversation ready") {
+            repo.state.value.activeConversationId == "c-2" && !repo.state.value.creating
+        }
+        repo.newConversation()
+        await("third conversation ready") {
+            repo.state.value.activeConversationId == "c-3" && !repo.state.value.creating
+        }
+
+        repo.deleteConversations(setOf("c-2", "c-3"))
+
+        await(
+            "batch removed: convs=${repo.state.value.conversations.map { it.id }} calls=${api.calls}",
+        ) { repo.state.value.conversations.none { it.id == "c-2" || it.id == "c-3" } }
+        assertEquals("c-1", repo.state.value.activeConversationId)
+        assertTrue(
+            "both DELETEs were issued: ${api.calls}",
+            api.calls.containsAll(
+                listOf(
+                    "DELETE /api/v1/app-conversations/c-2",
+                    "DELETE /api/v1/app-conversations/c-3",
+                ),
+            ),
+        )
+        assertEquals(listOf("c-1"), tokens.load()?.conversations?.map { it.id })
+    }
+
+    @Test
+    fun `a partially failed batch keeps only the conversation the server still owns`() {
+        repo.newConversation()
+        await("second conversation ready") {
+            repo.state.value.activeConversationId == "c-2" && !repo.state.value.creating
+        }
+        repo.newConversation()
+        await("third conversation ready") {
+            repo.state.value.activeConversationId == "c-3" && !repo.state.value.creating
+        }
+        api.deleteFailIds = setOf("c-3")
+
+        repo.deleteConversations(setOf("c-2", "c-3"))
+
+        await("successful row removed") {
+            repo.state.value.conversations.none { it.id == "c-2" }
+        }
+        assertTrue(
+            "a row the server still has must stay in the list",
+            repo.state.value.conversations.any { it.id == "c-3" },
+        )
+        await("banner explains the partial failure") {
+            repo.state.value.banner?.contains("Gagal menghapus") == true
+        }
+        assertEquals("c-3", repo.state.value.activeConversationId)
+        assertEquals(listOf("c-3", "c-1"), tokens.load()?.conversations?.map { it.id })
+    }
+
+    @Test
+    fun `sending clears the composer before the server answers`() {
+        api.sendDelayMs = 2_000
+        repo.setDraft("halo")
+        await("draft stored") { repo.state.value.draft == "halo" }
+
+        repo.send("halo")
+
+        assertTrue("composer must clear immediately", repo.state.value.draft.isEmpty())
+        await("the optimistic bubble is still sending while the server is held") {
+            repo.state.value.messages.any { it.text == "halo" && it.state == SendState.SENDING }
+        }
+    }
+
+    @Test
+    fun `a failed send does not leave the text in the composer`() {
+        api.failNextSend(500)
+        repo.setDraft("pesan gagal")
+        await("draft stored") { repo.state.value.draft == "pesan gagal" }
+
+        repo.send("pesan gagal")
+
+        assertTrue("composer must clear even when the send fails", repo.state.value.draft.isEmpty())
+        await("failed bubble remains resendable") {
+            repo.state.value.messages.any { it.text == "pesan gagal" && it.state == SendState.FAILED }
+        }
     }
 
     @Test

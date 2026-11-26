@@ -113,6 +113,7 @@ private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(nul
                     onOpen = vm::openConversation,
                     onNew = vm::newConversation,
                     onDelete = vm::deleteConversation,
+                    onDeleteMany = vm::deleteConversations,
                     onRename = vm::renameConversation,
                     onOpenSettings = { settingsOpen = true },
                 )

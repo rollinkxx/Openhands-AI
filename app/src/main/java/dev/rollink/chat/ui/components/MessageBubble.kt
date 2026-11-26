@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -19,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -32,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import dev.rollink.chat.R
+import dev.rollink.chat.data.ImageAuth
+import dev.rollink.chat.data.ImageUrls
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.ui.LocalPalette
 import dev.rollink.chat.ui.linkify
@@ -45,9 +50,8 @@ fun MessageBubble(
     modifier: Modifier = Modifier,
     state: SendState? = null,
     images: List<String> = emptyList(),
-    onClick: (() -> Unit)? = null,
-    onLongPress: (() -> Unit)? = null,
-    onImageClick: ((String) -> Unit)? = null,
+    imageAuth: ImageAuth = ImageAuth(),
+    actions: MessageBubbleActions = MessageBubbleActions(),
 ) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(
@@ -65,15 +69,16 @@ fun MessageBubble(
         Box(
             modifier = Modifier
                 .widthIn(max = 320.dp)
+                .shadow(2.dp, shape)
                 .background(if (mine) palette.bubbleOut else palette.bubbleIn, shape)
                 .then(
-                    if (onClick != null || onLongPress != null) {
+                    if (actions.onClick != null || actions.onLongPress != null) {
                         // A bubble is tappable for selection, so it has to be tall enough to hit.
                         Modifier
                             .heightIn(min = 48.dp)
                             .combinedClickable(
-                                onClick = { onClick?.invoke() },
-                                onLongClick = { onLongPress?.invoke() },
+                                onClick = { actions.onClick?.invoke() },
+                                onLongClick = { actions.onLongPress?.invoke() },
                             )
                     } else {
                         Modifier
@@ -95,7 +100,8 @@ fun MessageBubble(
                 images.forEach { image ->
                     MessageImage(
                         image = image,
-                        onClick = onImageClick,
+                        imageAuth = imageAuth,
+                        onClick = actions.onImageClick,
                         modifier = Modifier.padding(top = if (text.isBlank()) 0.dp else 6.dp),
                     )
                 }
@@ -136,12 +142,22 @@ private fun BubbleFooter(time: String, mine: Boolean, state: SendState?) {
 }
 
 @Composable
-private fun MessageImage(image: String, onClick: ((String) -> Unit)?, modifier: Modifier = Modifier) {
+private fun MessageImage(
+    image: String,
+    imageAuth: ImageAuth,
+    onClick: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalPalette.current
     val context = LocalContext.current
     val shape = RoundedCornerShape(6.dp)
+    val resolved = ImageUrls.resolve(image, imageAuth.baseUrl)
+    val request = ImageRequest.Builder(context).data(resolved).crossfade(true)
+    ImageUrls.sessionKeyFor(resolved, imageAuth.baseUrl, imageAuth.sessionKey)?.let { key ->
+        request.addHeader("X-Session-API-Key", key)
+    }
     SubcomposeAsyncImage(
-        model = ImageRequest.Builder(context).data(image).crossfade(true).build(),
+        model = request.build(),
         contentDescription = stringResource(R.string.cd_image_message),
         modifier = modifier
             .fillMaxWidth()
@@ -215,7 +231,13 @@ fun ActivitySummaryChip(label: String, count: Int, modifier: Modifier = Modifier
  * clickable target is 48dp so it is reachable with a thumb.
  */
 @Composable
-fun ActivityChip(label: String, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ActivityChip(
+    label: String,
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+) {
     val palette = LocalPalette.current
     val text = pluralStringResource(R.plurals.activity_chip, count, count, label)
     Row(
@@ -241,12 +263,21 @@ fun ActivityChip(label: String, count: Int, onClick: () -> Unit, modifier: Modif
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (busy) {
+            Spacer(Modifier.width(6.dp))
+            TypingDots(
+                description = stringResource(R.string.cd_agent_working),
+                tint = palette.textSecondary,
+                tag = "activity-typing",
+            )
+        }
     }
 }
 
 @Composable
 fun StreamingBubble(text: String, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
+    val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 2.dp, bottomEnd = 8.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -256,10 +287,8 @@ fun StreamingBubble(text: String, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .widthIn(max = 320.dp)
-                .background(
-                    palette.bubbleIn,
-                    RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 2.dp, bottomEnd = 8.dp),
-                )
+                .shadow(2.dp, shape)
+                .background(palette.bubbleIn, shape)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
         ) {
             BasicText(
