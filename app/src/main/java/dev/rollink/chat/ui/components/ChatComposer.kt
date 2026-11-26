@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -58,13 +59,17 @@ fun ChatComposer(
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .background(palette.composer, RoundedCornerShape(24.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier.weight(1f),
+                // The field itself is the tap target, so it has to reach 48dp even though the
+                // text is only one line tall.
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp),
                 textStyle = TextStyle(color = palette.textPrimary, fontSize = 16.sp),
                 cursorBrush = SolidColor(palette.brand),
                 singleLine = false,
@@ -72,7 +77,12 @@ fun ChatComposer(
                 // Enter must add a line break; only the send button submits.
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                 decorationBox = { innerTextField ->
-                    Box {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
                         if (value.isEmpty()) {
                             BasicText(
                                 text = stringResource(R.string.composer_hint),

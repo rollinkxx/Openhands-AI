@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -63,10 +64,13 @@ fun MessageBubble(
                 .background(if (mine) palette.bubbleOut else palette.bubbleIn, shape)
                 .then(
                     if (onClick != null || onLongPress != null) {
-                        Modifier.combinedClickable(
-                            onClick = { onClick?.invoke() },
-                            onLongClick = { onLongPress?.invoke() },
-                        )
+                        // A bubble is tappable for selection, so it has to be tall enough to hit.
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .combinedClickable(
+                                onClick = { onClick?.invoke() },
+                                onLongClick = { onLongPress?.invoke() },
+                            )
                     } else {
                         Modifier
                     },

@@ -1,0 +1,67 @@
+# Baseline profile for the app module.
+#
+# Generated from the release compilation output (app/build/tmp/kotlin-classes/release) so the
+# class names are exactly what R8 sees. Class-level rules mark every method of a class hot,
+# which is what ART needs to AOT-compile it at install time. Platform and Compose runtime
+# classes are already covered by the profile shipped with the OS.
+#
+# Regenerate (see docs/ACCESSIBILITY.md):
+#   ./gradlew assembleRelease
+#   python3 scripts/generate_baseline_profile.py > app/src/main/baseline-prof.txt
+Ldev/rollink/chat/App;
+Ldev/rollink/chat/AppContainer;
+Ldev/rollink/chat/ChatViewModel;
+Ldev/rollink/chat/MainActivity;
+Ldev/rollink/chat/MainActivityKt;
+Ldev/rollink/chat/data/ApiClient;
+Ldev/rollink/chat/data/ApiResult;
+Ldev/rollink/chat/data/AppConversation;
+Ldev/rollink/chat/data/AppConversationPage;
+Ldev/rollink/chat/data/ConversationRepository;
+Ldev/rollink/chat/data/Crypto;
+Ldev/rollink/chat/data/EventMapper;
+Ldev/rollink/chat/data/EventPage;
+Ldev/rollink/chat/data/EventStore;
+Ldev/rollink/chat/data/Sandbox;
+Ldev/rollink/chat/data/SecretBox;
+Ldev/rollink/chat/data/SendMessageRequest;
+Ldev/rollink/chat/data/SendMessageResponse;
+Ldev/rollink/chat/data/SessionSocket;
+Ldev/rollink/chat/data/StartConversationRequest;
+Ldev/rollink/chat/data/StartTask;
+Ldev/rollink/chat/data/TextPart;
+Ldev/rollink/chat/data/TokenStore;
+Ldev/rollink/chat/data/UserMe;
+Ldev/rollink/chat/data/UserSettings;
+Ldev/rollink/chat/domain/ChatMessage;
+Ldev/rollink/chat/domain/ChatUiState;
+Ldev/rollink/chat/domain/Connection;
+Ldev/rollink/chat/domain/ConversationId;
+Ldev/rollink/chat/domain/ConversationMeta;
+Ldev/rollink/chat/domain/EchoRules;
+Ldev/rollink/chat/domain/MessageKind;
+Ldev/rollink/chat/domain/Phase;
+Ldev/rollink/chat/domain/Screen;
+Ldev/rollink/chat/domain/SendState;
+Ldev/rollink/chat/domain/StatusTextKt;
+Ldev/rollink/chat/service/ChatService;
+Ldev/rollink/chat/service/Notifications;
+Ldev/rollink/chat/service/SyncWorker;
+Ldev/rollink/chat/ui/AuthScreenKt;
+Ldev/rollink/chat/ui/ChatRow;
+Ldev/rollink/chat/ui/ChatScreenKt;
+Ldev/rollink/chat/ui/ConversationListScreenKt;
+Ldev/rollink/chat/ui/CrashReportDialogKt;
+Ldev/rollink/chat/ui/Palette;
+Ldev/rollink/chat/ui/PaletteKt;
+Ldev/rollink/chat/ui/RollinkThemeKt;
+Ldev/rollink/chat/ui/SettingsDialogKt;
+Ldev/rollink/chat/ui/components/ButtonsKt;
+Ldev/rollink/chat/ui/components/ChatComposerKt;
+Ldev/rollink/chat/ui/components/ChatTopBarKt;
+Ldev/rollink/chat/ui/components/MessageBubbleKt;
+Ldev/rollink/chat/ui/components/TintedIconKt;
+Ldev/rollink/chat/util/CrashReporter;
+Ldev/rollink/chat/util/Initials;
+Ldev/rollink/chat/util/Logx;
+Ldev/rollink/chat/util/Redact;

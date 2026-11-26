@@ -27,3 +27,8 @@ Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada b
 10. Alur end-to-end dengan server OpenHands sungguhan di emulator (butuh token akun).
 11. Uji unjuk kerja (WorkManager `SyncWorker`) di perangkat — retry baru diuji lewat
     pembacaan kode, belum ada tes.
+
+## Accessibility (added 2026-11-26)
+
+- TalkBack pass on hardware: transcript reading order, selection sheet, memory preview.
+- Measure `LightPalette`/`DarkPalette` contrast against WCAG AA and adjust the tokens that fail.
