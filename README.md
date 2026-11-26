@@ -3,19 +3,19 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.0** (versionCode 24)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.1** (versionCode 25)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **APK uji 0.5.0:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.0.apk
+- **APK uji 0.5.1:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.1.apk
   (tanpa login; hidup selama sesi sandbox; lihat § Unduhan)
-- **Cadangan mirror:** https://work-2-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.0.apk
-- **Rilis resmi terakhir:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.4.4/agentic-ai-0.4.4.apk
+- **Cadangan mirror:** https://work-2-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.5.1.apk
+- **Rilis resmi terakhir:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.1/agentic-ai-0.5.1.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,65 MiB** (1.726.574 byte)
+- Ukuran: **1,69 MiB** (1.772.266 byte)
 
 ## Pasang
 
 ```bash
-adb install -r dist/agentic-ai-0.5.0.apk
+adb install -r dist/agentic-ai-0.5.1.apk
 ```
 
 Atau salin APK ke HP lalu buka (izinkan "install unknown apps" untuk file manager).
@@ -84,22 +84,23 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (2026-11-26): **189 tes lulus** (termasuk Robolectric yang menjalankan
+Bukti terakhir (2026-11-26): **207 tes unit lulus** (termasuk Robolectric yang menjalankan
 `Application`+`MainActivity`, alur repository terhadap MockWebServer, uji aksesibilitas
-yang menyusuri pohon semantik, dan uji yang menolak teks UI hardcoded), ktlint bersih,
-detekt bersih terhadap baseline, cakupan baris 81,7% (gerbang 75%), lint **0 error**,
-APK release ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
+yang menyusuri pohon semantik, dan uji yang menolak teks UI hardcoded) dan **11 tes
+instrumentasi lulus di emulator API 34** (TCG, tanpa KVM). ktlint bersih, detekt bersih
+terhadap baseline, cakupan baris 82,5% dan cabang 51,0% (gerbang 75%), lint
+**0 error / 51 warning**, APK release ter-sign v2 & zipalign dan memuat
+`assets/dexopt/baseline.prof`.
 
 Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
 `HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
-SHA-256 `dist/agentic-ai-0.5.0.apk`: `0ad2f9f16ffbab7c29ab560bc7118640c6aaa49161393ab7b511d8aed335fade`.
+SHA-256 `dist/agentic-ai-0.5.1.apk`: `2db4105571ddc302b725aea8ff16ab66941e9c9ee99660e55e6ea08adcee6eae`.
 
 ## Batasan yang diketahui
 
-- Belum diuji di perangkat fisik dari sisi pengembang (sandbox tanpa KVM, emulator x86
-  tidak bisa jalan). Uji instrumentasi hanya berjalan di CI (`workflow_dispatch`), uji asap
-  manual ada di `docs/SMOKE-TEST.md`.
+- Belum diuji di perangkat fisik dari sisi pengembang. Emulator API 34 berjalan lewat TCG
+  (tanpa KVM) dan 11 tes instrumentasi lulus; uji asap manual ada di `docs/SMOKE-TEST.md`.
 - TalkBack dan rasio kontras belum diukur; lihat `docs/ACCESSIBILITY.md`.
 - Notifikasi latar bergantung pada OEM: sebagian vendor mematikan service; perlu
   whitelist baterai. Fallback: polling saat app dibuka + catch-up 15 menit.
@@ -111,6 +112,15 @@ SHA-256 `dist/agentic-ai-0.5.0.apk`: `0ad2f9f16ffbab7c29ab560bc7118640c6aaa49161
 - Pemuatan awal mengambil 60 event terbaru; belum ada infinite scroll ke riwayat lama.
 
 ## Riwayat perbaikan
+**0.5.1** — gambar `data:` URI dari agen kini didekode langsung oleh Coil dengan batas
+payload 8 MiB dan area bitmap 16 MP; kredensial sesi hanya dikirim ke host percakapan.
+Daftar percakapan mendapat mode pilih, pilih semua/batal, hapus banyak dengan konfirmasi,
+dan pelaporan kegagalan parsial. Dialog pengaturan dipadatkan, indikator mengetik
+diekstrak menjadi komponen bersama, ikon peluncur diperbarui, dan tes optimistic-send
+yang flaky diperbaiki. Bukti: 207 tes unit (0 gagal), 11 tes instrumentasi di emulator
+API 34 (0 gagal), ktlint/detekt bersih, cakupan baris 82,5%, lint 0 error/51 warning,
+APK release ter-sign v2 + zipalign.
+
 **0.5.0** — UI chat ditingkatkan: gambar dari agen tampil inline (Coil) dan bisa dibuka
 layar penuh; header baru dengan avatar warna per percakapan, indikator mengetik, tombol
 jeda/lanjutkan agen, dan badge context window yang bisa diketuk; tautan di pesan bisa

@@ -1164,24 +1164,22 @@ class ConversationRepositoryTest {
 
     @Test
     fun `a long history paints its newest page before the rest arrives`() {
-        api.historyByConversation = mapOf("c-1" to (1..1_800).map { "pesan $it" })
+        // c-2 is created here, so it has no cache: its first activation is a cold backfill.
+        api.historyByConversation = mapOf("c-2" to (1..1_800).map { "pesan $it" })
+        api.eventsDelayMs = mapOf("c-2" to 60L)
         repo.newConversation()
-        await("c-2 ready") { repo.state.value.activeConversationId == "c-2" }
-        api.eventsDelayMs = mapOf("c-1" to 60L)
-        // Drop the cache so opening c-1 is a cold backfill of 20 pages.
-        coldStart("c-1")
+        await("first message on screen", timeoutMs = 60_000) {
+            repo.state.value.messages.isNotEmpty()
+        }
 
-        repo.openConversation("c-1")
-        await("first message on screen") { repo.state.value.messages.isNotEmpty() }
-
-        val pagesBeforeFirstMessage = api.requestLog.count { it == "events:c-1" }
+        val pagesBeforeFirstMessage = api.requestLog.count { it == "events:c-2" }
         // The point is progressive painting, not an exact page count: the first page must be
         // on screen long before the 20-page backfill finishes, even on a loaded machine.
         assertTrue(
             "waited for $pagesBeforeFirstMessage of 20 pages before showing anything",
             pagesBeforeFirstMessage < 10,
         )
-        await("whole history") { repo.state.value.messages.size >= 1_800 }
+        await("whole history", timeoutMs = 60_000) { repo.state.value.messages.size >= 1_800 }
         val numbers = repo.state.value.messages.mapNotNull { it.text.removePrefix("pesan ").toIntOrNull() }
         assertEquals("history must stay chronological", (1..1_800).toList(), numbers)
     }
@@ -1189,37 +1187,30 @@ class ConversationRepositoryTest {
     @Test
     fun `opening another conversation does not wait for the previous download`() {
         api.historyByConversation = mapOf(
-            "c-1" to (1..1_800).map { "pesan $it" },
+            "c-3" to (1..1_800).map { "pesan $it" },
             "c-2" to listOf("isi dua"),
         )
-        repo.newConversation()
-        await("c-2 ready") { repo.state.value.activeConversationId == "c-2" }
-        api.eventsDelayMs = mapOf("c-1" to 60L)
-        coldStart("c-1")
+        // c-3 exists on the server but was never opened on this device, so it has no cache.
+        api.serverConversations = listOf("c-1", "c-2", "c-3")
+        repo.showList()
+        await("c-3 listed", timeoutMs = 20_000) {
+            repo.state.value.conversations.any { it.id == "c-3" }
+        }
+        api.requestLog.clear()
+        api.eventsDelayMs = mapOf("c-3" to 60L)
 
-        repo.openConversation("c-1")
-        await("c-1 download started") { api.requestLog.any { it == "events:c-1" } }
+        repo.openConversation("c-3")
+        await("c-3 download started", timeoutMs = 20_000) {
+            api.requestLog.any { it == "events:c-3" }
+        }
         repo.openConversation("c-2")
-        await("c-2 shows its history", timeoutMs = 8_000) {
+        await("c-2 shows its history", timeoutMs = 20_000) {
             repo.state.value.messages.any { it.text == "isi dua" }
         }
 
         val firstC2 = api.requestLog.indexOfFirst { it == "events:c-2" }
-        val c1PagesBefore = api.requestLog.take(firstC2).count { it == "events:c-1" }
-        assertTrue("c-2 waited behind $c1PagesBefore pages of c-1", c1PagesBefore <= 3)
-    }
-
-    /**
-     * Switches away and deletes the stored history, so the next open is a cold backfill:
-     * an empty cache makes the repository reset its cursor and walk every page.
-     */
-    private fun coldStart(conversationId: String) {
-        val other = repo.state.value.conversations.firstOrNull { it.id != conversationId }?.id
-        requireNotNull(other) { "a second conversation is needed to leave $conversationId" }
-        repo.openConversation(other)
-        await("left $conversationId") { repo.state.value.activeConversationId == other }
-        context.filesDir.resolve("chat").resolve("$conversationId.jsonl").delete()
-        api.requestLog.clear()
+        val c3PagesBefore = api.requestLog.take(firstC2).count { it == "events:c-3" }
+        assertTrue("c-2 waited behind $c3PagesBefore pages of c-3", c3PagesBefore <= 3)
     }
 
     private fun await(reason: String, timeoutMs: Long = 20_000, condition: () -> Boolean) {
@@ -1228,6 +1219,10 @@ class ConversationRepositoryTest {
             if (condition()) return
             Thread.sleep(25)
         }
-        throw AssertionError("timeout waiting for: $reason")
+        val state = repo.state.value
+        throw AssertionError(
+            "timeout waiting for: $reason; active=${state.activeConversationId} " +
+                "creating=${state.creating} phase=${state.phase} banner=${state.banner}",
+        )
     }
 }

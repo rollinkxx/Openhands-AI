@@ -9,6 +9,7 @@
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
 ## Status terbaru (2026-11-26, sesi data URI)
+- **PR #12 merged 2026-11-26** (`155483d`): data URI images + ImageAuth + multi-select delete + compact settings. CI PR dan CI `main` hijau; 207 unit test. Versi masih 0.5.0/24.
 - **Data URI + ImageAuth selesai**: `DataUriFetcher` Coil, `ImageAuth` menggantikan dua parameter
   URL/kunci di bubble & viewer, `MessageBubbleActions` file terpisah. 206 unit test (0 gagal),
   ktlint/detekt bersih, lint 0 error/51 warning, kover baris 82,6%, debug+release APK + SBOM OK.
