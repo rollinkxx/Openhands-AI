@@ -19,7 +19,7 @@ espresso = "3.6.1"
 kover = "0.8.3"
 ktlint = "12.1.1"
 detekt = "1.23.7"
-cyclonedx = "2.1.0"
+cyclonedx = "3.6.1"
 versionsPlugin = "0.51.0"
 
 [libraries]
