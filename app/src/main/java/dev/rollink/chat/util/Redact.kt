@@ -22,6 +22,5 @@ object Redact {
         Rule(Regex("""\b[A-Za-z0-9+/]{40,}={0,2}"""), "[redacted-blob]"),
     )
 
-    fun text(input: String): String =
-        rules.fold(input) { acc, rule -> rule.pattern.replace(acc, rule.replacement) }
+    fun text(input: String): String = rules.fold(input) { acc, rule -> rule.pattern.replace(acc, rule.replacement) }
 }

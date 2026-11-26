@@ -3,12 +3,12 @@ package dev.rollink.chat.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -31,20 +32,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.domain.ChatMessage
@@ -52,19 +51,20 @@ import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.EchoRules
 import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.SendState
-import kotlinx.coroutines.delay
 import dev.rollink.chat.domain.statusLine
 import dev.rollink.chat.ui.components.ChatComposer
 import dev.rollink.chat.ui.components.ChatTopBar
 import dev.rollink.chat.ui.components.DateChip
 import dev.rollink.chat.ui.components.MessageBubble
 import dev.rollink.chat.ui.components.StreamingBubble
-import dev.rollink.chat.ui.components.ThinkingRow
 import dev.rollink.chat.ui.components.TextAction
+import dev.rollink.chat.ui.components.ThinkingRow
 import dev.rollink.chat.ui.components.TypingBubble
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 
 internal sealed interface ChatRow {
     data class Bubble(val message: ChatMessage) : ChatRow
@@ -204,172 +204,172 @@ fun ChatScreen(
     var thinkingOpen by remember { mutableStateOf<ChatMessage?>(null) }
 
     Box(modifier = modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize().background(palette.background)) {
-        ChatTopBar(
-            title = state.conversations.firstOrNull { it.id == state.activeConversationId }?.title
-                ?: "Agentic AI",
-            subtitle = status,
-            onBack = onBack,
-            onMore = onOpenSettings,
-        )
-
-        val banner = state.error ?: state.banner
-        if (banner != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(palette.dateChip)
-                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            ) {
-                BasicText(
-                    text = banner,
-                    modifier = Modifier.weight(1f),
-                    style = TextStyle(color = palette.textSecondary, fontSize = 12.sp, lineHeight = 16.sp),
-                )
-                if (state.conversationGone) {
-                    TextAction(label = "Mulai sesi baru", onClick = onStartFresh)
-                } else {
-                    TextAction(label = "Tutup", onClick = onDismissBanner)
-                }
-            }
-        }
-
-        if (rows.isEmpty() && state.loadingHistory) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    text = "Memuat riwayat…",
-                    style = TextStyle(color = palette.textSecondary, fontSize = 14.sp),
-                )
-            }
-        } else if (rows.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(32.dp),
-            ) {
-                Column {
-                    BasicText(
-                        text = "Mulai percakapan",
-                        style = TextStyle(
-                            color = palette.textPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    )
-                    BasicText(
-                        text = "Tulis tugas untuk agen. Balasan mengalir langsung dan percakapan " +
-                            "ini tetap sama setiap kali aplikasi dibuka.",
-                        modifier = Modifier.padding(top = 8.dp),
-                        style = TextStyle(color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
-                    )
-                }
-            }
-        } else {
-            Column(Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                state = listState,
-                contentPadding = PaddingValues(vertical = 6.dp),
-                verticalArrangement = Arrangement.Top,
-            ) {
-                item(key = "date") { DateChip(text = transcriptDate(rows, state)) }
-                if (state.moreHistoryAvailable) {
-                    item(key = "older") {
-                        TextAction(
-                            label = "Muat pesan lama",
-                            onClick = onLoadOlder,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-                items(rows.size, key = { index -> keyOf(rows[index], index) }) { index ->
-                    when (val row = rows[index]) {
-                        is ChatRow.Thinking -> ThinkingRow(
-                            text = row.message.text,
-                            time = timeOf(row.message.timestampMs),
-                            onClick = { thinkingOpen = row.message },
-                        )
-                        is ChatRow.Bubble -> MessageBubble(
-                            text = row.message.text,
-                            time = timeOf(row.message.timestampMs),
-                            mine = row.message.mine,
-                            state = if (row.message.mine) row.message.state else null,
-                            onClick = if (row.message.state == SendState.FAILED) {
-                                { onResend(row.message.id) }
-                            } else {
-                                null
-                            },
-                            onLongPress = { selectedMessage = row.message },
-                        )
-                    }
-                }
-            }
-            // Outside the lazy list on purpose: a list item is torn down together with its
-            // animation, so the live bubble would blink away instead of fading.
-            AgentLiveRow(
-                state = state,
-                // Once the agent has answered the last message there is nothing to announce.
-                awaitingReply = state.messages
-                    .lastOrNull { it.kind != MessageKind.ACTIVITY }
-                    ?.mine ?: state.sending,
+        Column(modifier = Modifier.fillMaxSize().background(palette.background)) {
+            ChatTopBar(
+                title = state.conversations.firstOrNull { it.id == state.activeConversationId }?.title
+                    ?: "Agentic AI",
+                subtitle = status,
+                onBack = onBack,
+                onMore = onOpenSettings,
             )
-            }
-        }
 
-        ChatComposer(
-            value = state.draft,
-            onValueChange = onDraftChange,
-            onSend = {
-                val text = state.draft.trim()
-                if (text.isNotEmpty()) {
-                    onSend(text)
-                    // Sending ends the typing session: leaving the field focused keeps the IME
-                    // over the reply the user just asked for.
-                    focusManager.clearFocus()
-                    keyboard?.hide()
+            val banner = state.error ?: state.banner
+            if (banner != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(palette.dateChip)
+                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                ) {
+                    BasicText(
+                        text = banner,
+                        modifier = Modifier.weight(1f),
+                        style = TextStyle(color = palette.textSecondary, fontSize = 12.sp, lineHeight = 16.sp),
+                    )
+                    if (state.conversationGone) {
+                        TextAction(label = "Mulai sesi baru", onClick = onStartFresh)
+                    } else {
+                        TextAction(label = "Tutup", onClick = onDismissBanner)
+                    }
                 }
-            },
-        )
-    }
+            }
 
-    thinkingOpen?.let { message ->
-        ThinkingDialog(
-            text = message.text,
-            time = timeOf(message.timestampMs),
-            onDismiss = { thinkingOpen = null },
-        )
-    }
+            if (rows.isEmpty() && state.loadingHistory) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = "Memuat riwayat…",
+                        style = TextStyle(color = palette.textSecondary, fontSize = 14.sp),
+                    )
+                }
+            } else if (rows.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(32.dp),
+                ) {
+                    Column {
+                        BasicText(
+                            text = "Mulai percakapan",
+                            style = TextStyle(
+                                color = palette.textPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        )
+                        BasicText(
+                            text = "Tulis tugas untuk agen. Balasan mengalir langsung dan percakapan " +
+                                "ini tetap sama setiap kali aplikasi dibuka.",
+                            modifier = Modifier.padding(top = 8.dp),
+                            style = TextStyle(color = palette.textSecondary, fontSize = 13.sp, lineHeight = 18.sp),
+                        )
+                    }
+                }
+            } else {
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        state = listState,
+                        contentPadding = PaddingValues(vertical = 6.dp),
+                        verticalArrangement = Arrangement.Top,
+                    ) {
+                        item(key = "date") { DateChip(text = transcriptDate(rows, state)) }
+                        if (state.moreHistoryAvailable) {
+                            item(key = "older") {
+                                TextAction(
+                                    label = "Muat pesan lama",
+                                    onClick = onLoadOlder,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+                        items(rows.size, key = { index -> keyOf(rows[index], index) }) { index ->
+                            when (val row = rows[index]) {
+                                is ChatRow.Thinking -> ThinkingRow(
+                                    text = row.message.text,
+                                    time = timeOf(row.message.timestampMs),
+                                    onClick = { thinkingOpen = row.message },
+                                )
+                                is ChatRow.Bubble -> MessageBubble(
+                                    text = row.message.text,
+                                    time = timeOf(row.message.timestampMs),
+                                    mine = row.message.mine,
+                                    state = if (row.message.mine) row.message.state else null,
+                                    onClick = if (row.message.state == SendState.FAILED) {
+                                        { onResend(row.message.id) }
+                                    } else {
+                                        null
+                                    },
+                                    onLongPress = { selectedMessage = row.message },
+                                )
+                            }
+                        }
+                    }
+                    // Outside the lazy list on purpose: a list item is torn down together with its
+                    // animation, so the live bubble would blink away instead of fading.
+                    AgentLiveRow(
+                        state = state,
+                        // Once the agent has answered the last message there is nothing to announce.
+                        awaitingReply = state.messages
+                            .lastOrNull { it.kind != MessageKind.ACTIVITY }
+                            ?.mine ?: state.sending,
+                    )
+                }
+            }
 
-    selectedMessage?.let { message ->
-        MessageSelectSheet(
-            text = message.text,
-            onCopyAll = {
-                copy("Pesan disalin", message.text)
-                selectedMessage = null
-            },
-            onDismiss = { selectedMessage = null },
-        )
-    }
+            ChatComposer(
+                value = state.draft,
+                onValueChange = onDraftChange,
+                onSend = {
+                    val text = state.draft.trim()
+                    if (text.isNotEmpty()) {
+                        onSend(text)
+                        // Sending ends the typing session: leaving the field focused keeps the IME
+                        // over the reply the user just asked for.
+                        focusManager.clearFocus()
+                        keyboard?.hide()
+                    }
+                },
+            )
+        }
 
-    hint?.let { message ->
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 92.dp)
-                    .background(palette.dateChip, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-            ) {
-                BasicText(
-                    text = message,
-                    style = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
-                )
+        thinkingOpen?.let { message ->
+            ThinkingDialog(
+                text = message.text,
+                time = timeOf(message.timestampMs),
+                onDismiss = { thinkingOpen = null },
+            )
+        }
+
+        selectedMessage?.let { message ->
+            MessageSelectSheet(
+                text = message.text,
+                onCopyAll = {
+                    copy("Pesan disalin", message.text)
+                    selectedMessage = null
+                },
+                onDismiss = { selectedMessage = null },
+            )
+        }
+
+        hint?.let { message ->
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                Box(
+                    modifier = Modifier
+                        .padding(bottom = 92.dp)
+                        .background(palette.dateChip, RoundedCornerShape(18.dp))
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                ) {
+                    BasicText(
+                        text = message,
+                        style = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
+                    )
+                }
             }
         }
-    }
     }
 }
 
@@ -378,10 +378,7 @@ fun ChatScreen(
  * when the final message lands, instead of blinking away and leaving a stale copy.
  */
 @Composable
-private fun AgentLiveRow(
-    state: ChatUiState,
-    awaitingReply: Boolean,
-) {
+private fun AgentLiveRow(state: ChatUiState, awaitingReply: Boolean) {
     var lastStreamed by remember { mutableStateOf("") }
     if (state.streamingText.isNotBlank()) lastStreamed = state.streamingText
     // Streaming text keeps the old fade-out. The bare typing indicator only exists while the
@@ -470,11 +467,7 @@ private fun ThinkingDialog(text: String, time: String, onDismiss: () -> Unit) {
  * copies exactly what is highlighted.
  */
 @Composable
-private fun MessageSelectSheet(
-    text: String,
-    onCopyAll: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+private fun MessageSelectSheet(text: String, onCopyAll: () -> Unit, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
     var value by remember(text) {
         mutableStateOf(TextFieldValue(text, selection = TextRange(0, text.length)))

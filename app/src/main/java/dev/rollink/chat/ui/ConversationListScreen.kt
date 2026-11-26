@@ -36,7 +36,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -238,12 +237,7 @@ fun ConversationListScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ConversationRow(
-    meta: ConversationMeta,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
+private fun ConversationRow(meta: ConversationMeta, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val palette = LocalPalette.current
     Row(
         modifier = Modifier
@@ -297,12 +291,7 @@ private fun ConversationRow(
 }
 
 @Composable
-private fun ConversationActions(
-    title: String,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+private fun ConversationActions(title: String, onRename: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
     Box(
         modifier = Modifier

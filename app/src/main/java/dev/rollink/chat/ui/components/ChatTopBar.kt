@@ -82,11 +82,7 @@ fun ChatTopBar(
 }
 
 @Composable
-private fun BarIcon(
-    drawableRes: Int,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
+private fun BarIcon(drawableRes: Int, contentDescription: String, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Box(
         modifier = Modifier

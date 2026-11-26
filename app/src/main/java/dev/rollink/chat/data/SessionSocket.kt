@@ -1,5 +1,6 @@
 package dev.rollink.chat.data
 
+import java.net.URI
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -10,7 +11,6 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import java.net.URI
 
 /**
  * One WebSocket run against /sockets/session/{conversation_id}. Credentials are sent
@@ -18,45 +18,42 @@ import java.net.URI
  */
 class SessionSocket(private val client: OkHttpClient, private val json: Json) {
 
-    suspend fun run(
-        url: String,
-        sessionKey: String,
-        onFrame: (JsonObject) -> Unit,
-    ): Int = suspendCancellableCoroutine { continuation ->
-        val request = Request.Builder().url(url).build()
-        val socket = client.newWebSocket(
-            request,
-            object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) {
-                    webSocket.send(
-                        json.encodeToString(
-                            JsonObject.serializer(),
-                            buildJsonObject {
-                                put("type", "auth")
-                                put("session_api_key", sessionKey)
-                            },
-                        ),
-                    )
-                }
-
-                override fun onMessage(webSocket: WebSocket, text: String) {
-                    val frame = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-                    if (frame != null) onFrame(frame)
-                }
-
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    if (continuation.isActive) continuation.resumeWith(Result.success(code))
-                }
-
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    if (continuation.isActive) {
-                        continuation.resumeWith(Result.success(response?.code?.let { -it } ?: -1))
+    suspend fun run(url: String, sessionKey: String, onFrame: (JsonObject) -> Unit): Int =
+        suspendCancellableCoroutine { continuation ->
+            val request = Request.Builder().url(url).build()
+            val socket = client.newWebSocket(
+                request,
+                object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        webSocket.send(
+                            json.encodeToString(
+                                JsonObject.serializer(),
+                                buildJsonObject {
+                                    put("type", "auth")
+                                    put("session_api_key", sessionKey)
+                                },
+                            ),
+                        )
                     }
-                }
-            },
-        )
-        continuation.invokeOnCancellation { socket.close(1000, "client cancelled") }
-    }
+
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        val frame = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                        if (frame != null) onFrame(frame)
+                    }
+
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                        if (continuation.isActive) continuation.resumeWith(Result.success(code))
+                    }
+
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                        if (continuation.isActive) {
+                            continuation.resumeWith(Result.success(response?.code?.let { -it } ?: -1))
+                        }
+                    }
+                },
+            )
+            continuation.invokeOnCancellation { socket.close(1000, "client cancelled") }
+        }
 
     companion object {
         /**

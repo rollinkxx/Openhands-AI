@@ -25,12 +25,7 @@ import androidx.compose.ui.unit.sp
 import dev.rollink.chat.ui.LocalPalette
 
 @Composable
-fun PrimaryButton(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
+fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val palette = LocalPalette.current
     Box(
         modifier = modifier
@@ -55,12 +50,7 @@ fun PrimaryButton(
 }
 
 @Composable
-fun TextAction(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    color: Color? = null,
-) {
+fun TextAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color? = null) {
     val palette = LocalPalette.current
     Box(
         modifier = modifier

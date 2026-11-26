@@ -8,14 +8,12 @@ import dev.rollink.chat.data.EventStore
 import dev.rollink.chat.data.SecretBox
 import dev.rollink.chat.data.SessionSocket
 import dev.rollink.chat.data.TokenStore
-import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,7 +21,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -31,8 +28,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,13 +41,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.util.Collections
-import java.util.concurrent.atomic.AtomicInteger
 
 private class MemorySecretBox : SecretBox {
     override fun seal(plain: String): String = "sealed:$plain"
-    override fun open(sealed: String): String? =
-        sealed.removePrefix("sealed:").takeIf { sealed.startsWith("sealed:") }
+    override fun open(sealed: String): String? = sealed.removePrefix("sealed:").takeIf { sealed.startsWith("sealed:") }
 }
 
 /**
@@ -863,11 +858,9 @@ class ConversationRepositoryTest {
         assertTrue(repo.state.value.banner?.contains("sesi baru") == true)
     }
 
-    private fun sentCount(): Int =
-        repo.state.value.messages.count { it.mine && it.state == SendState.SENT }
+    private fun sentCount(): Int = repo.state.value.messages.count { it.mine && it.state == SendState.SENT }
 
-    private fun startRequests(): Int =
-        api.calls.count { it == "POST /api/v1/app-conversations" }
+    private fun startRequests(): Int = api.calls.count { it == "POST /api/v1/app-conversations" }
 
     @Test
     fun `switching conversation shows the new history and never the old one`() {

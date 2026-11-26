@@ -1,7 +1,8 @@
 package dev.rollink.chat.data
 
-import kotlinx.coroutines.Dispatchers
 import dev.rollink.chat.util.Logx
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -11,7 +12,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.concurrent.TimeUnit
 
 class ApiClient(
     baseUrl: String = DEFAULT_BASE_URL,
@@ -28,10 +28,7 @@ class ApiClient(
             json.decodeFromString<List<AppConversation?>>(it)
         }
 
-    suspend fun startConversation(
-        token: String,
-        body: StartConversationRequest,
-    ): ApiResult<StartTask> =
+    suspend fun startConversation(token: String, body: StartConversationRequest): ApiResult<StartTask> =
         request(post("/api/v1/app-conversations", token, json.encodeToString(body))) {
             json.decodeFromString<StartTask>(it)
         }
@@ -68,11 +65,7 @@ class ApiClient(
             json.decodeFromString<List<StartTask?>>(it)
         }
 
-    suspend fun sendMessage(
-        token: String,
-        conversationId: String,
-        text: String,
-    ): ApiResult<SendMessageResponse> {
+    suspend fun sendMessage(token: String, conversationId: String, text: String): ApiResult<SendMessageResponse> {
         val body = SendMessageRequest(content = listOf(TextPart(text = text)))
         return request(
             post(
@@ -129,21 +122,19 @@ class ApiClient(
             execute(Request.Builder().url(url(path, query)).auth(token).get().build())
         }
 
-    private fun delete(path: String, token: String): suspend () -> ApiResult<String> =
-        {
-            execute(Request.Builder().url(url(path)).auth(token).delete().build())
-        }
+    private fun delete(path: String, token: String): suspend () -> ApiResult<String> = {
+        execute(Request.Builder().url(url(path)).auth(token).delete().build())
+    }
 
-    private fun post(path: String, token: String, body: String): suspend () -> ApiResult<String> =
-        {
-            execute(
-                Request.Builder()
-                    .url(url(path))
-                    .auth(token)
-                    .post(body.toRequestBody(JSON_MEDIA))
-                    .build(),
-            )
-        }
+    private fun post(path: String, token: String, body: String): suspend () -> ApiResult<String> = {
+        execute(
+            Request.Builder()
+                .url(url(path))
+                .auth(token)
+                .post(body.toRequestBody(JSON_MEDIA))
+                .build(),
+        )
+    }
 
     private fun url(path: String, query: Array<out Pair<String, String>> = emptyArray()): HttpUrl {
         val builder = base.newBuilder()
@@ -152,8 +143,7 @@ class ApiClient(
         return builder.build()
     }
 
-    private fun Request.Builder.auth(token: String): Request.Builder =
-        header("Authorization", "Bearer $token")
+    private fun Request.Builder.auth(token: String): Request.Builder = header("Authorization", "Bearer $token")
 
     private suspend fun execute(request: Request): ApiResult<String> = withContext(Dispatchers.IO) {
         try {

@@ -34,6 +34,15 @@ jobs:
       - name: Lint
         run: ./gradlew --no-daemon --stacktrace lintDebug
 
+      - name: Code style (ktlint)
+        run: ./gradlew --no-daemon --stacktrace ktlintCheck
+
+      - name: Static analysis (detekt)
+        run: ./gradlew --no-daemon --stacktrace detekt
+
+      - name: Coverage report and gate
+        run: ./gradlew --no-daemon --stacktrace koverXmlReportDebug koverVerifyDebug
+
       - name: Assemble debug APK
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
@@ -45,6 +54,9 @@ jobs:
           path: |
             app/build/reports/tests/**
             app/build/reports/lint-results-debug.html
+            app/build/reports/kover/**
+            app/build/reports/detekt/**
+            app/build/reports/ktlint/**
           retention-days: 14
 
       - name: Upload debug APK

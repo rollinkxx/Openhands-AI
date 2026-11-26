@@ -1,14 +1,13 @@
 package dev.rollink.chat.data
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * Maps agent-server events (identical shape over REST and WebSocket) to what the
@@ -60,8 +59,11 @@ object EventMapper {
                     else -> {
                         // Older payloads carry the text only in the top-level field.
                         val fallback = event.str("message").orEmpty().trim()
-                        if (fallback.isEmpty()) Mapped.Ignored
-                        else Mapped.Message(id, fallback, event.str("source") == "user", timestamp)
+                        if (fallback.isEmpty()) {
+                            Mapped.Ignored
+                        } else {
+                            Mapped.Message(id, fallback, event.str("source") == "user", timestamp)
+                        }
                     }
                 }
             }
@@ -80,8 +82,7 @@ object EventMapper {
         }
     }
 
-    fun messageText(event: JsonObject): String =
-        contentText(event).ifBlank { event.str("message").orEmpty() }.trim()
+    fun messageText(event: JsonObject): String = contentText(event).ifBlank { event.str("message").orEmpty() }.trim()
 
     /** Visible text only: reasoning parts are not part of the answer. */
     private fun contentText(event: JsonObject): String {

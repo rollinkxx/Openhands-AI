@@ -5,9 +5,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -116,12 +116,7 @@ fun MessageBubble(
  * whole text. It is deliberately quieter than a bubble — it is not a reply.
  */
 @Composable
-fun ThinkingRow(
-    text: String,
-    time: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun ThinkingRow(text: String, time: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     Row(
         modifier = modifier
@@ -182,10 +177,7 @@ fun ActivityChip(label: String, count: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun TypingBubble(
-    label: String? = null,
-    modifier: Modifier = Modifier,
-) {
+fun TypingBubble(label: String? = null, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     val transition = rememberInfiniteTransition(label = "typing")
     Row(
@@ -243,7 +235,10 @@ fun StreamingBubble(text: String, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .widthIn(max = 320.dp)
-                .background(palette.bubbleIn, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 2.dp, bottomEnd = 8.dp))
+                .background(
+                    palette.bubbleIn,
+                    RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 2.dp, bottomEnd = 8.dp),
+                )
                 .padding(horizontal = 10.dp, vertical = 7.dp),
         ) {
             BasicText(

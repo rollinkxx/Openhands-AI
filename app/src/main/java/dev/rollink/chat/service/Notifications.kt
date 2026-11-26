@@ -83,8 +83,7 @@ class Notifications(private val context: Context) {
 
     /** Called when the app is back in front: the reply is visible in the chat now. */
     /** Notification id for a conversation: one shade entry per chat instead of one shared. */
-    fun replyId(conversationId: String?): Int =
-        REPLY_ID + (conversationId?.hashCode() ?: 0).and(0x0FFFFFFF)
+    fun replyId(conversationId: String?): Int = REPLY_ID + (conversationId?.hashCode() ?: 0).and(0x0FFFFFFF)
 
     fun cancelReply() {
         val manager = context.getSystemService(NotificationManager::class.java)

@@ -4,12 +4,13 @@ import android.content.Context
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
-import dev.rollink.chat.domain.EchoRules
 import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.domain.EchoRules
 import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,13 +29,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import java.util.UUID
 
 /**
  * Owns the account's conversations. All of them run on one sandbox (the first start
@@ -52,10 +50,12 @@ class ConversationRepository(
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val memoryLock = Mutex()
+
     /** Latest switch position the user asked for; a single worker drains it in order. */
     @Volatile
     private var memoryTarget: Boolean? = null
     private val sendMutex = Mutex()
+
     /** Held from the moment a send is accepted until its delivery finished. */
     private val sendGate = java.util.concurrent.atomic.AtomicBoolean(false)
     private val activateMutex = Mutex()
@@ -77,6 +77,7 @@ class ConversationRepository(
     private var conversation: AppConversation? = null
     private var lastSeq: Long = 0
     private var lastServerTs: Long = 0
+
     /** Cursor change not yet on disk: one write per page instead of one per event. */
     private var cursorPersistPending = false
     private var metaPersistJob: Job? = null
@@ -85,11 +86,13 @@ class ConversationRepository(
     private var historyLimit = HISTORY_PAGE_SIZE
 
     private val streaming = StringBuilder()
+
     /** Content fingerprints already shown, so a second copy of a message is dropped. */
     private val seenMessages = HashSet<String>()
 
     /** Text sent from this device and when, so its echoes are recognised whatever their label. */
     private val recentOutgoing = HashMap<String, Long>()
+
     /** Texts whose echo was already accepted; a second copy of the same echo is dropped. */
     private val echoAccepted = HashSet<String>()
     private val echoLock = Any()
@@ -97,6 +100,7 @@ class ConversationRepository(
 
     private var socketJob: Job? = null
     private var draftSaveJob: Job? = null
+
     /** Draft waiting for its debounce: (conversation id, text). */
     private var pendingDraft: Pair<String, String>? = null
     private var pollJob: Job? = null
@@ -666,11 +670,7 @@ class ConversationRepository(
      * Switching conversations is serialised: two overlapping activations used to fight
      * over the shared active conversation and show the wrong history.
      */
-    private suspend fun activate(
-        current: TokenStore.Profile,
-        meta: ConversationMeta,
-        open: Boolean = true,
-    ) {
+    private suspend fun activate(current: TokenStore.Profile, meta: ConversationMeta, open: Boolean = true) {
         val generation = activationGeneration.incrementAndGet()
         val updated = activateMutex.withLock {
             if (generation != activationGeneration.get()) return
@@ -925,7 +925,11 @@ class ConversationRepository(
                     // During a backfill the cursor only moves once the walk completes,
                     // otherwise an interrupted load would skip the older pages forever.
                     val added = ingestPage(
-                        result.value.items, store, conv.id, notify, advanceCursor = !backfill,
+                        result.value.items,
+                        store,
+                        conv.id,
+                        notify,
+                        advanceCursor = !backfill,
                     )
                     if (backfill) {
                         result.value.items.forEach { newest = maxOf(newest, eventTimestamp(it)) }
@@ -960,9 +964,8 @@ class ConversationRepository(
     }
 
     /** Same parser as the mapper: the server also emits naive UTC timestamps. */
-    private fun eventTimestamp(event: JsonObject): Long =
-        event["timestamp"]?.jsonPrimitive?.contentOrNull
-            ?.let(EventMapper::parseTimestamp) ?: 0L
+    private fun eventTimestamp(event: JsonObject): Long = event["timestamp"]?.jsonPrimitive?.contentOrNull
+        ?.let(EventMapper::parseTimestamp) ?: 0L
 
     /** Maps and stores one event; returns the message to show, or null if there is none. */
     private suspend fun ingest(
@@ -1417,8 +1420,7 @@ class ConversationRepository(
      * bubble and the echo would show every message twice, so the newest unconfirmed
      * local bubble with the same text is dropped.
      */
-    private fun fingerprint(message: ChatMessage): String =
-        "${message.mine}|${message.timestampMs}|${message.text}"
+    private fun fingerprint(message: ChatMessage): String = "${message.mine}|${message.timestampMs}|${message.text}"
 
     private fun rememberOutgoing(text: String) {
         val now = clock()
@@ -1481,8 +1483,15 @@ class ConversationRepository(
         updateProfile { current ->
             current.copy(
                 conversations = current.conversations.map { stored ->
-                    if (stored.id != meta.id) stored
-                    else if (row) stored.mergeRow(meta) else stored.copy(lastEventTs = maxOf(stored.lastEventTs, meta.lastEventTs))
+                    if (stored.id != meta.id) {
+                        stored
+                    } else if (row) {
+                        stored.mergeRow(
+                            meta,
+                        )
+                    } else {
+                        stored.copy(lastEventTs = maxOf(stored.lastEventTs, meta.lastEventTs))
+                    }
                 },
             )
         }
@@ -1512,17 +1521,23 @@ class ConversationRepository(
 
     private companion object {
         const val DEFAULT_TITLE = "Percakapan baru"
+
         /** How long an optimistic bubble can still be the echo of an incoming message. */
         const val ECHO_WINDOW_MS = 10 * 60 * 1000L
+
         /** How long a second copy of an already accepted echo is still the same message. */
         const val ECHO_COPY_WINDOW_MS = 2 * 60 * 1000L
+
         /** 100 events per page; 20 pages keeps a long conversation complete but bounded. */
         const val MAX_HISTORY_PAGES = 20
+
         /** Typing is saved after a pause, not on every keystroke. */
         const val DRAFT_SAVE_MS = 500L
         const val INCREMENTAL_PAGES = 5
+
         /** Messages shown per load; older ones stay on disk until asked for. */
         const val HISTORY_PAGE_SIZE = 1_500
+
         /** Debounce for list-row (title/preview/cursor) writes. */
         const val META_SAVE_MS = 1_200L
     }

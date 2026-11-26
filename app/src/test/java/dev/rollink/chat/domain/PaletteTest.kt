@@ -3,10 +3,9 @@ package dev.rollink.chat.domain
 import androidx.compose.ui.graphics.Color
 import dev.rollink.chat.ui.DarkPalette
 import dev.rollink.chat.ui.LightPalette
-import dev.rollink.chat.ui.Palette
+import kotlin.math.pow
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.pow
 
 /**
  * A divider that is lighter than the row background is invisible, which is what happened

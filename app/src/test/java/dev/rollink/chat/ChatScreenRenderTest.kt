@@ -6,34 +6,32 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
@@ -47,7 +45,8 @@ import dev.rollink.chat.ui.ConversationListScreen
 import dev.rollink.chat.ui.LightPalette
 import dev.rollink.chat.ui.RollinkTheme
 import dev.rollink.chat.ui.SettingsDialog
-import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,8 +56,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.io.FileOutputStream
 
 /**
  * Renders the real screens on the JVM (no device needed) and writes PNGs to
@@ -183,7 +180,18 @@ class ChatScreenRenderTest {
     @Test
     fun `composer is visible at the bottom of the chat`() {
         compose.setContent {
-            RollinkTheme { ChatScreen(state = chatState(), onSend = {}, onDraftChange = {}, onResend = {}, onOpenSettings = {}, onDismissBanner = {}, onStartFresh = {}, onBack = {}) }
+            RollinkTheme {
+                ChatScreen(
+                    state = chatState(),
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
         }
         compose.onNodeWithText("Ketik pesan").assertIsDisplayed()
         val root = compose.onRoot().fetchSemanticsNode()
@@ -203,7 +211,18 @@ class ChatScreenRenderTest {
     @Test
     fun `header shows the running state`() {
         compose.setContent {
-            RollinkTheme { ChatScreen(state = chatState(execution = "running"), onSend = {}, onDraftChange = {}, onResend = {}, onOpenSettings = {}, onDismissBanner = {}, onStartFresh = {}, onBack = {}) }
+            RollinkTheme {
+                ChatScreen(
+                    state = chatState(execution = "running"),
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
         }
         compose.onNodeWithText("berpikir…").assertIsDisplayed()
         shoot("chat-running")
@@ -297,7 +316,20 @@ class ChatScreenRenderTest {
 
     @Test
     fun `long press opens text selection and copies everything on demand`() {
-        compose.setContent { RollinkTheme { ChatScreen(state = chatState(), onBack = {}, onOpenSettings = {}, onSend = {}, onDraftChange = {}, onResend = {}, onDismissBanner = {}, onStartFresh = {}) } }
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = chatState(),
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
 
         compose.onNodeWithText("assalamu'alaikum").performTouchInput { longClick() }
 
@@ -314,7 +346,20 @@ class ChatScreenRenderTest {
 
     @Test
     fun `selection sheet closes without copying`() {
-        compose.setContent { RollinkTheme { ChatScreen(state = chatState(), onBack = {}, onOpenSettings = {}, onSend = {}, onDraftChange = {}, onResend = {}, onDismissBanner = {}, onStartFresh = {}) } }
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = chatState(),
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
 
         compose.onNodeWithText("assalamu'alaikum").performTouchInput { longClick() }
         compose.onNodeWithText("Tutup").performClick()
@@ -334,7 +379,8 @@ class ChatScreenRenderTest {
             RollinkTheme {
                 ChatScreen(
                     state = state.value,
-                    onSend = {}, onDraftChange = {},
+                    onSend = {},
+                    onDraftChange = {},
                     onResend = {},
                     onOpenSettings = {},
                     onDismissBanner = {},
@@ -390,7 +436,8 @@ class ChatScreenRenderTest {
             RollinkTheme {
                 ChatScreen(
                     state = chatState().copy(messages = many),
-                    onSend = {}, onDraftChange = {},
+                    onSend = {},
+                    onDraftChange = {},
                     onResend = {},
                     onOpenSettings = {},
                     onDismissBanner = {},
@@ -634,7 +681,8 @@ class ChatScreenRenderTest {
             RollinkTheme {
                 ChatScreen(
                     state = ChatUiState(phase = Phase.CHAT, messages = listOf(local, server)),
-                    onSend = {}, onDraftChange = {},
+                    onSend = {},
+                    onDraftChange = {},
                     onResend = {},
                     onOpenSettings = {},
                     onDismissBanner = {},
@@ -668,7 +716,8 @@ class ChatScreenRenderTest {
             RollinkTheme {
                 ChatScreen(
                     state = state,
-                    onSend = {}, onDraftChange = {},
+                    onSend = {},
+                    onDraftChange = {},
                     onResend = {},
                     onOpenSettings = {},
                     onDismissBanner = {},

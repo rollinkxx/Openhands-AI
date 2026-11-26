@@ -1,16 +1,12 @@
 package dev.rollink.chat.domain
 
-import dev.rollink.chat.domain.Connection
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class StatusTextTest {
 
-    private fun label(
-        streaming: Boolean = false,
-        execution: String? = null,
-        sandbox: String? = "RUNNING",
-    ) = statusLabel(streaming, execution, sandbox, "agen otonom")
+    private fun label(streaming: Boolean = false, execution: String? = null, sandbox: String? = "RUNNING") =
+        statusLabel(streaming, execution, sandbox, "agen otonom")
 
     @Test
     fun `a dead socket is not reported as offline while REST still works`() {
@@ -97,13 +93,23 @@ class StatusTextTest {
         assertEquals(
             "offline",
             statusLine(
-                false, "running", "RUNNING", "agen otonom", Connection.OFFLINE, restHealthy = false,
+                false,
+                "running",
+                "RUNNING",
+                "agen otonom",
+                Connection.OFFLINE,
+                restHealthy = false,
             ),
         )
         assertEquals(
             "offline",
             statusLine(
-                false, "idle", "RUNNING", "agen otonom", Connection.OFFLINE, restHealthy = false,
+                false,
+                "idle",
+                "RUNNING",
+                "agen otonom",
+                Connection.OFFLINE,
+                restHealthy = false,
             ),
         )
         assertEquals(

@@ -1,0 +1,23 @@
+# Built on detekt's default rule set. Only rules that fight this codebase's conventions are
+# tuned here; everything else stays at the default so the gate keeps catching new problems.
+complexity:
+  LongMethod:
+    threshold: 120
+  LongParameterList:
+    functionThreshold: 10
+    constructorThreshold: 10
+  TooManyFunctions:
+    thresholdInFiles: 30
+    thresholdInClasses: 30
+style:
+  MagicNumber:
+    ignoreAnnotated: ['Composable']
+  MaxLineLength:
+    maxLineLength: 120
+  ReturnCount:
+    max: 4
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][_A-Z0-9]*'

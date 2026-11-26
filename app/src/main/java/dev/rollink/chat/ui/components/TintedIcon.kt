@@ -8,12 +8,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.painter.Painter
 
 @Composable
-fun TintedIcon(
-    painter: Painter,
-    contentDescription: String?,
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
+fun TintedIcon(painter: Painter, contentDescription: String?, tint: Color, modifier: Modifier = Modifier) {
     Image(
         painter = painter,
         contentDescription = contentDescription,

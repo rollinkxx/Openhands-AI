@@ -71,8 +71,11 @@ fun CrashReportDialog(onDismiss: () -> Unit) {
                 )
             } else {
                 BasicText(
-                    text = if (count > 1) "$count laporan tersimpan, yang terbaru ditampilkan." else
-                        "Laporan terbaru:",
+                    text = if (count > 1) {
+                        "$count laporan tersimpan, yang terbaru ditampilkan."
+                    } else {
+                        "Laporan terbaru:"
+                    },
                     style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
                 )
                 Box(

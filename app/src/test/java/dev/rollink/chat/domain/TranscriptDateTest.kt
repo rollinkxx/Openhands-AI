@@ -2,12 +2,12 @@ package dev.rollink.chat.domain
 
 import dev.rollink.chat.ui.ChatRow
 import dev.rollink.chat.ui.transcriptDate
-import org.junit.Assert.assertEquals
-import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 class TranscriptDateTest {
 

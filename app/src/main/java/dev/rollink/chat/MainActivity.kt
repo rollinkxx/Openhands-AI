@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -83,10 +83,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(
-    pendingConversation: MutableState<String?> = mutableStateOf(null),
-    vm: ChatViewModel = viewModel(),
-) {
+private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(null), vm: ChatViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
 

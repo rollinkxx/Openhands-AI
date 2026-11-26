@@ -45,8 +45,10 @@ object Logx {
                     "$key=$value"
                 }
             }
-            if (error != null) append(" ! ").append(error.javaClass.simpleName).append(": ")
-                .append(error.message.orEmpty())
+            if (error != null) {
+                append(" ! ").append(error.javaClass.simpleName).append(": ")
+                    .append(error.message.orEmpty())
+            }
         }.let(Redact::text)
 
         synchronized(lock) {

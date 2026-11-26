@@ -39,11 +39,7 @@ import dev.rollink.chat.ui.components.PrimaryButton
 import dev.rollink.chat.ui.components.TextAction
 
 @Composable
-fun AuthScreen(
-    state: ChatUiState,
-    onLogin: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun AuthScreen(state: ChatUiState, onLogin: (String) -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     var token by rememberSaveable { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current

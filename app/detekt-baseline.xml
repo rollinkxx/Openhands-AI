@@ -1,0 +1,90 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ConversationRepository.kt$ConversationRepository$!force &amp;&amp; itemId != null &amp;&amp; streamingItemId != null &amp;&amp; streamingItemId != itemId</ID>
+    <ID>ComplexCondition:ConversationRepository.kt$ConversationRepository$meta.customTitle == null &amp;&amp; meta.title == DEFAULT_TITLE &amp;&amp; message.mine &amp;&amp; message.text.isNotBlank()</ID>
+    <ID>CyclomaticComplexMethod:ChatScreen.kt$@Composable fun ChatScreen( state: ChatUiState, onSend: (String) -> Unit, onDraftChange: (String) -> Unit, onResend: (String) -> Unit, onOpenSettings: () -> Unit, onDismissBanner: () -> Unit, onStartFresh: () -> Unit, onBack: () -> Unit, onLoadOlder: () -> Unit = {}, modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState(), )</ID>
+    <ID>CyclomaticComplexMethod:ConversationRepository.kt$ConversationRepository$fun login(rawToken: String)</ID>
+    <ID>CyclomaticComplexMethod:ConversationRepository.kt$ConversationRepository$private fun startPolling()</ID>
+    <ID>CyclomaticComplexMethod:ConversationRepository.kt$ConversationRepository$private fun startStream()</ID>
+    <ID>CyclomaticComplexMethod:ConversationRepository.kt$ConversationRepository$private suspend fun deliver(current: TokenStore.Profile, message: ChatMessage)</ID>
+    <ID>CyclomaticComplexMethod:ConversationRepository.kt$ConversationRepository$private suspend fun ingest( event: JsonObject, store: EventStore, convId: String, notify: Boolean, advanceCursor: Boolean = true, ): ChatMessage?</ID>
+    <ID>CyclomaticComplexMethod:ConversationRepository.kt$ConversationRepository$private suspend fun processFrame(frame: JsonObject)</ID>
+    <ID>CyclomaticComplexMethod:ConversationRepository.kt$ConversationRepository$private suspend fun syncEvents(current: TokenStore.Profile, conv: AppConversation, notify: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:ConversationRepositoryTest.kt$FakeAgentApi$override fun dispatch(request: RecordedRequest): MockResponse</ID>
+    <ID>CyclomaticComplexMethod:EventMapper.kt$EventMapper$fun map(event: JsonObject, fallbackTs: Long = System.currentTimeMillis()): Mapped</ID>
+    <ID>LargeClass:ChatScreenRenderTest.kt$ChatScreenRenderTest</ID>
+    <ID>LargeClass:ConversationRepository.kt$ConversationRepository</ID>
+    <ID>LargeClass:ConversationRepositoryTest.kt$ConversationRepositoryTest</ID>
+    <ID>LongMethod:ChatScreen.kt$@Composable fun ChatScreen( state: ChatUiState, onSend: (String) -> Unit, onDraftChange: (String) -> Unit, onResend: (String) -> Unit, onOpenSettings: () -> Unit, onDismissBanner: () -> Unit, onStartFresh: () -> Unit, onBack: () -> Unit, onLoadOlder: () -> Unit = {}, modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState(), )</ID>
+    <ID>LongMethod:ConversationListScreen.kt$@Composable fun ConversationListScreen( state: ChatUiState, onOpen: (String) -> Unit, onNew: () -> Unit, onDelete: (String) -> Unit, onRename: (String, String) -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>LongParameterList:ChatScreen.kt$( state: ChatUiState, onSend: (String) -> Unit, onDraftChange: (String) -> Unit, onResend: (String) -> Unit, onOpenSettings: () -> Unit, onDismissBanner: () -> Unit, onStartFresh: () -> Unit, onBack: () -> Unit, onLoadOlder: () -> Unit = {}, modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState(), )</ID>
+    <ID>LoopWithTooManyJumpStatements:ConversationRepository.kt$ConversationRepository$while</ID>
+    <ID>MagicNumber:ApiClient.kt$ApiClient$400</ID>
+    <ID>MagicNumber:ApiClient.kt$ApiClient$401</ID>
+    <ID>MagicNumber:ApiClient.kt$ApiClient.Companion$15</ID>
+    <ID>MagicNumber:ApiClient.kt$ApiClient.Companion$45</ID>
+    <ID>MagicNumber:ApiClient.kt$ApiClient.Companion$60</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$1000</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$10_000</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$1500</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$15_000L</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$16_000L</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$1_000L</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$20</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$20_000</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$3</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$3_000</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$4</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$40</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$4001</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$4004</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$409</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$410</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$60</ID>
+    <ID>MagicNumber:ConversationRepository.kt$ConversationRepository$80</ID>
+    <ID>MagicNumber:Crypto.kt$Crypto$256</ID>
+    <ID>MagicNumber:Notifications.kt$Notifications$0x0FFFFFFF</ID>
+    <ID>MagicNumber:Notifications.kt$Notifications$240</ID>
+    <ID>MagicNumber:Palette.kt$0x66000000</ID>
+    <ID>MagicNumber:Palette.kt$0x99000000</ID>
+    <ID>MagicNumber:Palette.kt$0xFF005C4B</ID>
+    <ID>MagicNumber:Palette.kt$0xFF008069</ID>
+    <ID>MagicNumber:Palette.kt$0xFF0B141A</ID>
+    <ID>MagicNumber:Palette.kt$0xFF111B21</ID>
+    <ID>MagicNumber:Palette.kt$0xFF182229</ID>
+    <ID>MagicNumber:Palette.kt$0xFF1F2C34</ID>
+    <ID>MagicNumber:Palette.kt$0xFF202C33</ID>
+    <ID>MagicNumber:Palette.kt$0xFF2A3942</ID>
+    <ID>MagicNumber:Palette.kt$0xFF53BDEB</ID>
+    <ID>MagicNumber:Palette.kt$0xFF54656F</ID>
+    <ID>MagicNumber:Palette.kt$0xFF667781</ID>
+    <ID>MagicNumber:Palette.kt$0xFF8696A0</ID>
+    <ID>MagicNumber:Palette.kt$0xFFC62828</ID>
+    <ID>MagicNumber:Palette.kt$0xFFCFC7B9</ID>
+    <ID>MagicNumber:Palette.kt$0xFFD9FDD3</ID>
+    <ID>MagicNumber:Palette.kt$0xFFE9EDEF</ID>
+    <ID>MagicNumber:Palette.kt$0xFFEFEAE2</ID>
+    <ID>MagicNumber:Palette.kt$0xFFFF8A80</ID>
+    <ID>MagicNumber:Palette.kt$0xFFFFFFFF</ID>
+    <ID>MagicNumber:SessionSocket.kt$SessionSocket$1000</ID>
+    <ID>MagicNumber:SyncWorker.kt$SyncWorker.Companion$15</ID>
+    <ID>MatchingDeclarationName:ChatScreen.kt$ChatRow</ID>
+    <ID>NestedBlockDepth:ConversationRepository.kt$ConversationRepository$private suspend fun deliver(current: TokenStore.Profile, message: ChatMessage)</ID>
+    <ID>NestedBlockDepth:ConversationRepository.kt$ConversationRepository$private suspend fun syncEvents(current: TokenStore.Profile, conv: AppConversation, notify: Boolean = false)</ID>
+    <ID>NestedBlockDepth:ConversationRepositoryTest.kt$FakeAgentApi$override fun dispatch(request: RecordedRequest): MockResponse</ID>
+    <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun activate(current: TokenStore.Profile, meta: ConversationMeta, open: Boolean = true)</ID>
+    <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun deliver(current: TokenStore.Profile, message: ChatMessage)</ID>
+    <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun ingest( event: JsonObject, store: EventStore, convId: String, notify: Boolean, advanceCursor: Boolean = true, ): ChatMessage?</ID>
+    <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun resumeSandbox(current: TokenStore.Profile, conv: AppConversation): AppConversation</ID>
+    <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun syncEvents(current: TokenStore.Profile, conv: AppConversation, notify: Boolean = false)</ID>
+    <ID>ReturnCount:EventMapper.kt$EventMapper$fun parseTimestamp(raw: String): Long?</ID>
+    <ID>SpreadOperator:ApiClient.kt$ApiClient$("/api/v1/app-conversations/search", token, *params.toTypedArray())</ID>
+    <ID>SpreadOperator:ApiClient.kt$ApiClient$("/api/v1/conversation/$conversationId/events/search", token, *params.toTypedArray())</ID>
+    <ID>TooGenericExceptionCaught:ApiClient.kt$ApiClient$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ConversationRepository.kt$ConversationRepository$t: Throwable</ID>
+    <ID>TooManyFunctions:ConversationRepository.kt$ConversationRepository</ID>
+    <ID>UnusedParameter:ChatScreen.kt$index: Int</ID>
+  </CurrentIssues>
+</SmellBaseline>

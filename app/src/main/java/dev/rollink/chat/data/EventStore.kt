@@ -3,13 +3,13 @@ package dev.rollink.chat.data
 import android.content.Context
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.EchoRules
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
-import java.io.File
 
 /**
  * Append-only JSONL log per conversation. Later lines with the same id override
@@ -126,8 +126,7 @@ class EventStore(context: Context, private val conversationId: String) {
         file.appendText(json.encodeToString(message) + "\n")
     }
 
-    private fun headerLine(): String =
-        json.encodeToString(Header(conversationId = conversationId)) + "\n"
+    private fun headerLine(): String = json.encodeToString(Header(conversationId = conversationId)) + "\n"
 
     private suspend fun rewrite() = withContext(Dispatchers.IO) {
         dir.mkdirs()
