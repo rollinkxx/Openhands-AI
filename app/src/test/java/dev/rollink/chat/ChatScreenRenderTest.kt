@@ -512,7 +512,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `agent activity is not listed in the transcript`() {
+    fun `agent activity is summarised in one chip instead of a bubble`() {
         val state = chatState().copy(
             messages = chatState().messages + ChatMessage(
                 id = "a1",
@@ -537,7 +537,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText("membaca berkas").assertDoesNotExist()
+        compose.onNodeWithTag("activity-chip").assertIsDisplayed()
+        compose.onNodeWithText("1 aktivitas · membaca berkas").assertIsDisplayed()
     }
 
     @Test
@@ -696,7 +697,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `agent reasoning is shown short in the transcript and opens in full when tapped`() {
+    fun `activity chip replaces reasoning and opens the activity list when tapped`() {
         val reasoning = "All committed, working tree clean. Now the final report. Must include " +
             "the outstanding tasks, the forensic findings and the emulator evidence."
         val state = chatState().copy(
@@ -707,7 +708,109 @@ class ChatScreenRenderTest {
                     "t1",
                     reasoning,
                     mine = false,
+                    timestampMs = now + 60_000,
+                    kind = MessageKind.THINKING,
+                ),
+                ChatMessage(
+                    "a1",
+                    "membaca berkas",
+                    mine = false,
                     timestampMs = now + 120_000,
+                    kind = MessageKind.ACTIVITY,
+                ),
+                ChatMessage(
+                    "a2",
+                    "menjalankan tes",
+                    mine = false,
+                    timestampMs = now + 180_000,
+                    kind = MessageKind.ACTIVITY,
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        // Reasoning stays in the store but is not part of the transcript any more.
+        compose.onNodeWithText("Thinking", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Penalaran agen").assertDoesNotExist()
+
+        // One chip summarises the run, and it names the newest action.
+        compose.onNodeWithText("2 aktivitas", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("membaca berkas", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithTag("activity-chip").assertIsDisplayed().performClick()
+
+        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertIsDisplayed()
+        compose.onNodeWithText("membaca berkas", substring = true).assertIsDisplayed()
+        compose.onAllNodesWithText("menjalankan tes", substring = true).assertCountEquals(2)
+
+        compose.onNodeWithText("Tutup").performClick()
+        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertDoesNotExist()
+        compose.onNodeWithText("membaca berkas", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("2 aktivitas", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a visible activity chip is the only working indicator`() {
+        val state = chatState().copy(
+            streamingActive = true,
+            sending = false,
+            messages = listOf(
+                ChatMessage("m1", "kerjakan", mine = true, timestampMs = now),
+                ChatMessage(
+                    "a1",
+                    "membaca berkas",
+                    mine = false,
+                    timestampMs = now + 60_000,
+                    kind = MessageKind.ACTIVITY,
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("activity-chip").assertIsDisplayed()
+        compose.onNodeWithTag("agent-typing").assertDoesNotExist()
+    }
+
+    @Test
+    fun `hidden reasoning does not count as the agent reply`() {
+        val reasoning = "Saya perlu memeriksa dua berkas dulu."
+        val state = chatState().copy(
+            streamingActive = true,
+            sending = false,
+            messages = listOf(
+                ChatMessage("m1", "kerjakan", mine = true, timestampMs = now),
+                ChatMessage(
+                    "t1",
+                    reasoning,
+                    mine = false,
+                    timestampMs = now + 60_000,
                     kind = MessageKind.THINKING,
                 ),
             ),
@@ -727,23 +830,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        // The old "what is the agent doing" dialog is gone for good.
-        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertDoesNotExist()
-        compose.onNodeWithText("Penalaran agen").assertDoesNotExist()
-
-        compose.onNodeWithText("Thinking", substring = true).assertIsDisplayed()
-        // Only the short row so far.
-        compose.onAllNodesWithText(reasoning, substring = true).assertCountEquals(1)
-
-        compose.onNodeWithText(reasoning, substring = true).performClick()
-
-        // The dialog carries the whole text next to the row it came from.
-        compose.onNodeWithText("Penalaran agen").assertIsDisplayed()
-        compose.onAllNodesWithText(reasoning, substring = true).assertCountEquals(2)
-
-        compose.onNodeWithText("Tutup").performClick()
-        compose.onNodeWithText("Penalaran agen").assertDoesNotExist()
-        compose.onAllNodesWithText(reasoning, substring = true).assertCountEquals(1)
+        compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("agent-typing").assertIsDisplayed()
     }
 
     @Test

@@ -26,7 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,39 +118,34 @@ fun MessageBubble(
 }
 
 /**
- * The agent's reasoning, kept short in the transcript: three lines, then a tap opens the
- * whole text. It is deliberately quieter than a bubble — it is not a reply.
+ * One run of tool calls, summarised in a single row. The visual pill stays small, but the
+ * clickable target is 48dp so it is reachable with a thumb.
  */
 @Composable
-fun ThinkingRow(text: String, time: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ActivityChip(label: String, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
+    val text = pluralStringResource(R.plurals.activity_chip, count, count, label)
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("activity-chip")
             .padding(horizontal = 10.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .widthIn(max = 320.dp)
+                .widthIn(max = 300.dp)
                 .background(palette.dateChip, RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             BasicText(
-                text = stringResource(R.string.bubble_thinking, time),
-                style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
-            )
-            BasicText(
                 text = text,
-                modifier = Modifier.padding(top = 2.dp),
-                maxLines = 3,
+                style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = TextStyle(
-                    color = palette.textPrimary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                ),
             )
         }
     }

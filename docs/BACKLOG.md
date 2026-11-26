@@ -4,12 +4,11 @@ Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada b
 
 ## Menunggu keputusan pemilik
 
-1. **Visibilitas repo rilis**: repo `rollinkxx/Openhands-AI` masih privat, jadi tautan
-   GitHub meminta login. Perlu keputusan untuk menjadikannya publik.
-2. **Konfirmasi unduhan di perangkat**: APK besar (~1,6 MB) belum ada layar konfirmasi
-   sebelum mengunduh.
-3. **Tampilan penalaran**: dipilih "tiga baris + dialog" pada 0.4.4. Bila setelah dipakai
-   terasa terlalu panjang/pendek, jumlah baris tinggal diubah di `ThinkingRow`.
+1. **Visibilitas repo rilis**: tetap **privat** (keputusan pemilik 2026-11-24). Tautan
+   GitHub memang meminta login; APK dibagikan lewat mirror.
+2. **Konfirmasi unduhan di perangkat**: **tidak perlu** (keputusan pemilik 2026-11-24).
+3. **Tampilan penalaran**: ✅ diganti chip aktivitas pada 0.4.5. Penalaran tidak ditampilkan;
+   aktivitas alat diringkas dan bisa dibuka lewat chip. Menunggu hasil uji pemilik.
 
 ## Peningatan mutu (bukan bug)
 

@@ -3,17 +3,18 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Package: `dev.rollink.chat` · versi **0.4.4** (versionCode 22)
+- Package: `dev.rollink.chat` · versi **0.4.5** (versionCode 23)
 - minSdk 26 (Android 8.0), targetSdk 35
-- - **Unduhan resmi:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.4.4/agentic-ai-0.4.4.apk
-  (rilis `agentic-ai-v0.4.4` di repo `rollinkxx/Openhands-AI`; repo privat → perlu login GitHub)
-- **Mirror tanpa login:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.4.4.apk (hidup selama sesi sandbox; lihat § Unduhan)
-- Ukuran: **1,23 MB**
+- **APK uji 0.4.5:** https://work-1-befhdlonbaczodto.prod-runtime.all-hands.dev/agentic-ai-0.4.5.apk
+  (tanpa login; hidup selama sesi sandbox; lihat § Unduhan)
+- **Rilis resmi terakhir:** https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.4.4/agentic-ai-0.4.4.apk
+  (repo privat → perlu login GitHub)
+- Ukuran: **1,53 MiB** (1.605.151 byte)
 
 ## Pasang
 
 ```bash
-adb install -r dist/agentic-ai-0.3.2.apk
+adb install -r dist/agentic-ai-0.4.5.apk
 ```
 
 Atau salin APK ke HP lalu buka (izinkan "install unknown apps" untuk file manager).
@@ -90,7 +91,7 @@ APK release ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
 Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
 `HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
-SHA-256 `dist/agentic-ai-0.4.4.apk`: `6b609a78fd2263777b93e75f7d4c4e1691eba425ce240462ff3b51902b4ea2eb`.
+SHA-256 `dist/agentic-ai-0.4.5.apk`: `43823d0b9352b0b927a5303108d3ea9ce7ec4b2a79b0f7b241d5a87336529a62`.
 
 ## Batasan yang diketahui
 
@@ -108,6 +109,13 @@ SHA-256 `dist/agentic-ai-0.4.4.apk`: `6b609a78fd2263777b93e75f7d4c4e1691eba425ce
 - Pemuatan awal mengambil 60 event terbaru; belum ada infinite scroll ke riwayat lama.
 
 ## Riwayat perbaikan
+**0.4.5** — penalaran agen tidak lagi tampil di transkrip. Aktivitas alat diringkas menjadi
+satu chip `N aktivitas · ringkasan`; ketuk untuk melihat delapan aktivitas terakhir. Penalaran
+tetap disimpan untuk diagnostik, tetapi tidak dihitung sebagai balasan dan tidak memunculkan
+indikator kedua. Chip memakai target sentuh 48dp dan teksnya berasal dari resource.
+Bukti: 166 tes unit (0 gagal), lint 0 error, APK ter-sign v2 + zipalign, dipasang dan
+dijalankan di emulator API 34 tanpa `FATAL` dari proses aplikasi.
+
 **0.4.4** — penalaran agen ("Thinking") tampil tiga baris di transkrip, ketuk untuk membaca
 seluruhnya; dialog "Apa yang sedang dilakukan agen" dihapus. Rincian: `docs/AUDIT-2026-11-26.md`.
 

@@ -17,6 +17,7 @@ import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
 import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
@@ -47,6 +48,13 @@ class AccessibilityTest {
         messages = listOf(
             ChatMessage("m1", "assalamu'alaikum", mine = true, timestampMs = now, state = SendState.SENT),
             ChatMessage("m2", "Wa'alaikumussalam.", mine = false, timestampMs = now + 60_000),
+            ChatMessage(
+                "a1",
+                "membaca berkas",
+                mine = false,
+                timestampMs = now + 90_000,
+                kind = MessageKind.ACTIVITY,
+            ),
         ),
         connection = Connection.LIVE,
         subtitle = "agen otonom",

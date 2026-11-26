@@ -54,13 +54,13 @@ import dev.rollink.chat.domain.EchoRules
 import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.domain.statusLine
+import dev.rollink.chat.ui.components.ActivityChip
 import dev.rollink.chat.ui.components.ChatComposer
 import dev.rollink.chat.ui.components.ChatTopBar
 import dev.rollink.chat.ui.components.DateChip
 import dev.rollink.chat.ui.components.MessageBubble
 import dev.rollink.chat.ui.components.StreamingBubble
 import dev.rollink.chat.ui.components.TextAction
-import dev.rollink.chat.ui.components.ThinkingRow
 import dev.rollink.chat.ui.components.TypingBubble
 import java.time.Instant
 import java.time.ZoneId
@@ -71,13 +71,18 @@ import kotlinx.coroutines.flow.drop
 internal sealed interface ChatRow {
     data class Bubble(val message: ChatMessage) : ChatRow
 
-    /** The agent's reasoning, drawn as a short note that opens in full when tapped. */
-    data class Thinking(val message: ChatMessage) : ChatRow
+    /** Consecutive tool calls, drawn as one chip that opens the full list when tapped. */
+    data class Activities(val messages: List<ChatMessage>) : ChatRow
 }
 
 internal fun ChatRow.chatMessage(): ChatMessage = when (this) {
     is ChatRow.Bubble -> message
-    is ChatRow.Thinking -> message
+    is ChatRow.Activities -> messages.first()
+}
+
+internal fun ChatRow.key(): String = when (this) {
+    is ChatRow.Bubble -> message.id
+    is ChatRow.Activities -> "activities-${messages.first().id}"
 }
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH.mm")
@@ -107,13 +112,28 @@ internal fun transcriptDate(rows: List<ChatRow>, state: ChatUiState): String {
 /** Same rule as the repository, so the screen cannot hide a message the store kept. */
 internal fun buildRows(state: ChatUiState): List<ChatRow> {
     val echoed = EchoRules.staleLocalCopies(state.messages).mapTo(HashSet()) { it.id }
-    // Tool calls stay in the stored transcript but are not rows: the reasoning note and the
-    // live indicator already say what the agent is doing.
-    return state.messages
-        .filterNot { it.id in echoed || it.kind == MessageKind.ACTIVITY }
-        .map {
-            if (it.kind == MessageKind.THINKING) ChatRow.Thinking(it) else ChatRow.Bubble(it)
+    val rows = ArrayList<ChatRow>()
+    val activityRun = ArrayList<ChatMessage>()
+
+    fun flushActivities() {
+        if (activityRun.isNotEmpty()) {
+            rows += ChatRow.Activities(activityRun.toList())
+            activityRun.clear()
         }
+    }
+
+    state.messages.forEach { message ->
+        // Reasoning is stored for diagnostics but is not part of the transcript.
+        if (message.id in echoed || message.kind == MessageKind.THINKING) return@forEach
+        if (message.kind == MessageKind.ACTIVITY) {
+            activityRun += message
+        } else {
+            flushActivities()
+            rows += ChatRow.Bubble(message)
+        }
+    }
+    flushActivities()
+    return rows
 }
 
 @Composable
@@ -203,7 +223,7 @@ fun ChatScreen(
         loadingHistory = state.loadingHistory,
         restHealthy = state.restHealthy,
     )
-    var thinkingOpen by remember { mutableStateOf<ChatMessage?>(null) }
+    var activityOpen by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(palette.background)) {
@@ -287,12 +307,14 @@ fun ChatScreen(
                                 )
                             }
                         }
-                        items(rows.size, key = { index -> keyOf(rows[index], index) }) { index ->
+                        items(rows.size, key = { index -> keyOf(rows[index]) }) { index ->
                             when (val row = rows[index]) {
-                                is ChatRow.Thinking -> ThinkingRow(
-                                    text = row.message.text,
-                                    time = timeOf(row.message.timestampMs),
-                                    onClick = { thinkingOpen = row.message },
+                                is ChatRow.Activities -> ActivityChip(
+                                    label = row.messages.lastOrNull()?.text
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?: stringResource(R.string.activity_fallback),
+                                    count = row.messages.size,
+                                    onClick = { activityOpen = true },
                                 )
                                 is ChatRow.Bubble -> MessageBubble(
                                     text = row.message.text,
@@ -314,9 +336,13 @@ fun ChatScreen(
                     AgentLiveRow(
                         state = state,
                         // Once the agent has answered the last message there is nothing to announce.
+                        // Hidden reasoning is not an answer, so it must not clear this flag.
                         awaitingReply = state.messages
-                            .lastOrNull { it.kind != MessageKind.ACTIVITY }
+                            .lastOrNull { it.kind != MessageKind.ACTIVITY && it.kind != MessageKind.THINKING }
                             ?.mine ?: state.sending,
+                        // The chip already says the agent is working; a second indicator would
+                        // repeat the bug where activity was announced twice.
+                        suppressTyping = rows.lastOrNull() is ChatRow.Activities,
                     )
                 }
             }
@@ -337,11 +363,11 @@ fun ChatScreen(
             )
         }
 
-        thinkingOpen?.let { message ->
-            ThinkingDialog(
-                text = message.text,
-                time = timeOf(message.timestampMs),
-                onDismiss = { thinkingOpen = null },
+        if (activityOpen) {
+            ActivityDialog(
+                status = status,
+                activities = rows.filterIsInstance<ChatRow.Activities>().flatMap { it.messages },
+                onDismiss = { activityOpen = false },
             )
         }
 
@@ -379,13 +405,14 @@ fun ChatScreen(
  * when the final message lands, instead of blinking away and leaving a stale copy.
  */
 @Composable
-private fun AgentLiveRow(state: ChatUiState, awaitingReply: Boolean) {
+private fun AgentLiveRow(state: ChatUiState, awaitingReply: Boolean, suppressTyping: Boolean) {
     var lastStreamed by remember { mutableStateOf("") }
     if (state.streamingText.isNotBlank()) lastStreamed = state.streamingText
     // Streaming text keeps the old fade-out. The bare typing indicator only exists while the
-    // agent still owes a reply, and disappears as soon as the answer lands.
+    // agent still owes a reply, and disappears as soon as the answer lands. A trailing activity
+    // chip already says the agent is working, so the typing bubble would be a second indicator.
     val visible = state.streamingText.isNotBlank() ||
-        (awaitingReply && (state.streamingActive || state.sending))
+        (!suppressTyping && awaitingReply && (state.streamingActive || state.sending))
 
     AnimatedVisibility(
         visible = visible,
@@ -401,12 +428,14 @@ private fun AgentLiveRow(state: ChatUiState, awaitingReply: Boolean) {
     }
 }
 
-private fun keyOf(row: ChatRow, index: Int): String = row.chatMessage().id
+private fun keyOf(row: ChatRow): String = row.key()
 
-/** The whole reasoning text, opened by tapping its short row in the transcript. */
+/** The recent tool calls, opened by tapping the activity chip. */
 @Composable
-private fun ThinkingDialog(text: String, time: String, onDismiss: () -> Unit) {
+private fun ActivityDialog(status: String, activities: List<ChatMessage>, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
+    val recent = activities.takeLast(8).reversed()
+    BackHandler(onBack = onDismiss)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -424,7 +453,7 @@ private fun ThinkingDialog(text: String, time: String, onDismiss: () -> Unit) {
                 .padding(18.dp),
         ) {
             BasicText(
-                text = stringResource(R.string.chat_reasoning_title),
+                text = stringResource(R.string.activity_dialog_title),
                 style = TextStyle(
                     color = palette.textPrimary,
                     fontSize = 16.sp,
@@ -432,25 +461,42 @@ private fun ThinkingDialog(text: String, time: String, onDismiss: () -> Unit) {
                 ),
             )
             BasicText(
-                text = time,
-                modifier = Modifier.padding(top = 2.dp),
-                style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+                text = status,
+                modifier = Modifier.padding(top = 4.dp),
+                style = TextStyle(color = palette.brand, fontSize = 13.sp),
             )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .heightIn(max = 360.dp)
+                    .padding(top = 12.dp)
+                    .heightIn(max = 280.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                BasicText(
-                    text = text,
-                    style = TextStyle(
-                        color = palette.textPrimary,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                    ),
-                )
+                if (recent.isEmpty()) {
+                    BasicText(
+                        text = stringResource(R.string.activity_dialog_empty),
+                        style = TextStyle(
+                            color = palette.textSecondary,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        ),
+                    )
+                }
+                recent.forEach { activity ->
+                    BasicText(
+                        text = stringResource(
+                            R.string.activity_dialog_entry,
+                            timeOf(activity.timestampMs),
+                            activity.text,
+                        ),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                        style = TextStyle(
+                            color = palette.textPrimary,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        ),
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),

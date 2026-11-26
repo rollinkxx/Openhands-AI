@@ -29,7 +29,7 @@ object EventMapper {
             val timestampMs: Long,
         ) : Mapped
 
-        /** The agent's own reasoning ("Thinking"); shown as text, never as a chat bubble. */
+        /** The agent's own reasoning ("Thinking"); stored for diagnostics but never shown. */
         data class Thinking(val id: String, val text: String, val timestampMs: Long) : Mapped
 
         data class Status(val label: String?) : Mapped

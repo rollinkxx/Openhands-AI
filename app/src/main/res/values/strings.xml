@@ -59,7 +59,6 @@
     <string name="chat_empty_title">Mulai percakapan</string>
     <string name="chat_empty_body">Tulis tugas untuk agen. Balasan mengalir langsung dan percakapan ini tetap sama setiap kali aplikasi dibuka.</string>
     <string name="chat_load_older">Muat pesan lama</string>
-    <string name="chat_reasoning_title">Penalaran agen</string>
     <string name="chat_selection_title">Pilih teks</string>
     <string name="chat_selection_body">Semua teks sudah terpilih. Geser pegangan untuk memilih sebagian, lalu ketuk Salin pada menu sistem.</string>
     <string name="action_copy_all">Salin semua</string>
@@ -71,5 +70,12 @@
     <string name="list_rename_field">Nama percakapan</string>
     <string name="list_delete_title">Hapus percakapan?</string>
     <string name="list_delete_body">&quot;%1$s&quot; akan dihapus dari perangkat dan dari server. Tindakan ini tidak bisa dibatalkan.</string>
-    <string name="bubble_thinking">Thinking · %1$s</string>
+    <plurals name="activity_chip">
+        <item quantity="one">%1$d aktivitas · %2$s</item>
+        <item quantity="other">%1$d aktivitas · %2$s</item>
+    </plurals>
+    <string name="activity_fallback">aktivitas</string>
+    <string name="activity_dialog_title">Apa yang sedang dilakukan agen</string>
+    <string name="activity_dialog_empty">Agen sedang menyiapkan langkah berikutnya.</string>
+    <string name="activity_dialog_entry">%1$s  %2$s</string>
 </resources>
