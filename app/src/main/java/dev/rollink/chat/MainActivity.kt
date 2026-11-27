@@ -120,6 +120,7 @@ private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(nul
                 Screen.CHAT -> ChatScreen(
                     state = state,
                     onSend = vm::send,
+                    onSendAttachments = vm::sendWithAttachments,
                     onDraftChange = vm::setDraft,
                     onResend = vm::resend,
                     onOpenSettings = { settingsOpen = true },

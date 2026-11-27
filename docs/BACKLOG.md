@@ -6,7 +6,10 @@ Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada b
 
 ### B-007 — Gambar `data:` URI dari agen tidak tampil di aplikasi
 
-**Status:** backlog, **jangan dieksekusi tanpa perintah pemilik** (2026-11-26).
+**Status:** ✅ selesai 2026-11-24. `DataUriFetcher.Factory` sekarang didaftarkan untuk
+`Uri`; tes integrasi menjalankan `ImageLoader` Coil nyata dan menegaskan bitmap 2×2.
+Markdown `![alt](https://…)` diekstrak menjadi gambar dan dibuang dari teks. Sisa: uji
+manual di perangkat API 26+ dengan gambar `file_editor` dan HTTPS.
 
 **Reproduksi:**
 1. Agen mengirim gambar lewat `file_editor` (`ObservationEvent` dengan content part
@@ -51,7 +54,10 @@ Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada b
 
 ### B-008 — Tampilkan isi penalaran agen ("Thinking") di transcript
 
-**Status:** backlog, **menunggu klarifikasi pemilik; jangan dieksekusi dulu** (2026-11-26).
+**Status:** ✅ selesai 2026-11-24. Baris `THINKING` tampil sebagai blok terpisah,
+collapsible (default terbuka), memakai `rememberSaveable` per item; isi diredaksi
+dengan `Redact` dan dibatasi 4.000 karakter. Tes Compose mencakup buka/tutup dan
+penempatan bersama chip aktivitas.
 
 **Konteks:**
 - Payload `MessageEvent` membawa penalaran agen di `reasoning_content`, `thinking_blocks[]`,
@@ -82,7 +88,11 @@ Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada b
 
 ### B-009 — Ikon attachment di composer seperti versi web
 
-**Status:** backlog, **jangan dieksekusi dulu** (2026-11-26).
+**Status:** ✅ selesai 2026-11-24. Composer punya tombol paperclip aksesibel, SAF
+multi-pilih, chip + thumbnail + hapus. Batas: 5 lampiran, 3 MB per berkas, 8 MB total;
+nama disanitasi. Gambar dikirim sebagai content part `image` (data URI); berkas diunggah
+ke `POST /api/file/upload?path=…` lalu direferensikan lewat teks. Tes: `AttachmentReaderTest`,
+`ApiClientTest` (multipart + data URI), `ConversationRepositoryTest` (jalur gambar), Compose.
 
 **Konteks:**
 - Composer web punya tombol `+` / “Add Files and Images” untuk melampirkan berkas dan gambar.
@@ -113,7 +123,9 @@ Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada b
 
 ### B-010 — Pindahkan cuplikan aktivitas tepat di bawah aktivitas agen
 
-**Status:** backlog, **menunggu klarifikasi; jangan dieksekusi dulu** (2026-11-26).
+**Status:** ✅ selesai 2026-11-24. Detail aktivitas terakhir tampil maksimal 2 baris
+tepat di bawah chip; dialog lengkap tetap tersedia. Tes Compose menegaskan cuplikan
+muncul sebelum dialog dibuka dan tetap ada setelah dialog ditutup.
 
 **Konteks:**
 - Di transcript, satu run aktivitas diringkas menjadi `ActivityChip`

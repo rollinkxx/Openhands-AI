@@ -14,6 +14,8 @@ import kotlinx.serialization.json.contentOrNull
  * Maps agent-server events (identical shape over REST and WebSocket) to what the
  * chat needs. Unknown kinds are ignored on purpose: the envelope may grow.
  */
+private val MARKDOWN_IMAGE = Regex("""!\[[^\]]*]\(\s*<?([^)\s>]+)>?\s*\)""")
+
 object EventMapper {
 
     private const val ACTIVITY_DETAIL_MAX = 160
@@ -117,29 +119,35 @@ object EventMapper {
         }
     }
 
-    fun messageText(event: JsonObject): String = contentText(event).ifBlank { event.str("message").orEmpty() }.trim()
+    fun messageText(event: JsonObject): String = contentText(event)
 
-    /** Visible text only: reasoning parts are not part of the answer. */
-    private fun contentText(event: JsonObject): String {
+    /** Visible text only: reasoning parts and markdown image syntax are not part of the answer. */
+    private fun contentText(event: JsonObject): String = MARKDOWN_IMAGE.replace(rawText(event), "").trim()
+
+    private fun rawText(event: JsonObject): String {
         val parts = contentParts(event)
-        return parts?.joinToString("") { part ->
+        val fromParts = parts?.joinToString("") { part ->
             val obj = part as? JsonObject ?: return@joinToString ""
             val type = obj.str("type")
             if (type == "text" || type == null) obj.str("text").orEmpty() else ""
-        }.orEmpty().trim()
+        }.orEmpty()
+        return fromParts.ifBlank { event.str("message").orEmpty() }.trim()
     }
 
     private fun imageUrls(event: JsonObject): List<String> {
-        val parts = contentParts(event) ?: return emptyList()
-        return parts.flatMap { part ->
-            val obj = part as? JsonObject ?: return@flatMap emptyList()
-            if (obj.str("type") != "image") return@flatMap emptyList()
-            when (val urls = obj["image_urls"]) {
-                is JsonArray -> urls.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                is JsonPrimitive -> listOfNotNull(urls.contentOrNull)
-                else -> emptyList()
-            }.filter { it.isNotBlank() }
-        }
+        val markdown = MARKDOWN_IMAGE.findAll(rawText(event)).map { it.groupValues[1] }.toList()
+        val parts = contentParts(event) ?: return markdown
+        return (
+            parts.flatMap { part ->
+                val obj = part as? JsonObject ?: return@flatMap emptyList()
+                if (obj.str("type") != "image") return@flatMap emptyList()
+                when (val urls = obj["image_urls"]) {
+                    is JsonArray -> urls.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    is JsonPrimitive -> listOfNotNull(urls.contentOrNull)
+                    else -> emptyList()
+                }.filter { it.isNotBlank() }
+            } + markdown
+            ).distinct()
     }
 
     /** MessageEvent uses llm_message.content; ObservationEvent uses observation.content. */

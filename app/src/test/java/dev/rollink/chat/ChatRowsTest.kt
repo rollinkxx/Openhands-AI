@@ -6,7 +6,6 @@ import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.ui.ChatRow
 import dev.rollink.chat.ui.buildRows
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatRowsTest {
@@ -24,7 +23,7 @@ class ChatRowsTest {
     }
 
     @Test
-    fun `consecutive activities become one row and reasoning is hidden`() {
+    fun `consecutive activities become one row and reasoning stays visible`() {
         val state = ChatUiState(
             messages = listOf(
                 text("u1", "kerjakan", mine = true, ts = 1),
@@ -39,32 +38,41 @@ class ChatRowsTest {
 
         val rows = buildRows(state)
 
-        assertEquals(4, rows.size)
+        assertEquals(6, rows.size)
         assertEquals("u1", (rows[0] as ChatRow.Bubble).message.id)
 
-        val firstRun = rows[1] as ChatRow.Activities
+        val firstThinking = rows[1] as ChatRow.Thinking
+        assertEquals(listOf("t1"), firstThinking.messages.map { it.id })
+
+        val firstRun = rows[2] as ChatRow.Activities
         assertEquals(listOf("a1", "a2"), firstRun.messages.map { it.id })
 
-        assertEquals("r1", (rows[2] as ChatRow.Bubble).message.id)
+        val secondThinking = rows[3] as ChatRow.Thinking
+        assertEquals(listOf("t2"), secondThinking.messages.map { it.id })
 
-        val lastRun = rows[3] as ChatRow.Activities
+        assertEquals("r1", (rows[4] as ChatRow.Bubble).message.id)
+
+        val lastRun = rows[5] as ChatRow.Activities
         assertEquals(listOf("a3"), lastRun.messages.map { it.id })
 
         val visible = rows.flatMap { row ->
             when (row) {
                 is ChatRow.Bubble -> listOf(row.message)
                 is ChatRow.Activities -> row.messages
+                is ChatRow.Thinking -> row.messages
             }
         }
-        assertTrue(visible.none { it.kind == MessageKind.THINKING })
+        assertEquals(2, visible.count { it.kind == MessageKind.THINKING })
     }
 
     @Test
-    fun `a transcript with only reasoning has no rows`() {
+    fun `a transcript with only reasoning still shows a thinking row`() {
         val state = ChatUiState(
             messages = listOf(thinking("t1", "Masih berpikir.", 1)),
         )
 
-        assertTrue(buildRows(state).isEmpty())
+        val rows = buildRows(state)
+        assertEquals(1, rows.size)
+        assertEquals("t1", (rows[0] as ChatRow.Thinking).messages.single().id)
     }
 }

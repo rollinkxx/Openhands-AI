@@ -87,6 +87,63 @@ class ApiClientTest {
     }
 
     @Test
+    fun `send message serializes an image part`() = runTest {
+        enqueue(200, """{"success":true,"sandbox_status":"RUNNING"}""")
+        val data = "data:image/png;base64,AAAA"
+        val result = api.sendMessage(
+            "t",
+            "c-1",
+            listOf(TextPart("lihat ini"), ImagePart(listOf(data))),
+        )
+        assertTrue((result as ApiResult.Ok).value.success)
+
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"type\":\"text\""))
+        assertTrue(body.contains("\"type\":\"image\""))
+        assertTrue(body.contains("\"image_urls\":[\"$data\"]"))
+    }
+
+    @Test
+    fun `workspace sends the session key and parses the working dir`() = runTest {
+        enqueue(200, """{"workspace":{"working_dir":"/workspace/project"}}""")
+        val result = api.workspace(server.url("/api/conversations/c-1").toString(), "sk")
+        assertEquals("/workspace/project", (result as ApiResult.Ok).value)
+
+        val request = server.takeRequest()
+        assertEquals("sk", request.getHeader("X-Session-API-Key"))
+        assertEquals("/api/conversations/c-1", request.path)
+    }
+
+    @Test
+    fun `upload posts a multipart file with the target path`() = runTest {
+        enqueue(200, """{"success":true}""")
+        val result = api.uploadFile(
+            conversationUrl = server.url("/api/conversations/c-1").toString(),
+            sessionKey = "sk",
+            path = "/workspace/project/catatan.txt",
+            fileName = "catatan.txt",
+            mimeType = "text/plain",
+            bytes = "halo".toByteArray(),
+        )
+        assertTrue(result is ApiResult.Ok)
+
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("sk", request.getHeader("X-Session-API-Key"))
+        assertTrue(request.path.orEmpty().startsWith("/api/file/upload?path="))
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("filename=\"catatan.txt\""))
+        assertTrue(body.contains("halo"))
+    }
+
+    @Test
+    fun `agent session key is never sent over cleartext`() = runTest {
+        val result = api.workspace("http://example.com/api/conversations/c-1", "sk")
+        assertTrue(result is ApiResult.Network)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun `409 and 410 are surfaced as http codes`() = runTest {
         enqueue(409, """{"detail":"sandbox paused"}""")
         assertEquals(409, (api.sendMessage("t", "c", "x") as ApiResult.Http).code)

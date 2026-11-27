@@ -3,6 +3,7 @@ package dev.rollink.chat
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.service.ChatService
 import kotlinx.coroutines.launch
 
@@ -14,6 +15,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun login(token: String) = container.repo.login(token)
 
     fun send(text: String) = container.repo.send(text)
+
+    fun sendWithAttachments(text: String, attachments: List<OutgoingAttachment>) =
+        container.repo.send(text, attachments)
 
     fun setDraft(text: String) = container.repo.setDraft(text)
 

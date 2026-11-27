@@ -6,13 +6,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
+@Suppress("TooManyFunctions")
 class ApiClient(
     baseUrl: String = DEFAULT_BASE_URL,
     private val client: OkHttpClient = defaultClient(),
@@ -65,8 +70,15 @@ class ApiClient(
             json.decodeFromString<List<StartTask?>>(it)
         }
 
-    suspend fun sendMessage(token: String, conversationId: String, text: String): ApiResult<SendMessageResponse> {
-        val body = SendMessageRequest(content = listOf(TextPart(text = text)))
+    suspend fun sendMessage(token: String, conversationId: String, text: String): ApiResult<SendMessageResponse> =
+        sendMessage(token, conversationId, listOf(TextPart(text)))
+
+    suspend fun sendMessage(
+        token: String,
+        conversationId: String,
+        content: List<ContentPart>,
+    ): ApiResult<SendMessageResponse> {
+        val body = SendMessageRequest(content = content)
         return request(
             post(
                 "/api/v1/app-conversations/$conversationId/send-message",
@@ -74,6 +86,63 @@ class ApiClient(
                 json.encodeToString(body),
             ),
         ) { json.decodeFromString<SendMessageResponse>(it) }
+    }
+
+    /** Workspace directory the agent uses for uploaded files. */
+    suspend fun workspace(conversationUrl: String, sessionKey: String): ApiResult<String> {
+        val target = agentUrl(conversationUrl, "") ?: return invalidAgentUrl()
+        if (!isSecureAgentUrl(target)) return insecureAgentUrl()
+        return request(
+            {
+                execute(
+                    Request.Builder()
+                        .url(target)
+                        .header("X-Session-API-Key", sessionKey)
+                        .get()
+                        .build(),
+                )
+            },
+        ) { body ->
+            val root = json.parseToJsonElement(body).jsonObject
+            root["workspace"]?.jsonObject?.get("working_dir")?.jsonPrimitive?.content
+                ?.takeIf { it.isNotBlank() }
+                ?: error("Workspace percakapan tidak tersedia")
+        }
+    }
+
+    /** Upload one attachment to the sandbox; the agent can then read it by path. */
+    suspend fun uploadFile(
+        conversationUrl: String,
+        sessionKey: String,
+        path: String,
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+    ): ApiResult<Unit> {
+        val trimmed = conversationUrl.trimEnd('/')
+        val marker = trimmed.indexOf("/api/conversations")
+        if (marker <= 0) return invalidAgentUrl()
+        val target = runCatching {
+            (trimmed.substring(0, marker) + "/api/file/upload").toHttpUrl().newBuilder()
+                .addQueryParameter("path", path)
+                .build()
+        }.getOrNull() ?: return invalidAgentUrl()
+        if (!isSecureAgentUrl(target)) return insecureAgentUrl()
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName, bytes.toRequestBody(mimeType.toMediaTypeOrNull()))
+            .build()
+        return request(
+            {
+                execute(
+                    Request.Builder()
+                        .url(target)
+                        .header("X-Session-API-Key", sessionKey)
+                        .post(body)
+                        .build(),
+                )
+            },
+        ) { }
     }
 
     suspend fun events(
@@ -118,13 +187,8 @@ class ApiClient(
 
     private suspend fun agentPost(conversationUrl: String, action: String, sessionKey: String): ApiResult<Unit> {
         if (sessionKey.isBlank()) return ApiResult.Http(401, "Sesi agen tidak tersedia.")
-        val target = runCatching {
-            (conversationUrl.trimEnd('/') + "/" + action).toHttpUrl()
-        }.getOrNull() ?: return ApiResult.Network(IllegalArgumentException("URL agen tidak valid"))
-        // The session key is a bearer credential: never send it over cleartext.
-        if (!target.isHttps && target.host != "localhost" && target.host != "127.0.0.1") {
-            return ApiResult.Network(IllegalArgumentException("URL agen harus HTTPS"))
-        }
+        val target = agentUrl(conversationUrl, action) ?: return invalidAgentUrl()
+        if (!isSecureAgentUrl(target)) return insecureAgentUrl()
         return request(
             {
                 execute(
@@ -206,6 +270,21 @@ class ApiClient(
             ApiResult.Network(t)
         }
     }
+
+    private fun agentUrl(conversationUrl: String, action: String): HttpUrl? = runCatching {
+        val suffix = if (action.isBlank()) "" else "/$action"
+        (conversationUrl.trimEnd('/') + suffix).toHttpUrl()
+    }.getOrNull()
+
+    // The session key is a bearer credential: never send it over cleartext.
+    private fun isSecureAgentUrl(url: HttpUrl): Boolean =
+        url.isHttps || url.host == "localhost" || url.host == "127.0.0.1"
+
+    private fun invalidAgentUrl(): ApiResult<Nothing> =
+        ApiResult.Network(IllegalArgumentException("URL agen tidak valid"))
+
+    private fun insecureAgentUrl(): ApiResult<Nothing> =
+        ApiResult.Network(IllegalArgumentException("URL agen harus HTTPS"))
 
     private fun isoSeconds(epochMs: Long): String =
         java.time.Instant.ofEpochMilli(epochMs).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()

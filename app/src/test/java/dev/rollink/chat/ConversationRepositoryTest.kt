@@ -9,6 +9,7 @@ import dev.rollink.chat.data.SecretBox
 import dev.rollink.chat.data.SessionSocket
 import dev.rollink.chat.data.TokenStore
 import dev.rollink.chat.domain.MessageKind
+import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
@@ -95,6 +96,7 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
 
     /** Request log, so tests can assert ordering instead of guessing at timings. */
     val requestLog: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val sendBodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     @Volatile
     var memoryEnabled: Boolean = true
@@ -237,8 +239,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 if (sendDelayMs > 0) Thread.sleep(sendDelayMs)
                 val code = synchronized(sendFailures) { sendFailures.removeFirstOrNull() } ?: 200
                 if (code == 200) {
+                    val rawBody = request.body.readUtf8()
+                    sendBodies += rawBody
                     runCatching {
-                        Json.parseToJsonElement(request.body.readUtf8())
+                        Json.parseToJsonElement(rawBody)
                             .jsonObject["content"]!!.jsonArray[0]
                             .jsonObject["text"]!!.jsonPrimitive.contentOrNull
                     }.getOrNull()?.let { text ->
@@ -478,6 +482,27 @@ class ConversationRepositoryTest {
         val sendCalls = api.calls.filter { it.contains("/send-message") }
         assertEquals(2, sendCalls.size)
         assertTrue(sendCalls.all { it.startsWith("POST /api/v1/app-conversations/c-1/send-message") })
+    }
+
+    @Test
+    fun `an image attachment is sent as an image content part`() {
+        repo.send(
+            "",
+            listOf(
+                OutgoingAttachment(
+                    name = "foto.png",
+                    mimeType = "image/png",
+                    bytes = byteArrayOf(1, 2, 3),
+                    isImage = true,
+                ),
+            ),
+        )
+
+        await("attachment sent") { repo.state.value.messages.any { it.mine && it.state == SendState.SENT } }
+        val body = api.sendBodies.last()
+        assertTrue(body.contains("\"type\":\"image\""))
+        assertTrue(body.contains("data:image/png;base64,"))
+        assertTrue(repo.state.value.messages.any { it.text == "Lampiran" && it.mine })
     }
 
     @Test

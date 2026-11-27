@@ -1,6 +1,7 @@
 package dev.rollink.chat.data
 
 import android.content.Context
+import android.util.Base64
 import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
@@ -8,6 +9,7 @@ import dev.rollink.chat.domain.Connection
 import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.EchoRules
 import dev.rollink.chat.domain.MessageKind
+import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
@@ -56,6 +58,11 @@ class ConversationRepository(
     @Volatile
     private var memoryTarget: Boolean? = null
     private val sendMutex = Mutex()
+
+    /** Attachments stay in memory only; they are needed again if the user retries a failure. */
+    private val outgoingAttachments =
+        java.util.concurrent.ConcurrentHashMap<String, List<OutgoingAttachment>>()
+    private val outgoingText = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** Held from the moment a send is accepted until its delivery finished. */
     private val sendGate = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -541,9 +548,9 @@ class ConversationRepository(
         appContext.getString(R.string.list_delete_many_failed, failed)
     }
 
-    fun send(text: String) {
+    fun send(text: String, attachments: List<OutgoingAttachment> = emptyList()) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty() && attachments.isEmpty()) return
         // Claimed synchronously: a second tap used to queue the same message again and deliver
         // it twice. Reading the state flag was not enough, because it is set inside the coroutine.
         if (!sendGate.compareAndSet(false, true)) return
@@ -556,17 +563,19 @@ class ConversationRepository(
                     val current = profile ?: return@withLock
                     val local = ChatMessage(
                         id = "local-${UUID.randomUUID()}",
-                        text = trimmed,
+                        text = trimmed.ifBlank { appContext.getString(R.string.attachment_only) },
                         mine = true,
                         timestampMs = clock(),
                         state = SendState.SENDING,
                     )
                     rememberOutgoing(trimmed)
+                    outgoingText[local.id] = trimmed
+                    if (attachments.isNotEmpty()) outgoingAttachments[local.id] = attachments
                     eventStore?.upsert(local)
                     publish(local)
                     _state.update { it.copy(sending = true) }
                     try {
-                        deliver(current, local)
+                        deliver(current, local, attachments, trimmed)
                     } finally {
                         _state.update { it.copy(sending = false) }
                     }
@@ -588,7 +597,12 @@ class ConversationRepository(
                     updateMessage(message.copy(state = SendState.SENDING))
                     _state.update { it.copy(sending = true) }
                     try {
-                        deliver(current, message.copy(state = SendState.SENDING))
+                        deliver(
+                            current,
+                            message.copy(state = SendState.SENDING),
+                            outgoingAttachments[message.id].orEmpty(),
+                            outgoingText[message.id] ?: message.text,
+                        )
                     } finally {
                         _state.update { it.copy(sending = false) }
                     }
@@ -1309,6 +1323,84 @@ class ConversationRepository(
 
     private fun MessageKind.isActivityRunPart(): Boolean = this == MessageKind.ACTIVITY || this == MessageKind.THINKING
 
+    private sealed interface ContentBuild {
+        data class Ok(val parts: List<ContentPart>) : ContentBuild
+        data class Failed(val reason: String) : ContentBuild
+    }
+
+    private suspend fun buildContent(
+        conversationId: String,
+        text: String,
+        attachments: List<OutgoingAttachment>,
+    ): ContentBuild {
+        val parts = mutableListOf<ContentPart>()
+        if (text.isNotBlank()) parts += TextPart(text)
+        val images = attachments.filter { it.isImage }
+        if (images.isNotEmpty()) parts += ImagePart(images.map(::dataUri))
+        val files = attachments.filterNot { it.isImage }
+        if (files.isNotEmpty()) {
+            val active = conversation?.takeIf { it.id == conversationId }
+            val url = active?.conversationUrl.orEmpty()
+            val key = active?.sessionApiKey.orEmpty()
+            if (url.isBlank() || key.isBlank()) {
+                return ContentBuild.Failed("Lampiran berkas belum siap: sesi agen tidak tersedia.")
+            }
+            val paths = uploadAll(url, key, files).getOrElse {
+                return ContentBuild.Failed(it.message ?: "Lampiran gagal diunggah.")
+            }
+            parts += TextPart("Berkas: " + paths.joinToString("\n"))
+        }
+        if (parts.isEmpty()) return ContentBuild.Failed("Tidak ada isi pesan untuk dikirim.")
+        return ContentBuild.Ok(parts)
+    }
+
+    private suspend fun workspaceOrFailure(url: String, key: String): Result<String> =
+        when (val result = api.workspace(url, key)) {
+            is ApiResult.Ok -> Result.success(result.value)
+            else -> Result.failure(IllegalStateException(workspaceError(result)))
+        }
+
+    private fun workspaceError(result: ApiResult<*>): String = when (result) {
+        ApiResult.Unauthorized -> "Sesi agen kedaluwarsa."
+        is ApiResult.Http -> "Gagal membaca workspace agen (HTTP ${result.code})."
+        is ApiResult.Network -> "Tidak ada koneksi ke workspace agen."
+        else -> "Workspace agen tidak dikenali."
+    }
+
+    private suspend fun uploadAll(url: String, key: String, files: List<OutgoingAttachment>): Result<List<String>> {
+        val workspace = workspaceOrFailure(url, key).getOrElse { return Result.failure(it) }
+        val paths = mutableListOf<String>()
+        for (file in files) {
+            val safeName = safeFileName(file.name)
+            val path = workspace.trimEnd('/') + "/" + safeName
+            when (val result = api.uploadFile(url, key, path, safeName, file.mimeType, file.bytes)) {
+                is ApiResult.Ok -> paths += path
+                else -> return Result.failure(
+                    IllegalStateException(uploadError(file, result)),
+                )
+            }
+        }
+        return Result.success(paths)
+    }
+
+    private fun uploadError(file: OutgoingAttachment, result: ApiResult<*>): String = when (result) {
+        ApiResult.Unauthorized -> "Sesi agen kedaluwarsa saat mengunggah berkas."
+        is ApiResult.Http -> "Gagal mengunggah ${file.name} (HTTP ${result.code})."
+        is ApiResult.Network -> "Tidak ada koneksi saat mengunggah ${file.name}."
+        else -> "Balasan unggah tidak dikenali."
+    }
+
+    private fun dataUri(attachment: OutgoingAttachment): String = "data:${attachment.mimeType};base64," +
+        Base64.encodeToString(attachment.bytes, Base64.NO_WRAP)
+
+    private fun safeFileName(name: String): String {
+        val base = name.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .trim('.', '_')
+            .take(80)
+        return base.ifBlank { "lampiran" }
+    }
+
     private suspend fun updateMessage(message: ChatMessage) {
         // The echo can land before the send call returns and drop the optimistic bubble.
         // Re-inserting it here would bring the duplicate back, so a vanished message stays gone.
@@ -1317,15 +1409,30 @@ class ConversationRepository(
         publish(message)
     }
 
-    private suspend fun deliver(current: TokenStore.Profile, message: ChatMessage) {
+    @Suppress("CyclomaticComplexMethod", "NestedBlockDepth", "ReturnCount")
+    private suspend fun deliver(
+        current: TokenStore.Profile,
+        message: ChatMessage,
+        attachments: List<OutgoingAttachment> = emptyList(),
+        text: String = message.text,
+    ) {
         var attempt = 0
         val owningConversation = conversation?.id ?: activeMeta?.id ?: return
         while (true) {
             if (!isCurrent(owningConversation)) return
             val conversationId = conversation?.id ?: activeMeta?.id ?: return
-            when (val result = api.sendMessage(current.token, conversationId, message.text)) {
+            val content = when (val built = buildContent(conversationId, text, attachments)) {
+                is ContentBuild.Ok -> built.parts
+                is ContentBuild.Failed -> {
+                    fail(message, built.reason)
+                    return
+                }
+            }
+            when (val result = api.sendMessage(current.token, conversationId, content)) {
                 is ApiResult.Ok -> {
                     if (result.value.success) {
+                        outgoingAttachments.remove(message.id)
+                        outgoingText.remove(message.id)
                         if (_state.value.messages.any { it.id == message.id }) {
                             updateMessage(message.copy(state = SendState.SENT))
                         } else {

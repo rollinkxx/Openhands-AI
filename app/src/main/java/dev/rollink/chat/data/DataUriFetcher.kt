@@ -3,6 +3,7 @@ package dev.rollink.chat.data
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.fetch.DrawableResult
@@ -53,9 +54,20 @@ class DataUriFetcher(private val data: String, private val options: Options) : F
         )
     }
 
-    class Factory : Fetcher.Factory<String> {
-        override fun create(data: String, options: Options, imageLoader: ImageLoader): Fetcher? =
-            if (data.startsWith("data:image/", ignoreCase = true)) DataUriFetcher(data, options) else null
+    /**
+     * Coil maps every [String] to [Uri] before it looks for a fetcher, so a
+     * `Fetcher.Factory<String>` is never selected for an image URL. Registering the factory
+     * for [Uri] puts it in the same lookup step as Coil's HTTP fetcher.
+     */
+    class Factory : Fetcher.Factory<Uri> {
+        override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? =
+            if (data.scheme.equals("data", ignoreCase = true) &&
+                data.toString().startsWith("data:image/", ignoreCase = true)
+            ) {
+                DataUriFetcher(data.toString(), options)
+            } else {
+                null
+            }
     }
 }
 
