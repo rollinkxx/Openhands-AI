@@ -8,6 +8,16 @@ enum class SendState { SENDING, SENT, FAILED }
 @Serializable
 enum class MessageKind { TEXT, ACTIVITY, SYSTEM, THINKING }
 
+/** A file chosen in the composer, held in memory only until the send completes. */
+data class OutgoingAttachment(
+    val name: String,
+    val mimeType: String,
+    val bytes: ByteArray,
+    val isImage: Boolean,
+) {
+    val size: Int get() = bytes.size
+}
+
 @Serializable
 data class ChatMessage(
     val id: String,

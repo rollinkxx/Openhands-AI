@@ -3,6 +3,8 @@ package dev.rollink.chat.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -43,11 +46,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
+import dev.rollink.chat.data.AttachmentReader
 import dev.rollink.chat.data.ImageAuth
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.EchoRules
 import dev.rollink.chat.domain.MessageKind
+import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.domain.statusLine
 import dev.rollink.chat.ui.components.ActivityChip
@@ -61,27 +66,36 @@ import dev.rollink.chat.ui.components.MessageBubble
 import dev.rollink.chat.ui.components.MessageBubbleActions
 import dev.rollink.chat.ui.components.StreamingBubble
 import dev.rollink.chat.ui.components.TextAction
+import dev.rollink.chat.ui.components.ThinkingBubble
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal sealed interface ChatRow {
     data class Bubble(val message: ChatMessage) : ChatRow
 
     /** Consecutive tool calls, drawn as one chip that opens the full list when tapped. */
     data class Activities(val messages: List<ChatMessage>) : ChatRow
+
+    /** Agent reasoning. Kept separate from bubbles so it can be collapsed independently. */
+    data class Thinking(val messages: List<ChatMessage>) : ChatRow
 }
 
 internal fun ChatRow.chatMessage(): ChatMessage = when (this) {
     is ChatRow.Bubble -> message
     is ChatRow.Activities -> messages.first()
+    is ChatRow.Thinking -> messages.first()
 }
 
 internal fun ChatRow.key(): String = when (this) {
     is ChatRow.Bubble -> message.id
     is ChatRow.Activities -> "activities-${messages.first().id}"
+    is ChatRow.Thinking -> "thinking-${messages.first().id}"
 }
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH.mm")
@@ -113,6 +127,7 @@ internal fun buildRows(state: ChatUiState): List<ChatRow> {
     val echoed = EchoRules.staleLocalCopies(state.messages).mapTo(HashSet()) { it.id }
     val rows = ArrayList<ChatRow>()
     val activityRun = ArrayList<ChatMessage>()
+    val thinkingRun = ArrayList<ChatMessage>()
 
     fun flushActivities() {
         if (activityRun.isNotEmpty()) {
@@ -121,19 +136,38 @@ internal fun buildRows(state: ChatUiState): List<ChatRow> {
         }
     }
 
+    fun flushThinking() {
+        if (thinkingRun.isNotEmpty()) {
+            rows += ChatRow.Thinking(thinkingRun.toList())
+            thinkingRun.clear()
+        }
+    }
+
     state.messages.forEach { message ->
-        // Reasoning is stored for diagnostics but is not part of the transcript.
-        if (message.id in echoed || message.kind == MessageKind.THINKING) return@forEach
-        if (message.kind == MessageKind.ACTIVITY) {
-            activityRun += message
-        } else {
-            flushActivities()
-            rows += ChatRow.Bubble(message)
+        if (message.id in echoed) return@forEach
+        when (message.kind) {
+            MessageKind.THINKING -> {
+                flushActivities()
+                thinkingRun += message
+            }
+            MessageKind.ACTIVITY -> {
+                flushThinking()
+                activityRun += message
+            }
+            else -> {
+                flushActivities()
+                flushThinking()
+                rows += ChatRow.Bubble(message)
+            }
         }
     }
     flushActivities()
+    flushThinking()
     return rows
 }
+
+private const val MAX_ATTACHMENTS = 5
+private const val MAX_TOTAL_ATTACHMENT_BYTES = 8L * 1024 * 1024
 
 // A Compose screen is one declarative tree: splitting it only moves the branches around.
 @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
@@ -141,6 +175,7 @@ internal fun buildRows(state: ChatUiState): List<ChatRow> {
 fun ChatScreen(
     state: ChatUiState,
     onSend: (String) -> Unit,
+    onSendAttachments: (String, List<OutgoingAttachment>) -> Unit = { _, _ -> },
     onDraftChange: (String) -> Unit,
     onResend: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -158,7 +193,39 @@ fun ChatScreen(
     var hint by remember { mutableStateOf<String?>(null) }
     var contextOpen by remember { mutableStateOf(false) }
     var imageViewer by remember { mutableStateOf<String?>(null) }
+    var attachments by remember { mutableStateOf<List<OutgoingAttachment>>(emptyList()) }
+    var attachmentBusy by remember { mutableStateOf(false) }
+    var attachmentError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val attachmentScope = rememberCoroutineScope()
+    val attachPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        attachmentBusy = true
+        attachmentError = null
+        attachmentScope.launch {
+            val loaded = mutableListOf<OutgoingAttachment>()
+            var failed = false
+            withContext(Dispatchers.IO) {
+                for (uri in uris) {
+                    AttachmentReader.read(context, uri)
+                        .onSuccess { loaded += it }
+                        .onFailure { failed = true }
+                }
+            }
+            if (failed) attachmentError = context.getString(R.string.attach_error)
+            val merged = attachments + loaded
+            if (merged.size > MAX_ATTACHMENTS ||
+                merged.sumOf { it.size.toLong() } > MAX_TOTAL_ATTACHMENT_BYTES
+            ) {
+                attachmentError = context.getString(R.string.attach_limit)
+            } else {
+                attachments = merged
+            }
+            attachmentBusy = false
+        }
+    }
     val clipboard = remember {
         context.getSystemService(ClipboardManager::class.java)
     }
@@ -350,6 +417,11 @@ fun ChatScreen(
                                     count = row.messages.size,
                                     onClick = { activityOpen = true },
                                     busy = showActivityTyping && index == rows.lastIndex,
+                                    detail = row.messages.lastOrNull { it.detail.isNotBlank() }
+                                        ?.detail.orEmpty(),
+                                )
+                                is ChatRow.Thinking -> ThinkingBubble(
+                                    text = row.messages.joinToString("\n\n") { it.text },
                                 )
                                 is ChatRow.Bubble -> MessageBubble(
                                     text = row.message.text,
@@ -379,12 +451,22 @@ fun ChatScreen(
 
             ChatComposer(
                 value = state.draft,
+                sending = state.sending,
+                attachments = attachments,
+                attachmentBusy = attachmentBusy,
+                attachmentError = attachmentError,
                 onValueChange = onDraftChange,
+                onAttach = { attachPicker.launch(arrayOf("*/*")) },
+                onRemoveAttachment = { index ->
+                    attachments = attachments.filterIndexed { i, _ -> i != index }
+                },
                 onSend = {
                     val text = state.draft.trim()
-                    if (text.isNotEmpty()) {
+                    if (text.isNotEmpty() || attachments.isNotEmpty()) {
                         followNewest = true
-                        onSend(text)
+                        if (attachments.isEmpty()) onSend(text) else onSendAttachments(text, attachments)
+                        attachments = emptyList()
+                        attachmentError = null
                         // Sending ends the typing session: leaving the field focused keeps the IME
                         // over the reply the user just asked for.
                         focusManager.clearFocus()

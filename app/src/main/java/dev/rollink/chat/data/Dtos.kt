@@ -12,15 +12,20 @@ data class UserMe(
 )
 
 @Serializable
-data class TextPart(
-    val type: String = "text",
-    val text: String = "",
-)
+sealed interface ContentPart
+
+@Serializable
+@SerialName("text")
+data class TextPart(val text: String) : ContentPart
+
+@Serializable
+@SerialName("image")
+data class ImagePart(@SerialName("image_urls") val imageUrls: List<String>) : ContentPart
 
 @Serializable
 data class SendMessageRequest(
     val role: String = "user",
-    val content: List<TextPart>,
+    val content: List<ContentPart>,
     val run: Boolean = true,
 )
 

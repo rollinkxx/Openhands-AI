@@ -37,6 +37,7 @@ import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
 import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.MessageKind
+import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
@@ -45,6 +46,7 @@ import dev.rollink.chat.ui.ConversationListScreen
 import dev.rollink.chat.ui.LightPalette
 import dev.rollink.chat.ui.RollinkTheme
 import dev.rollink.chat.ui.SettingsDialog
+import dev.rollink.chat.ui.components.ChatComposer
 import java.io.File
 import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
@@ -206,6 +208,71 @@ class ChatScreenRenderTest {
             gap >= 12,
         )
         shoot("chat-idle")
+    }
+
+    @Test
+    fun `composer shows attachment chips and removes the chosen one`() {
+        var removed: Int? = null
+        val attachment = OutgoingAttachment(
+            name = "catatan.txt",
+            mimeType = "text/plain",
+            bytes = "halo".toByteArray(),
+            isImage = false,
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatComposer(
+                    value = "",
+                    attachments = listOf(attachment),
+                    onValueChange = {},
+                    onSend = {},
+                    onRemoveAttachment = { removed = it },
+                )
+            }
+        }
+
+        compose.onNodeWithText("catatan.txt").assertIsDisplayed()
+        compose.onNodeWithTag("attach-button").assertIsDisplayed()
+        compose.onNodeWithTag("attachment-remove").performClick()
+        assertEquals(0, removed)
+    }
+
+    @Test
+    fun `agent reasoning is visible and can be collapsed`() {
+        val state = chatState().copy(
+            messages = listOf(
+                ChatMessage(
+                    id = "t1",
+                    text = "Saya perlu membaca berkas.\nLalu menjalankan tes.\nTerakhir menulis laporan.",
+                    mine = false,
+                    timestampMs = now,
+                    kind = MessageKind.THINKING,
+                ),
+                ChatMessage("r1", "Selesai.", mine = false, timestampMs = now + 1_000),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Penalaran agen").assertIsDisplayed()
+        val full = "Saya perlu membaca berkas.\nLalu menjalankan tes.\nTerakhir menulis laporan."
+        compose.onNodeWithText(full).assertIsDisplayed()
+        compose.onNodeWithText("Sembunyikan").performClick()
+        compose.onNodeWithText(full).assertDoesNotExist()
+        compose.onNodeWithText("Tampilkan").assertIsDisplayed()
+        shoot("chat-thinking-collapsed")
     }
 
     @Test
@@ -685,7 +752,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `activity chip replaces reasoning and opens the activity list when tapped`() {
+    fun `activity chip and reasoning share the transcript and open the activity list`() {
         val reasoning = "All committed, working tree clean. Now the final report. Must include " +
             "the outstanding tasks, the forensic findings and the emulator evidence."
         val state = chatState().copy(
@@ -732,13 +799,13 @@ class ChatScreenRenderTest {
             }
         }
 
-        // Reasoning stays in the store but is not part of the transcript any more.
-        compose.onNodeWithText("Thinking", substring = true).assertDoesNotExist()
-        compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Penalaran agen").assertDoesNotExist()
+        compose.onNodeWithText("Penalaran agen").assertIsDisplayed()
+        compose.onNodeWithText(reasoning, substring = true).assertIsDisplayed()
 
-        // One chip summarises the run, and it names the newest action.
+        // One chip summarises the run, and it names the newest action. Its detail is shown
+        // directly below the chip, before the user opens the full list.
         compose.onNodeWithText("2 aktivitas", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("./gradlew test").assertIsDisplayed()
         compose.onNodeWithText("membaca berkas", substring = true).assertDoesNotExist()
 
         compose.onNodeWithTag("activity-chip").assertIsDisplayed().performClick()
@@ -747,7 +814,7 @@ class ChatScreenRenderTest {
         compose.onNodeWithText("membaca berkas", substring = true).assertIsDisplayed()
         compose.onNodeWithText("src/main/App.kt").assertIsDisplayed()
         compose.onAllNodesWithText("menjalankan tes", substring = true).assertCountEquals(2)
-        compose.onNodeWithText("./gradlew test").assertIsDisplayed()
+        compose.onAllNodesWithText("./gradlew test").assertCountEquals(2)
 
         compose.onNodeWithText("Tutup").performClick()
         compose.onNodeWithText("Apa yang sedang dilakukan agen").assertDoesNotExist()
@@ -792,7 +859,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `hidden reasoning does not count as the agent reply`() {
+    fun `reasoning alone still shows the agent is working`() {
         val reasoning = "Saya perlu memeriksa dua berkas dulu."
         val state = chatState().copy(
             streamingActive = true,
@@ -823,7 +890,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Penalaran agen").assertIsDisplayed()
+        compose.onNodeWithText(reasoning, substring = true).assertIsDisplayed()
         compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertIsDisplayed()
     }
 
@@ -1236,6 +1304,40 @@ class ChatScreenRenderTest {
         }
 
         compose.onNodeWithTag("message-image", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `activity detail is shown directly below the activity chip`() {
+        val state = chatState().copy(
+            messages = listOf(
+                ChatMessage(
+                    id = "a1",
+                    text = "membaca berkas",
+                    mine = false,
+                    timestampMs = now,
+                    kind = MessageKind.ACTIVITY,
+                    detail = "terminal · ./gradlew test",
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("1 aktivitas · membaca berkas").assertIsDisplayed()
+        compose.onNodeWithText("terminal · ./gradlew test").assertIsDisplayed()
+        compose.onNodeWithTag("activity-detail").assertIsDisplayed()
     }
 
     @Test

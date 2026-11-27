@@ -14,10 +14,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +45,7 @@ import dev.rollink.chat.data.ImageUrls
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.ui.LocalPalette
 import dev.rollink.chat.ui.linkify
+import dev.rollink.chat.util.Redact
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -237,38 +243,128 @@ fun ActivityChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     busy: Boolean = false,
+    detail: String = "",
 ) {
     val palette = LocalPalette.current
     val text = pluralStringResource(R.plurals.activity_chip, count, count, label)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .testTag("activity-chip")
-            .padding(horizontal = 10.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
+    Column(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp)) {
+        Row(
             modifier = Modifier
-                .widthIn(max = 300.dp)
-                .background(palette.dateChip, RoundedCornerShape(8.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .testTag("activity-chip"),
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .background(palette.dateChip, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                BasicText(
+                    text = text,
+                    style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (busy) {
+                Spacer(Modifier.width(6.dp))
+                TypingDots(
+                    description = stringResource(R.string.cd_agent_working),
+                    tint = palette.textSecondary,
+                    tag = "activity-typing",
+                )
+            }
+        }
+        if (detail.isNotBlank()) {
             BasicText(
-                text = text,
-                style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
-                maxLines = 1,
+                text = detail,
+                modifier = Modifier
+                    .padding(start = 10.dp, end = 10.dp, bottom = 2.dp)
+                    .testTag("activity-detail"),
+                style = TextStyle(
+                    color = palette.textSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                ),
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (busy) {
+    }
+}
+
+private const val MAX_REASONING_DISPLAY = 4_000
+
+/**
+ * Reasoning is part of the transcript so a long tool run does not leave an empty chat.
+ * The full text is capped and scrolls inside the block; collapsing keeps the transcript short.
+ */
+@Composable
+fun ThinkingBubble(text: String, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    // Reasoning can quote file contents or commands; redact before it reaches the screen.
+    val display = Redact.text(text).take(MAX_REASONING_DISPLAY).ifBlank { "…" }
+    Column(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp)) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .testTag("thinking-toggle")
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                text = stringResource(R.string.thinking_title),
+                style = TextStyle(
+                    color = palette.brand,
+                    fontSize = 12.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                ),
+            )
             Spacer(Modifier.width(6.dp))
-            TypingDots(
-                description = stringResource(R.string.cd_agent_working),
-                tint = palette.textSecondary,
-                tag = "activity-typing",
+            BasicText(
+                text = stringResource(
+                    if (expanded) R.string.thinking_hide else R.string.thinking_show,
+                ),
+                style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+            )
+        }
+        if (expanded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+                    .background(palette.dateChip, RoundedCornerShape(8.dp))
+                    .heightIn(max = 240.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                BasicText(
+                    text = display,
+                    style = TextStyle(
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    ),
+                )
+            }
+        } else {
+            BasicText(
+                text = display.lineSequence().take(2).joinToString("\n"),
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp),
+                style = TextStyle(
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

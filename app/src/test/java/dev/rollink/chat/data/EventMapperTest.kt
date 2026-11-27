@@ -247,6 +247,22 @@ class EventMapperTest {
     }
 
     @Test
+    fun `markdown image becomes an image and leaves the text`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"md1","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text",
+                   "text":"Lihat ![shot](https://example.com/a.png) selesai"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals(listOf("https://example.com/a.png"), mapped.images)
+        assertEquals(false, mapped.text.contains("!["))
+        assertTrue(mapped.text.contains("selesai"))
+    }
+
+    @Test
     fun `image parts are kept even when the message has no text`() {
         val mapped = EventMapper.map(
             event(

@@ -6,6 +6,14 @@
     <string name="cd_more">Menu lainnya</string>
     <string name="cd_send">Kirim</string>
     <string name="cd_attach">Lampirkan</string>
+    <string name="thinking_title">Penalaran agen</string>
+    <string name="thinking_hide">Sembunyikan</string>
+    <string name="thinking_show">Tampilkan</string>
+    <string name="attach_remove">Hapus lampiran %1$s</string>
+    <string name="attach_error">Lampiran gagal dibaca. Maksimal 3 MB per berkas.</string>
+    <string name="attach_reading">Membaca lampiran…</string>
+    <string name="attach_limit">Maksimal 5 lampiran dengan total 8 MB.</string>
+    <string name="attachment_only">Lampiran</string>
     <string name="cd_new_chat">Percakapan baru</string>
     <string name="notif_channel_service">Koneksi latar</string>
     <string name="notif_channel_service_desc">Menjaga pesan masuk saat aplikasi ditutup.</string>
