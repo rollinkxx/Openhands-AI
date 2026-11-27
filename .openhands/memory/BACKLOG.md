@@ -1,6 +1,6 @@
 # Backlog — Agentic AI (rollink-chat)
 
-Status per 2026-11-25 (rilis terbaru: 0.4.2 / versionCode 20). Data: agentic-ai-v0.4.2. Semua item B-001..B-006 SELESAI
+Status per 2026-11-27 (rilis terbaru: 0.5.5 / versionCode 29, tag `agentic-ai-v0.5.5`). Semua item B-001..B-006 SELESAI
 dan terverifikasi tes + APK yang sudah diunggah.
 **Aturan: jangan kerjakan item di bawah tanpa perintah eksplisit dari user.**
 
@@ -170,7 +170,9 @@ Rincian + saran ada di `docs/AUDIT-2026-11-25.md` § B. Tidak satu pun dikerjaka
 
 ## Utang struktural (bukan bug)
 
-- **Kode aplikasi belum di version control.** `/workspace/project/rollink-chat` bukan repo git;
-  hanya artefak APK yang naik ke `rollinkxx/Openhands-AI`. Risiko: tidak ada riwayat, tidak ada
-  cara menelusuri regresi. Usul: `git init` + commit awal lokal (tanpa push).
+- ~~**Kode aplikasi belum di version control.**~~ **SELESAI (2026-11-27):** kode aplikasi
+  kini berada di repo git `rollinkxx/Openhands-AI` (branch `main`, riwayat penuh; rilis
+  ditandai tag `agentic-ai-v0.5.5`). Bukti: `git log`/`git tag` di worktree, commit rilis
+  `acd6369` (merge PR #16), versi 0.5.5 / versionCode 29. Tidak ada lagi risiko "tanpa
+  riwayat" yang dulu dicatat.
 - **Repo rilis privat** → tautan GitHub menuntut login. Keputusan ada di user.
