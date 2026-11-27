@@ -96,6 +96,8 @@ gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
 SHA-256 `app-release.apk` (0.5.6): `ddc822a4e8e94aa3669a125b16376f6c347d3459f65d6f0d8e0be996b248d8f5`.
+APK rilis dibangun dari commit `f451f26` (tag `agentic-ai-v0.5.6`); metadata VCS di dalam
+APK membuat build dari commit lain menghasilkan hash berbeda.
 SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
 
 ## Batasan yang diketahui
