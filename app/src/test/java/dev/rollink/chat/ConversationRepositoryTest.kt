@@ -72,6 +72,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var meUnauthorized = false
 
+    /** Start tasks answer WORKING until this is true, like a slow sandbox setup. */
+    @Volatile
+    var startTasksReady = true
+
     /** Conversations the account already owns, as the search endpoint would return them. */
     @Volatile
     var serverConversations: List<String> = emptyList()
@@ -214,6 +218,7 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
             path.startsWith("/api/v1/app-conversations/start-tasks") -> {
                 val taskId = path.substringAfter("ids=")
                 val n = taskId.removePrefix("task-").toIntOrNull() ?: 1
+                if (!startTasksReady) return json("""[{"id":"$taskId","status":"WORKING"}]""")
                 json(
                     """[{"id":"$taskId","status":"READY","sandbox_id":"s-1",""" +
                         """"app_conversation_id":"c-$n"}]""",
@@ -1194,6 +1199,46 @@ class ConversationRepositoryTest {
         await("signed out after the second 401") { repo.state.value.phase == Phase.AUTH }
         assertFalse("a dead session must not stay usable", repo.isSignedIn())
         assertNull("the token must not survive a confirmed 401", tokens.load())
+    }
+
+    @Test
+    fun `a conversation created while the user switched away does not steal the screen`() {
+        await("c-1 settled") { repo.state.value.activeConversationId == "c-1" && !repo.state.value.creating }
+        repo.newConversation()
+        // `creating` clears only after the activation finishes, and a second tap is ignored
+        // while it is still set.
+        await("c-2 settled") { repo.state.value.activeConversationId == "c-2" && !repo.state.value.creating }
+
+        // The third conversation takes its time, like a cold sandbox.
+        api.startTasksReady = false
+        val pollsBefore = api.calls.count { it.contains("/start-tasks") }
+        repo.newConversation()
+        await("setup polling; calls=${api.calls}") {
+            api.calls.count { it.contains("/start-tasks") } > pollsBefore
+        }
+
+        repo.openConversation("c-1")
+        await("c-1 chosen") {
+            repo.state.value.activeConversationId == "c-1" && repo.state.value.screen == Screen.CHAT
+        }
+
+        api.startTasksReady = true
+        await("c-3 listed; conversations=${repo.state.value.conversations.map { it.id }}") {
+            repo.state.value.conversations.any { it.id == "c-3" }
+        }
+        Thread.sleep(2_000) // a wrong activation would land here
+
+        assertEquals(
+            "the user's choice must win over the finished setup",
+            "c-1",
+            repo.state.value.activeConversationId,
+        )
+        assertEquals("c-1", repo.state.value.conversationId)
+        assertEquals(Screen.CHAT, repo.state.value.screen)
+        assertTrue(
+            "the new conversation must not be lost",
+            repo.state.value.conversations.any { it.id == "c-3" },
+        )
     }
 
     private fun sentCount(): Int = repo.state.value.messages.count { it.mine && it.state == SendState.SENT }
