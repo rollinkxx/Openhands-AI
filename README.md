@@ -8,7 +8,7 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 - **Unduhan APK 0.5.7 (satu-satunya tautan):**
   https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.7/app-release.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **[menyusul]** byte
+- Ukuran: **1,78 MiB** (1.862.685 byte)
 
 ## Pasang
 
@@ -95,8 +95,8 @@ Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedString
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
-SHA-256 `app-release.apk` (0.5.7): `[menyusul]`.
-APK rilis dibangun dari commit `[menyusul]` (tag `agentic-ai-v0.5.7`); metadata VCS di dalam
+SHA-256 `app-release.apk` (0.5.7): `7e6b63ab83d5cf3808fa6b8e8ef3badcf3149823886d29a2798a33390b4b262d`.
+APK rilis dibangun dari commit `69fd2c1` (tag `agentic-ai-v0.5.7`); metadata VCS di dalam
 APK membuat build dari commit lain menghasilkan hash berbeda.
 SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
 
