@@ -3,12 +3,13 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.5** (versionCode 29)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.6** (versionCode 30)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.5.5 (satu-satunya tautan):**
+- **Unduhan APK 0.5.6:** menyusul setelah rilis — artefak 0.5.6 belum dibangun, jadi tautan,
+  ukuran, dan SHA-256 diisi begitu build rilis tersedia.
+- Rilis terakhir yang bisa diunduh: **0.5.5** —
   https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.5/app-release.apk
-  (repo privat → perlu login GitHub)
-- Ukuran: **1,78 MiB** (1.861.717 byte)
+  (repo privat → perlu login GitHub; 1,78 MiB / 1.861.717 byte)
 
 ## Pasang
 
@@ -83,17 +84,19 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (2026-11-27): **252 tes unit lulus** (termasuk Robolectric yang menjalankan
-`Application`+`MainActivity`, alur repository terhadap MockWebServer, uji aksesibilitas
-yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata untuk `data:` URI, dan uji yang
-menolak teks UI hardcoded). ktlint bersih, detekt bersih terhadap baseline, cakupan baris
-82,57% dan cabang 52,35% (gerbang 75%), lint **0 error / 56 warning**, APK release ter-sign v2
-& zipalign dan memuat `assets/dexopt/baseline.prof`.
+Bukti terakhir (gerbang 2026-11-27, `main` setelah T2/T3/T5 di-merge): **294 tes unit lulus,
+0 gagal** (termasuk Robolectric yang menjalankan `Application`+`MainActivity`, alur repository
+terhadap MockWebServer, uji aksesibilitas yang menyusuri pohon semantik, uji `ImageLoader` Coil
+nyata untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Cakupan baris **82,56%** dan
+cabang **52,35%** (gerbang 75%); lint **0 error / 56 warning**; ktlint, detekt (terhadap
+baseline), dan `koverVerifyDebug` hijau. APK release 0.5.6 belum dibangun; artefak 0.5.5
+terakhir ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
 
 Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
 `HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
 SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
+SHA-256 0.5.6: **menyusul** (diisi setelah build rilis).
 
 ## Batasan yang diketahui
 
@@ -106,14 +109,43 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (Lampiran berkas/gambar dari perangkat sudah ada: paperclip + SAF multi-pilih, maksimal
   5 lampiran, 3 MB per berkas, 8 MB total; berkas diunggah ke sandbox lewat
   `POST /api/file/upload`.)
-- Pemisah tanggal per hari belum ada; chip tanggal memakai tanggal pesan tertua yang terlihat.
 - `Sesi baru` di Pengaturan membuat percakapan baru secara sadar; riwayat lama
   tetap tersimpan di perangkat tetapi tidak lagi ditampilkan.
-- Pemuatan awal melakukan backfill hingga 20 halaman × 60 event (≈1.200 event) dan baris
-  "muat pesan lama" menampilkan 1.500 pesan berikutnya dari penyimpanan lokal; belum ada
-  penelusuran ke halaman server yang lebih lama dari batas backfill itu.
+- Pemuatan awal melakukan backfill hingga 20 halaman × 60 event (≈1.200 event) dan tampilan
+  awal memuat 1.500 pesan terakhir dari penyimpanan lokal; menggulir ke atas memuat blok
+  1.500 pesan berikutnya secara otomatis (baris "muat pesan lama" tetap ada). Rantai
+  auto-load bisa berhenti bila blok berikutnya kosong atau seluruh isinya sudah tampil
+  (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.5.6** — gelombang perbaikan setelah 0.5.5 (belum diuji di perangkat fisik):
+- **B-4** buffer soket dibatasi 256 frame; luapan membuang frame lalu memicu sinkronisasi REST
+  sehingga pesan `durable` tetap masuk, dan frame `sync` berjalan di job terpisah, bukan di
+  consumer.
+- **B-9** `events` menghormati 429 `Retry-After` (delta-detik atau HTTP-date, maksimal 2
+  percobaan, bisa dibatalkan) dan memakai ETag `If-None-Match` (304 = halaman kosong, bukan
+  error); 401 tidak pernah diulang.
+- **B-8** percakapan baru yang selesai disiapkan tidak lagi mencuri layar bila pengguna sudah
+  pindah; percakapan tetap masuk daftar dengan banner, `activeConversationId` dibiarkan.
+- **OPEN-01/03** kursor disegel sekali per halaman/burst (bukan per pesan) dan backoff soket
+  kembali ke 1 detik setelah sesi terbuka.
+- **OPEN-11** id percakapan dari intent divalidasi terhadap percakapan milik akun, termasuk
+  saat daftar masih kosong (aturan murni `domain/ConversationAccess`).
+- **B-2/B-7/B-11/B-12** diverifikasi ulang dengan tes tanpa perubahan kode produksi: satu 401
+  hanya memicu satu probe `/users/me`, tombol "sesi baru" memakai field `conversationGone`,
+  id intent tetap divalidasi, dan kegagalan start FGS menghasilkan banner. Rincian + uji balik:
+  `docs/AUDIT-2026-11-25.md` §E.
+- Transkrip memakai **satu pemisah tanggal per hari** ("HARI INI", "KEMARIN", tanggal) dan
+  **memuat pesan lama otomatis** saat menggulir ke atas.
+- **Bagikan teks** dari aplikasi lain menjadi draf composer (dipangkas 20.000 karakter,
+  digabung dengan draf, tidak pernah terkirim otomatis) dan baru dibaca saat activity dibuat
+  baru, sehingga rotasi/pemulihan proses tidak menduplikasi teks.
+
+Batasan 0.5.6: auto-load bisa berhenti bila blok berikutnya kosong atau duplikat; fallback
+`SyncWorker` belum ber-tes (butuh `work-testing`); belum ada uji di perangkat fisik.
+Bukti: 294 tes unit (0 gagal), cakupan baris 82,56% / cabang 52,35%, lint 0 error/56 warning,
+ktlint+detekt+kover hijau (gerbang 2026-11-27). APK 0.5.6: menyusul.
+
 **0.5.5** — memperbaiki force close `java.lang.IllegalArgumentException: unexpected host` di
 `okhttp3.HttpUrl$Builder.host` yang muncul saat OkHttp 4.12 memvalidasi ulang host di thread
 dispatcher asinkron (jalur gambar Coil dan WebSocket). URL gambar/WebSocket kini divalidasi
@@ -125,8 +157,10 @@ baris 82,57% / cabang 52,35%, lint 0 error/56 warning, APK release ter-sign v2 +
 Regresi terbukti: tes host malformed gagal pada implementasi lama (ImageUrls 2, SessionSocket 1),
 lalu hijau setelah patch.
 
-Setelah 0.5.5 (belum dirilis): OPEN-01/03 (kursor per halaman/burst + reset backoff socket) dan
-OPEN-11 (validasi id percakapan dari intent) sudah di-merge; APK 0.5.5 belum memuat perbaikan ini.
+Setelah 0.5.5: semua perbaikan yang di-merge pasca-0.5.5 (OPEN-01/03, OPEN-11, B-4/B-8/B-9)
+sudah masuk 0.5.6. Status lengkap tiap temuan audit 2026-11-25 — termasuk verifikasi B-2/B-5/
+B-6/B-7/B-11/B-12 — ada di `docs/AUDIT-2026-11-25.md` §B dan §E. Sisa pekerjaan yang belum
+dikerjakan: OPEN-08 dan OPEN-10 (lihat `docs/BACKLOG.md`).
 
 **0.5.4** — daftar tugas agen (`task_tracker`) tampil sebagai kartu dengan status dan progres;
 satu event yang membawa jawaban sekaligus penalaran kini menampilkan keduanya, bukan membuang
