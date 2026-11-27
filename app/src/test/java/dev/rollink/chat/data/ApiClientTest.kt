@@ -1,6 +1,11 @@
 package dev.rollink.chat.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -215,6 +220,44 @@ class ApiClientTest {
         assertTrue(result is ApiResult.Http)
         assertEquals(429, (result as ApiResult.Http).code)
         assertEquals(3, server.requestCount)
+    }
+
+    // Cancellation must not be swallowed into ApiResult.Network: it has to reach the caller.
+    @Test
+    fun `events rethrows a cancellation from the http call instead of returning Network`() = runTest {
+        val cancelling = ApiClient(
+            baseUrl = server.url("/").toString(),
+            client = OkHttpClient.Builder()
+                .addInterceptor { throw CancellationException("cancelled") }
+                .build(),
+        )
+        var result: ApiResult<EventPage>? = null
+        val job = launch(Dispatchers.IO) {
+            result = cancelling.events("t", "c-1", sinceMs = 1_700_000_000_000)
+        }
+        job.join()
+        assertTrue("job must be cancelled, not completed with $result", job.isCancelled)
+        assertNull(result)
+    }
+
+    // A long Retry-After must be interruptible: cancelling the job ends it at once.
+    @Test
+    fun `cancelling during a Retry-After wait stops the events job`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "30"))
+        var result: ApiResult<EventPage>? = null
+        val job = launch(Dispatchers.IO) {
+            result = api.events("t", "c-1", sinceMs = 1_700_000_000_000)
+        }
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline && server.requestCount < 1) Thread.sleep(10)
+        assertEquals(1, server.requestCount)
+        val startedAt = System.nanoTime()
+        job.cancelAndJoin()
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+        assertTrue(job.isCancelled)
+        assertNull("cancellation must not produce a result", result)
+        assertTrue("cancel took $elapsedMs ms", elapsedMs < 2_000)
+        assertEquals("no retry after cancellation", 1, server.requestCount)
     }
 
     @Test

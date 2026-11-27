@@ -6,6 +6,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -252,6 +253,9 @@ class ApiClient(
                     )
                 }
             }
+        } catch (c: CancellationException) {
+            // Cancellation must reach the caller instead of looking like a network failure.
+            throw c
         } catch (t: Throwable) {
             Logx.e("Api", "gagal menghubungi server", t, "method" to request.method, "path" to request.url.encodedPath)
             Fetch.Network(t)
@@ -378,6 +382,9 @@ class ApiClient(
                     }
                 }
             }
+        } catch (c: CancellationException) {
+            // Cancellation must reach the caller instead of looking like a network failure.
+            throw c
         } catch (t: Throwable) {
             Logx.e("Api", "gagal menghubungi server", t, "method" to request.method, "path" to request.url.encodedPath)
             ApiResult.Network(t)
