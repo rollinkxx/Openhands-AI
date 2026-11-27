@@ -9,7 +9,7 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
   https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.0/app-release.apk
   (repo privat → perlu login GitHub)
 - Ukuran: **1,83 MiB** (1.914.649 byte) · SHA-256
-  `73fc393a6ed89a718c35d6fcea4607f81a49934ea8378b0d714ba701e6dc607d`
+  `7251f83634969a6295d88cb0f18cf778bf5e43d834ca15da48ed0bb1ceacd276`
 
 ## Pasang
 

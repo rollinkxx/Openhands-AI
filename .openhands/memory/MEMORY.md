@@ -19,7 +19,7 @@
 ## Status terkini (2026-11-27)
 - **0.6.0 / versionCode 32 dirilis**: tag `agentic-ai-v0.6.0` di `5bd71d4`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.0`.
-  APK 1.914.649 B, sha256 `73fc393a6ed89a718c35d6fcea4607f81a49934ea8378b0d714ba701e6dc607d`,
+  APK 1.914.649 B, sha256 `7251f83634969a6295d88cb0f18cf778bf5e43d834ca15da48ed0bb1ceacd276`,
   v2 + zipalign; aset diunduh ulang byte-identik. PR #17, CI `46051408053` hijau.
   Fitur: PATCH judul, Markdown + blok kode, pencarian daftar/pesan, FAB pesan baru,
   refresh senyap, kompresi gambar, kutip/bagikan, hapus semua, logo header, versi di setelan.

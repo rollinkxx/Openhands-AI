@@ -78,7 +78,7 @@ Rilis 0.6.0 dijalankan dengan alur lengkap: riset kode/API, perubahan minimal,
 tes Markdown + kontrak PATCH, gerbang lokal (326 tes, ktlint, detekt, lint, kover,
 R8 release), CI remote hijau (`46051408053`), PR #17 merge, tag
 `agentic-ai-v0.6.0`, aset APK diunggah dan diunduh ulang byte-identik
-(sha256 `73fc393a...607d`). Sisa pekerjaan dicatat jujur di `docs/BACKLOG.md`.
+(sha256 `7251f836...d276`). Sisa pekerjaan dicatat jujur di `docs/BACKLOG.md`.
 
 ## Checklist sebelum menyatakan selesai
 
