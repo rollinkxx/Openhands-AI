@@ -1,6 +1,6 @@
 # Aturan eksekusi: End-to-End Enterprise-Grade Software Engineering
 
-Diminta pemilik pada 2026-11-24. Berlaku untuk seluruh pekerjaan di proyek ini.
+Diminta pemilik pada 2026-11-24; ditegaskan ulang pada 2026-11-27. Berlaku untuk seluruh pekerjaan di proyek ini.
 Disimpan terpisah dari `MEMORY.md` agar aturan lengkap tidak membanjiri indeks, dan
 terpisah dari memori agen default (`~/.openhands/memory/`): ini memori proyek.
 
@@ -71,6 +71,14 @@ kemampuan pemeliharaan, skalabilitas, dan keberlanjutan jangka panjang.
   mahal ditemukan ulang di memori/log harian.
 - **Serahkan utuh.** Kalau satu berkas rahasia tidak boleh disalin, kerjakan
   sisanya dan laporkan pengecualiannya; itu penyelesaian lengkap, bukan separuh.
+
+## Bukti penerapan terakhir (0.6.0, 2026-11-27)
+
+Rilis 0.6.0 dijalankan dengan alur lengkap: riset kode/API, perubahan minimal,
+tes Markdown + kontrak PATCH, gerbang lokal (326 tes, ktlint, detekt, lint, kover,
+R8 release), CI remote hijau (`46051408053`), PR #17 merge, tag
+`agentic-ai-v0.6.0`, aset APK diunggah dan diunduh ulang byte-identik
+(sha256 `73fc393a...607d`). Sisa pekerjaan dicatat jujur di `docs/BACKLOG.md`.
 
 ## Checklist sebelum menyatakan selesai
 
