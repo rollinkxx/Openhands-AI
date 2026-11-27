@@ -91,6 +91,18 @@ class ShareTargetTest {
     }
 
     @Test
+    fun `a recreated activity does not read the share again`() {
+        // Rotation keeps the original ACTION_SEND intent, and the draft already has its text.
+        assertNull(sharedTextForCreate(send("halo"), hasSavedState = true))
+    }
+
+    @Test
+    fun `a fresh create reads the share`() {
+        assertEquals("halo", sharedTextForCreate(send("  halo  "), hasSavedState = false))
+        assertNull(sharedTextForCreate(null, hasSavedState = false))
+    }
+
+    @Test
     fun `a notification intent is not mistaken for a share`() {
         val notification = Intent(Intent.ACTION_MAIN).apply {
             putExtra("dev.rollink.chat.EXTRA_CONVERSATION_ID", "c-1")

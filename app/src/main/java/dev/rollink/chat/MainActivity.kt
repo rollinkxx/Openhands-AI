@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingConversation.value = conversationFrom(intent)
-        pendingShareText.value = sharedTextFrom(intent)
+        pendingShareText.value = sharedTextForCreate(intent, hasSavedState = savedInstanceState != null)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -119,6 +119,14 @@ internal fun sharedTextFrom(intent: Intent?): String? {
     val raw = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
     return sanitizeSharedText(raw)
 }
+
+/**
+ * Reads the share only on a fresh create. A recreated activity (rotation, process restore) still
+ * holds the original ACTION_SEND intent while the draft already carries its text, so reading it
+ * again would append the same text a second time.
+ */
+internal fun sharedTextForCreate(intent: Intent?, hasSavedState: Boolean): String? =
+    if (hasSavedState) null else sharedTextFrom(intent)
 
 /** Appends to what the user already typed instead of silently replacing that draft. */
 internal fun draftWithSharedText(existing: String, shared: String): String {
