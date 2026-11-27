@@ -16,6 +16,7 @@ import dev.rollink.chat.service.Notifications
 import dev.rollink.chat.service.SyncWorker
 import dev.rollink.chat.util.CrashReporter
 import dev.rollink.chat.util.HttpDispatchers
+import dev.rollink.chat.util.Logx
 import okhttp3.OkHttpClient
 
 class App : Application(), ImageLoaderFactory {
@@ -51,7 +52,9 @@ class App : Application(), ImageLoaderFactory {
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
         container.repo.start()
-        runCatching { SyncWorker.schedule(this) }
+        runCatching { SyncWorker.schedule(this) }.onFailure {
+            Logx.e("App", "penjadwalan SyncWorker gagal", it)
+        }
     }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)

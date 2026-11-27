@@ -504,6 +504,9 @@ class ConversationRepository(
     fun newConversation() {
         val current = profile ?: return
         if (_state.value.creating) return
+        // Setup can take minutes. Remember which conversation the user was looking at so the
+        // finished conversation only opens the screen if they did not move on in the meantime.
+        val generation = activationGeneration.get()
         _state.update { it.copy(creating = true, banner = "Membuat percakapan baru…") }
         scope.launch {
             try {
@@ -517,25 +520,7 @@ class ConversationRepository(
                             _state.update { it.copy(banner = "Gagal menyiapkan percakapan. Coba lagi nanti.") }
                             return@launch
                         }
-                        val id = task.appConversationId
-                        if (id.isNullOrBlank()) {
-                            _state.update { it.copy(banner = "Server tidak mengembalikan id percakapan.") }
-                            return@launch
-                        }
-                        val meta = ConversationMeta(id = id, title = "Percakapan baru", updatedAt = clock())
-                        updateProfile { latest ->
-                            latest.copy(
-                                conversations = listOf(meta) + latest.conversations.filterNot { it.id == id },
-                                activeConversationId = id,
-                            )
-                        }
-                        _state.update {
-                            it.copy(
-                                conversations = listOf(meta) + it.conversations.filterNot { c -> c.id == id },
-                                banner = null,
-                            )
-                        }
-                        activate(profile ?: current, meta)
+                        adoptStartedConversation(current, task, generation)
                     }
                     ApiResult.Unauthorized -> expiredSession(current)
                     is ApiResult.Http -> _state.update {
@@ -551,6 +536,34 @@ class ConversationRepository(
                 _state.update { it.copy(creating = false) }
             }
         }
+    }
+
+    /**
+     * Adds the conversation the server just finished preparing. It only opens the screen when
+     * the user is still where they were when they asked: setup can take minutes, and a finished
+     * conversation must never yank the screen away from the one they moved to.
+     */
+    private suspend fun adoptStartedConversation(current: TokenStore.Profile, task: StartTask, generation: Int) {
+        val id = task.appConversationId
+        if (id.isNullOrBlank()) {
+            _state.update { it.copy(banner = "Server tidak mengembalikan id percakapan.") }
+            return
+        }
+        val meta = ConversationMeta(id = id, title = "Percakapan baru", updatedAt = clock())
+        val stillHere = activationGeneration.get() == generation
+        updateProfile { latest ->
+            latest.copy(
+                conversations = listOf(meta) + latest.conversations.filterNot { it.id == id },
+                activeConversationId = if (stillHere) id else latest.activeConversationId,
+            )
+        }
+        _state.update {
+            it.copy(
+                conversations = listOf(meta) + it.conversations.filterNot { c -> c.id == id },
+                banner = if (stillHere) null else "Percakapan baru siap. Buka dari daftar.",
+            )
+        }
+        if (stillHere) activate(profile ?: current, meta)
     }
 
     fun deleteConversation(id: String) = deleteConversations(setOf(id))
