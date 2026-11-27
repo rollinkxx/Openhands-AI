@@ -3,12 +3,13 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.7** (versionCode 31)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.0** (versionCode 32)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.5.7 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.7/app-release.apk
+- **Unduhan APK 0.6.0 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.0/app-release.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,78 MiB** (1.862.685 byte)
+- Ukuran: **1,83 MiB** (1.914.649 byte) · SHA-256
+  `73fc393a6ed89a718c35d6fcea4607f81a49934ea8378b0d714ba701e6dc607d`
 
 ## Pasang
 
@@ -121,6 +122,28 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.6.0** — gelombang pengalaman chat & keandalan (belum diuji di perangkat fisik):
+- **Judul percakapan tersinkron ke web.** Rename kini optimistis di perangkat lalu
+  `PATCH /api/v1/app-conversations/{id}`; kegagalan jaringan menampilkan banner dan
+  judul lokal tetap tersimpan.
+- **Markdown & blok kode.** Bubble merender tebal, kode inline, tautan, dan blok berpagar
+  dengan label bahasa serta tombol salin; teks streaming yang belum tertutup tetap tampil.
+- **Pencarian.** Daftar percakapan punya pencarian judul/preview; header chat punya
+  pencarian pesan yang melompat ke posisi pesan.
+- **Tombol ke pesan terbaru.** FAB muncul saat pembaca menggulir ke atas, dengan badge
+  jumlah pesan baru; tidak muncul saat sudah di dasar.
+- **Refresh senyap.** Auto-refresh tidak lagi memutar indikator tarik-segarkan; indikator
+  hanya untuk tarik manual.
+- **Lampiran gambar.** Foto dikompres ke sisi maksimum 1.600 px / JPEG 85 sebelum upload,
+  dengan thumbnail pratinjau dan batas ukuran yang sama.
+- **Aksi pesan.** Bottom sheet pesan menambah Kutip dan Bagikan selain Salin semua.
+- **Hapus semua percakapan.** Tekan lama satu percakapan untuk menghapus seluruh riwayat
+  dengan dialog konfirmasi; mode pilih massal tetap tersedia.
+- **Identitas visual.** Header memakai logo mark chat + wordmark "Agentic AI".
+- **Setelan.** Dialog setelan menampilkan versi aplikasi dan kode build.
+- **Kualitas.** 326 tes unit hijau, ktlint + detekt + Android lint + kover + R8 release
+  hijau. APK v2-signed, zipalign, versionCode 32.
+
 **0.5.7** — perbaikan umpan balik uji perangkat (belum diuji di perangkat fisik):
 - **HTML/XML mentah tidak lagi tampil.** Transkrip tidak lagi membocorkan tag seperti
   `<html><body></body></html>`, `</webpage_content>`, atau `</content>`. Sanitizer membuang

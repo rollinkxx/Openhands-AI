@@ -1,6 +1,28 @@
-# Sisa pekerjaan (per 2026-11-27, setelah 0.5.7)
+# Sisa pekerjaan (per 2026-11-27, setelah 0.6.0)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti.
+
+## 0.6.0 (2026-11-27) — pengalaman chat & keandalan
+
+**Selesai**
+- ✅ Rename judul tersinkron ke server via `PATCH /api/v1/app-conversations/{id}`.
+- ✅ Markdown: tebal, kode inline, tautan, blok kode berpagar + tombol salin.
+- ✅ Pencarian daftar percakapan dan pencarian pesan di dalam chat.
+- ✅ Tombol ke pesan terbaru + badge pesan baru.
+- ✅ Auto-refresh tidak memutar indikator tarik-segarkan.
+- ✅ Kompresi gambar (maks 1.600 px, JPEG 85) + thumbnail composer.
+- ✅ Aksi pesan: salin, kutip, bagikan.
+- ✅ Hapus semua percakapan lewat tekan lama + konfirmasi.
+- ✅ Logo mark di header, versi aplikasi di setelan.
+
+**Belum dikerjakan (kandidat 0.7.0)**
+- ⏳ Pin/arsip percakapan dan filter arsip.
+- ⏳ Tata letak tablet/foldable dua panel.
+- ⏳ Indikator kuota/rate-limit dari server.
+- ⏳ Tema terang/gelap dan ukuran font sebagai preferensi eksplisit.
+- ⏳ Layar privasi saat app di background (FLAG_SECURE sebagai opsi).
+- ⏳ Hapus pesan lokal per pesan (bukan hanya salin/kutip/bagikan).
+- ⏳ Outbox otomatis saat koneksi kembali (retry manual + backoff sudah ada).
 
 ## 0.5.7 (2026-11-27) — umpan balik uji perangkat
 

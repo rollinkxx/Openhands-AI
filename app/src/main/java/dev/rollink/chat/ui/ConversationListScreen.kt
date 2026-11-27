@@ -1,6 +1,7 @@
 package dev.rollink.chat.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +57,7 @@ import androidx.compose.ui.window.Dialog
 import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.ConversationMeta
-import dev.rollink.chat.ui.components.ActivitySummaryChip
+import dev.rollink.chat.domain.RefreshSource
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.TintedIcon
 import java.time.Instant
@@ -74,6 +76,7 @@ private fun rowTime(timestampMs: Long): String {
 
 /** WhatsApp-style conversation list. Each row is one server conversation. */
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongMethod")
 @Composable
 fun ConversationListScreen(
     state: ChatUiState,
@@ -93,6 +96,7 @@ fun ConversationListScreen(
     var actionsFor by remember { mutableStateOf<ConversationMeta?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var query by remember { mutableStateOf("") }
 
     val existingIds = remember(state.conversations) {
         state.conversations.mapTo(linkedSetOf()) { it.id }
@@ -107,26 +111,32 @@ fun ConversationListScreen(
         if (existingIds.isEmpty()) selectionMode = false
     }
 
-    val allSelected = state.conversations.isNotEmpty() && selectedIds.size == state.conversations.size
-
     Box(modifier = modifier.fillMaxSize().background(palette.background)) {
         PullToRefreshBox(
-            isRefreshing = state.listRefreshing,
+            isRefreshing = state.listRefreshing && state.listRefreshSource == RefreshSource.MANUAL,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),
+            indicator = {
+                if (state.listRefreshing && state.listRefreshSource == RefreshSource.MANUAL) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .align(Alignment.TopCenter),
+                        color = palette.brand,
+                        trackColor = palette.divider,
+                    )
+                }
+            },
         ) {
             Column(Modifier.fillMaxSize()) {
                 ConversationListHeader(
                     state = state,
                     selectionMode = selectionMode,
                     selectedIds = selectedIds,
-                    allSelected = allSelected,
                     onCancelSelection = {
                         selectionMode = false
                         selectedIds = emptySet()
-                    },
-                    onSelectAll = {
-                        selectedIds = if (allSelected) emptySet() else existingIds.toSet()
                     },
                     onDeleteSelected = {
                         if (selectedIds.isNotEmpty()) pendingDeleteMany = selectedIds
@@ -138,8 +148,10 @@ fun ConversationListScreen(
                     onOpenSettings = onOpenSettings,
                 )
                 ConversationListBanner(state.error ?: state.banner ?: state.listSyncError)
+                ConversationSearchBar(query = query, onQueryChange = { query = it })
                 ConversationListBody(
                     state = state,
+                    query = query,
                     selectionMode = selectionMode,
                     selectedIds = selectedIds,
                     onOpen = { id ->
@@ -170,6 +182,11 @@ fun ConversationListScreen(
         onDelete = { meta ->
             actionsFor = null
             pendingDelete = meta
+        },
+        showDeleteAll = existingIds.size > 1,
+        onDeleteAll = {
+            actionsFor = null
+            pendingDeleteMany = existingIds
         },
     )
     RenameConversationDialog(
@@ -227,9 +244,7 @@ private fun ConversationListHeader(
     state: ChatUiState,
     selectionMode: Boolean,
     selectedIds: Set<String>,
-    allSelected: Boolean,
     onCancelSelection: () -> Unit,
-    onSelectAll: () -> Unit,
     onDeleteSelected: () -> Unit,
     onStartSelection: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -266,34 +281,13 @@ private fun ConversationListHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             TopBarTextAction(
-                label = if (allSelected) {
-                    stringResource(R.string.list_clear_selection)
-                } else {
-                    stringResource(R.string.list_select_all)
-                },
-                onClick = onSelectAll,
-                contentDescription = if (allSelected) {
-                    stringResource(R.string.cd_clear_selection)
-                } else {
-                    stringResource(R.string.cd_select_all)
-                },
-            )
-            TopBarTextAction(
                 label = stringResource(R.string.list_delete_selected),
                 onClick = onDeleteSelected,
                 enabled = selectedIds.isNotEmpty(),
                 contentDescription = stringResource(R.string.cd_delete_selected),
             )
         } else {
-            BasicText(
-                text = stringResource(R.string.app_name),
-                modifier = Modifier.weight(1f).padding(start = 12.dp),
-                style = TextStyle(
-                    color = palette.textOnBrand,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            )
+            BrandLockup(modifier = Modifier.weight(1f).padding(start = 12.dp))
             if (state.conversations.isNotEmpty()) {
                 ListIconButton(
                     drawableRes = R.drawable.ic_check_box,
@@ -305,6 +299,72 @@ private fun ConversationListHeader(
                 drawableRes = R.drawable.ic_more_vert,
                 contentDescription = stringResource(R.string.cd_more),
                 onClick = onOpenSettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrandLockup(modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    val appName = stringResource(R.string.app_name)
+    Row(
+        modifier = modifier.semantics { contentDescription = appName },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_brand_mark),
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+        )
+        BasicText(
+            text = stringResource(R.string.app_name),
+            modifier = Modifier.padding(start = 9.dp),
+            style = TextStyle(
+                color = palette.textOnBrand,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun ConversationSearchBar(query: String, onQueryChange: (String) -> Unit) {
+    val palette = LocalPalette.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(palette.composer, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+            singleLine = true,
+            textStyle = TextStyle(color = palette.textPrimary, fontSize = 14.sp),
+            cursorBrush = SolidColor(palette.brand),
+            decorationBox = { inner ->
+                if (query.isEmpty()) {
+                    BasicText(
+                        text = stringResource(R.string.list_search_hint),
+                        style = TextStyle(color = palette.textSecondary, fontSize = 14.sp),
+                    )
+                }
+                inner()
+            },
+        )
+        if (query.isNotEmpty()) {
+            BasicText(
+                text = "×",
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .clickable(role = Role.Button) { onQueryChange("") }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                style = TextStyle(color = palette.textSecondary, fontSize = 18.sp),
             )
         }
     }
@@ -331,12 +391,24 @@ private fun ConversationListBanner(banner: String?) {
 @Composable
 private fun ColumnScope.ConversationListBody(
     state: ChatUiState,
+    query: String,
     selectionMode: Boolean,
     selectedIds: Set<String>,
     onOpen: (String) -> Unit,
     onLongPress: (ConversationMeta) -> Unit,
 ) {
     val palette = LocalPalette.current
+    val conversations = remember(state.conversations, query) {
+        val needle = query.trim()
+        if (needle.isEmpty()) {
+            state.conversations
+        } else {
+            state.conversations.filter {
+                it.title.contains(needle, ignoreCase = true) ||
+                    it.preview.contains(needle, ignoreCase = true)
+            }
+        }
+    }
     if (state.conversations.isEmpty()) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp)) {
             BasicText(
@@ -355,11 +427,20 @@ private fun ColumnScope.ConversationListBody(
         }
         return
     }
+    if (conversations.isEmpty()) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp)) {
+            BasicText(
+                text = stringResource(R.string.list_search_empty),
+                style = TextStyle(color = palette.textSecondary, fontSize = 14.sp),
+            )
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.Top,
     ) {
-        items(state.conversations, key = { it.id }) { meta ->
+        items(conversations, key = { it.id }) { meta ->
             Column {
                 ConversationRow(
                     meta = meta,
@@ -410,6 +491,8 @@ private fun ConversationActionsDialog(
     onSelect: (ConversationMeta) -> Unit,
     onRename: (ConversationMeta) -> Unit,
     onDelete: (ConversationMeta) -> Unit,
+    showDeleteAll: Boolean = false,
+    onDeleteAll: () -> Unit = {},
 ) {
     meta?.let {
         ConversationActions(
@@ -417,6 +500,8 @@ private fun ConversationActionsDialog(
             onSelect = { onSelect(it) },
             onRename = { onRename(it) },
             onDelete = { onDelete(it) },
+            showDeleteAll = showDeleteAll,
+            onDeleteAll = onDeleteAll,
             onDismiss = onDismiss,
         )
     }
@@ -561,35 +646,13 @@ private fun ConversationRow(
                     style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
                 )
             }
-            if (meta.preview.isNotBlank()) {
-                BasicText(
-                    text = meta.preview,
-                    modifier = Modifier.padding(top = 2.dp),
-                    style = TextStyle(color = palette.textSecondary, fontSize = 13.sp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (meta.lastActivity.isNotBlank()) {
-                ActivitySummaryChip(
-                    label = meta.lastActivity,
-                    count = meta.activityCount.coerceAtLeast(1),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                if (meta.lastActivityDetail.isNotBlank()) {
-                    BasicText(
-                        text = meta.lastActivityDetail,
-                        modifier = Modifier.padding(top = 2.dp),
-                        style = TextStyle(
-                            color = palette.textSecondary,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            BasicText(
+                text = meta.preview.ifBlank { stringResource(R.string.list_preview_empty) },
+                modifier = Modifier.padding(top = 2.dp),
+                style = TextStyle(color = palette.textSecondary, fontSize = 13.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (selectionMode) {
             Spacer(Modifier.width(8.dp))
@@ -627,6 +690,8 @@ private fun ConversationActions(
     onSelect: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    showDeleteAll: Boolean,
+    onDeleteAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -655,6 +720,20 @@ private fun ConversationActions(
             ActionRow(label = stringResource(R.string.list_select), onClick = onSelect)
             ActionRow(label = stringResource(R.string.list_rename), onClick = onRename)
             ActionRow(label = stringResource(R.string.list_delete), onClick = onDelete, danger = true)
+            if (showDeleteAll) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                        .height(1.dp)
+                        .background(palette.divider),
+                )
+                ActionRow(
+                    label = stringResource(R.string.list_delete_all),
+                    onClick = onDeleteAll,
+                    danger = true,
+                )
+            }
         }
     }
 }
@@ -715,7 +794,7 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (Str
                 BasicTextField(
                     value = value,
                     onValueChange = { if (it.length <= 60) value = it.replace('\n', ' ') },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("rename-input"),
                     textStyle = TextStyle(color = palette.textPrimary, fontSize = 15.sp),
                     cursorBrush = SolidColor(palette.brand),
                     singleLine = true,

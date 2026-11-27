@@ -32,11 +32,16 @@ object AttachmentReader {
             }
             output.toByteArray()
         } ?: error("Lampiran tidak dapat dibuka.")
+        val (storedBytes, storedMime) = if (mimeType.startsWith("image/")) {
+            ImageCompressor.compress(bytes, mimeType)
+        } else {
+            bytes to mimeType
+        }
         OutgoingAttachment(
             name = name,
-            mimeType = mimeType,
-            bytes = bytes,
-            isImage = mimeType.startsWith("image/"),
+            mimeType = storedMime,
+            bytes = storedBytes,
+            isImage = storedMime.startsWith("image/"),
         )
     }
 

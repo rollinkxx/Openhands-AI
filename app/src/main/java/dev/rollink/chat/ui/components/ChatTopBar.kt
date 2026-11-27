@@ -44,6 +44,7 @@ fun ChatTopBar(
     onPauseAgent: () -> Unit,
     onResumeAgent: () -> Unit,
     onContextClick: () -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -118,6 +119,11 @@ fun ChatTopBar(
                 busy = header.agentActionBusy,
             )
         }
+        BarIcon(
+            drawableRes = R.drawable.ic_search,
+            contentDescription = stringResource(R.string.cd_search_chat),
+            onClick = onSearch,
+        )
         ContextBadge(
             contextWindow = header.contextWindow,
             perTurnToken = header.perTurnToken,

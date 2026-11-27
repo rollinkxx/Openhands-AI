@@ -79,6 +79,18 @@ class ApiClientTest {
     }
 
     @Test
+    fun `rename sends a patch with only the title`() = runTest {
+        enqueue(200, """{"id":"c-1","title":"Kopi pagi"}""")
+        val result = api.updateConversationTitle("t", "c-1", "Kopi pagi")
+        assertEquals("Kopi pagi", (result as ApiResult.Ok).value.title)
+
+        val request = server.takeRequest()
+        assertEquals("PATCH", request.method)
+        assertEquals("/api/v1/app-conversations/c-1", request.path)
+        assertEquals("""{"title":"Kopi pagi"}""", request.body.readUtf8())
+    }
+
+    @Test
     fun `send message posts the expected json`() = runTest {
         enqueue(200, """{"success":true,"sandbox_status":"RUNNING"}""")
         val result = api.sendMessage("t", "c-1", "halo agen")

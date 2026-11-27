@@ -28,8 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,7 +59,7 @@ import dev.rollink.chat.domain.AttachmentRules
 import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.ui.LocalPalette
 
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 fun ChatComposer(
     value: String,
@@ -69,6 +75,7 @@ fun ChatComposer(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
+    var attachMenuOpen by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -96,23 +103,52 @@ fun ChatComposer(
             )
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            // Two explicit buttons: picking an image must open the gallery directly instead
-            // of asking the user to choose a file type inside a document picker.
-            ComposerIconButton(
-                drawableRes = R.drawable.ic_image,
-                contentDescription = stringResource(R.string.cd_attach_image),
-                tag = "attach-image-button",
-                enabled = !sending && !attachmentBusy,
-                onClick = onAttachImages,
-            )
-            Spacer(Modifier.width(4.dp))
-            ComposerIconButton(
-                drawableRes = R.drawable.ic_attach,
-                contentDescription = stringResource(R.string.cd_attach),
-                tag = "attach-button",
-                enabled = !sending && !attachmentBusy,
-                onClick = onAttach,
-            )
+            // One attach button keeps the text field wide on small screens. The two
+            // choices stay one tap away in a small menu instead of two permanent icons.
+            Box {
+                ComposerIconButton(
+                    drawableRes = R.drawable.ic_attach,
+                    contentDescription = stringResource(R.string.cd_attach),
+                    tag = "attach-button",
+                    enabled = !sending && !attachmentBusy,
+                    onClick = { attachMenuOpen = true },
+                )
+                DropdownMenu(
+                    expanded = attachMenuOpen,
+                    onDismissRequest = { attachMenuOpen = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.attach_image_label)) },
+                        leadingIcon = {
+                            TintedIcon(
+                                painter = painterResource(R.drawable.ic_image),
+                                contentDescription = null,
+                                tint = palette.icon,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        onClick = {
+                            attachMenuOpen = false
+                            onAttachImages()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.attach_file_label)) },
+                        leadingIcon = {
+                            TintedIcon(
+                                painter = painterResource(R.drawable.ic_attach),
+                                contentDescription = null,
+                                tint = palette.icon,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        onClick = {
+                            attachMenuOpen = false
+                            onAttach()
+                        },
+                    )
+                }
+            }
             Spacer(Modifier.width(8.dp))
             Row(
                 modifier = Modifier

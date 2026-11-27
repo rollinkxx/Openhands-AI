@@ -2,6 +2,7 @@ package dev.rollink.chat.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,10 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -38,11 +41,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +68,7 @@ import dev.rollink.chat.domain.statusLine
 import dev.rollink.chat.ui.components.ActivityChip
 import dev.rollink.chat.ui.components.ChatComposer
 import dev.rollink.chat.ui.components.ChatHeaderState
+import dev.rollink.chat.ui.components.ChatSearchDialog
 import dev.rollink.chat.ui.components.ChatTopBar
 import dev.rollink.chat.ui.components.ContextWindowDialog
 import dev.rollink.chat.ui.components.DateChip
@@ -73,6 +80,7 @@ import dev.rollink.chat.ui.components.TaskListCard
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.ThinkingBubble
 import dev.rollink.chat.ui.components.ThinkingDialog
+import dev.rollink.chat.ui.components.TintedIcon
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -252,6 +260,7 @@ fun ChatScreen(
     var contextOpen by remember { mutableStateOf(false) }
     var imageViewer by remember { mutableStateOf<String?>(null) }
     var thinkingText by remember { mutableStateOf<String?>(null) }
+    var searchOpen by remember { mutableStateOf(false) }
     var attachments by remember { mutableStateOf<List<OutgoingAttachment>>(emptyList()) }
     var attachmentBusy by remember { mutableStateOf(false) }
     var attachmentError by remember { mutableStateOf<String?>(null) }
@@ -333,6 +342,23 @@ fun ChatScreen(
     // the user scrolls up to read, which turns following off. Streaming must never yank a
     // reader back to the bottom on every token.
     var followNewest by remember { mutableStateOf(true) }
+    var unreadWhileAway by remember(state.activeConversationId) { mutableIntStateOf(0) }
+    var unreadAnchor by remember(state.activeConversationId) { mutableStateOf(0L) }
+    LaunchedEffect(followNewest, state.activeConversationId) {
+        if (followNewest) {
+            unreadAnchor = 0L
+            unreadWhileAway = 0
+        } else if (unreadAnchor == 0L) {
+            unreadAnchor = state.messages.lastOrNull()?.timestampMs ?: 0L
+        }
+    }
+    LaunchedEffect(state.messages.size, followNewest) {
+        if (!followNewest) {
+            unreadWhileAway = state.messages.count {
+                it.kind == MessageKind.TEXT && !it.mine && it.timestampMs > unreadAnchor
+            }
+        }
+    }
     LaunchedEffect(state.activeConversationId) {
         // A new conversation always opens at its newest message, even if the previous one
         // was left scrolled up.
@@ -433,6 +459,7 @@ fun ChatScreen(
                 onPauseAgent = onPauseAgent,
                 onResumeAgent = onResumeAgent,
                 onContextClick = { contextOpen = true },
+                onSearch = { searchOpen = true },
             )
 
             val banner = state.error ?: state.banner
@@ -490,9 +517,9 @@ fun ChatScreen(
                     }
                 }
             } else {
-                Column(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         state = listState,
                         contentPadding = PaddingValues(vertical = 6.dp),
                         verticalArrangement = Arrangement.Top,
@@ -563,6 +590,27 @@ fun ChatScreen(
                             }
                         }
                     }
+                    if (!followNewest && rows.isNotEmpty()) {
+                        ScrollToBottomButton(
+                            unread = unreadWhileAway,
+                            streaming = state.streamingActive,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 12.dp, bottom = 12.dp),
+                            onClick = {
+                                followNewest = true
+                                unreadWhileAway = 0
+                                unreadAnchor = 0L
+                                attachmentScope.launch {
+                                    if (lastListIndex - listState.firstVisibleItemIndex > 20) {
+                                        listState.scrollToItem(lastListIndex)
+                                    } else {
+                                        listState.animateScrollToItem(lastListIndex)
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
             }
 
@@ -626,7 +674,33 @@ fun ChatScreen(
                     copy("Pesan disalin", message.text)
                     selectedMessage = null
                 },
+                onShare = {
+                    shareText(context, message.text)
+                    selectedMessage = null
+                },
+                onQuote = {
+                    val quoted = message.text.lineSequence().joinToString("\n") { "> $it" }
+                    onDraftChange(quoted + "\n")
+                    selectedMessage = null
+                },
                 onDismiss = { selectedMessage = null },
+            )
+        }
+
+        if (searchOpen) {
+            ChatSearchDialog(
+                messages = state.messages,
+                onSelect = { message ->
+                    searchOpen = false
+                    val index = entries.indexOfFirst {
+                        it is ChatEntry.Row && it.row.chatMessage().id == message.id
+                    }
+                    if (index >= 0) {
+                        followNewest = false
+                        attachmentScope.launch { listState.scrollToItem(index) }
+                    }
+                },
+                onDismiss = { searchOpen = false },
             )
         }
 
@@ -762,12 +836,75 @@ private fun ActivityDialog(status: String, activities: List<ChatMessage>, onDism
     }
 }
 
+@Composable
+private fun ScrollToBottomButton(unread: Int, streaming: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("scroll-to-bottom"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .shadow(3.dp, CircleShape)
+                .background(palette.brand, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            TintedIcon(
+                painter = painterResource(R.drawable.ic_arrow_down),
+                contentDescription = if (unread > 0) {
+                    stringResource(R.string.chat_scroll_to_bottom_unread, unread)
+                } else {
+                    stringResource(R.string.chat_scroll_to_bottom)
+                },
+                tint = palette.textOnBrand,
+                modifier = Modifier.size(20.dp),
+            )
+            if (unread > 0 || streaming) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(18.dp)
+                        .background(palette.background, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = if (unread > 0) (if (unread > 9) "9+" else unread.toString()) else "•",
+                        style = TextStyle(
+                            color = palette.brand,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun shareText(context: android.content.Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(send, context.getString(R.string.action_share)))
+}
+
 /**
  * Lets the reader copy a message without turning it into an editable field. The text is
  * still selectable, but the sheet reads as a message preview with explicit actions.
  */
 @Composable
-private fun MessageSelectSheet(text: String, onCopyAll: () -> Unit, onDismiss: () -> Unit) {
+private fun MessageSelectSheet(
+    text: String,
+    onCopyAll: () -> Unit,
+    onShare: () -> Unit,
+    onQuote: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val palette = LocalPalette.current
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -821,6 +958,8 @@ private fun MessageSelectSheet(text: String, onCopyAll: () -> Unit, onDismiss: (
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
+                TextAction(label = stringResource(R.string.action_quote), onClick = onQuote)
+                TextAction(label = stringResource(R.string.action_share), onClick = onShare)
                 TextAction(label = stringResource(R.string.action_copy_all), onClick = onCopyAll)
                 TextAction(
                     label = stringResource(R.string.action_close),
