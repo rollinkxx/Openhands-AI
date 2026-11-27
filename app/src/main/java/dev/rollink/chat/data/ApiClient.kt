@@ -1,5 +1,6 @@
 package dev.rollink.chat.data
 
+import dev.rollink.chat.util.HttpDispatchers
 import dev.rollink.chat.util.Logx
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -302,6 +303,7 @@ class ApiClient(
         }
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .dispatcher(HttpDispatchers.logging("api-http"))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .callTimeout(60, TimeUnit.SECONDS)

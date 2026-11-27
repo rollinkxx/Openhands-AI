@@ -158,7 +158,24 @@ private fun MessageImage(
     val palette = LocalPalette.current
     val context = LocalContext.current
     val shape = RoundedCornerShape(6.dp)
-    val resolved = ImageUrls.resolve(image, imageAuth.baseUrl)
+    val resolved = ImageUrls.resolveOrNull(image, imageAuth.baseUrl)
+    if (resolved == null) {
+        Box(
+            modifier = modifier
+                .widthIn(min = 96.dp, max = 280.dp)
+                .heightIn(min = 96.dp, max = 260.dp)
+                .clip(shape)
+                .background(palette.composer)
+                .testTag("message-image"),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                text = stringResource(R.string.image_unavailable),
+                style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
+            )
+        }
+        return
+    }
     val request = ImageRequest.Builder(context).data(resolved).crossfade(true)
     ImageUrls.sessionKeyFor(resolved, imageAuth.baseUrl, imageAuth.sessionKey)?.let { key ->
         request.addHeader("X-Session-API-Key", key)

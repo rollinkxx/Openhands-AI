@@ -44,6 +44,25 @@ object ImageUrls {
         }
     }
 
+    /**
+     * Returns a URL that Coil can hand to OkHttp, or null when the host is malformed.
+     * OkHttp re-validates the host when it creates an Address, and an async call that fails
+     * there throws on its dispatcher thread, which would otherwise kill the process.
+     */
+    fun resolveOrNull(raw: String, conversationUrl: String?): String? {
+        val resolved = resolve(raw, conversationUrl)
+        if (resolved.isEmpty()) return null
+        if (isSelfContained(resolved)) return resolved
+        val parsed = resolved.toHttpUrlOrNull() ?: return null
+        return runCatching {
+            parsed.newBuilder()
+                .scheme(parsed.scheme)
+                .host(parsed.host)
+                .port(parsed.port)
+                .build()
+        }.getOrNull()?.toString()
+    }
+
     /** The session key is only sent to the conversation host, never to a third-party image host. */
     fun sessionKeyFor(url: String, conversationUrl: String?, sessionKey: String?): String? {
         if (sessionKey.isNullOrBlank() || conversationUrl.isNullOrBlank()) return null

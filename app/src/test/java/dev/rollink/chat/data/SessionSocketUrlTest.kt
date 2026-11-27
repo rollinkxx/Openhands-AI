@@ -34,4 +34,9 @@ class SessionSocketUrlTest {
     fun `unknown url shape is rejected`() {
         assertNull(SessionSocket.socketUrl("https://app.all-hands.dev/health", "abc", null))
     }
+
+    @Test
+    fun `malformed host is rejected before OkHttp`() {
+        assertNull(SessionSocket.socketUrl("https://.../api/conversations/abc", "abc", null))
+    }
 }
