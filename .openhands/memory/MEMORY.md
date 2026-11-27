@@ -16,7 +16,20 @@
   161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
-## Status terbaru (2026-11-27, rilis 0.5.4)
+## Status terbaru (2026-11-27, rilis 0.5.5)
+- **0.5.5 / versionCode 29 dirilis**: perbaikan force close `unexpected host` dari 0.5.4.
+  Akar masalah: OkHttp async `Address` menolak host yang lolos `HttpUrl.Builder` lalu melempar
+  ulang di dispatcher thread. Perbaikan: validasi URL gambar/WebSocket + placeholder +
+  `HttpDispatchers.logging` di Coil & ApiClient. PR #16 merge (`acd6369`), tag
+  `agentic-ai-v0.5.5`, release
+  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.5.5`.
+- **Gate**: 242 unit test (0 gagal), lint 0 error/57 warning, kover baris 82,57% / cabang 52,35%,
+  ktlint/detekt/kover/SBOM/assembleDebug hijau. CI PR `45963766070`; CI main `45964698260`.
+  APK 1.861.717 B, sha256 `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
+- **Tautan rilis privat**: URL `releases/download/...` mengembalikan 404 tanpa sesi GitHub;
+  verifikasi aset lewat API `releases/assets/{id}` dengan header octet-stream.
+
+## Status sebelumnya (2026-11-27, rilis 0.5.4)
 - **0.5.4 / versionCode 28 dirilis**: PR #15 squash-merged (`ef53e3e`), tag
   `agentic-ai-v0.5.4`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.5.4`.
