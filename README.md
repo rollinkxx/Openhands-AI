@@ -98,6 +98,7 @@ masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 SHA-256 `app-release.apk` (0.5.7): `7e6b63ab83d5cf3808fa6b8e8ef3badcf3149823886d29a2798a33390b4b262d`.
 APK rilis dibangun dari commit `69fd2c1` (tag `agentic-ai-v0.5.7`); metadata VCS di dalam
 APK membuat build dari commit lain menghasilkan hash berbeda.
+SHA-256 `app-release.apk` (0.5.6): `ddc822a4e8e94aa3669a125b16376f6c347d3459f65d6f0d8e0be996b248d8f5`.
 SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
 
 ## Batasan yang diketahui
