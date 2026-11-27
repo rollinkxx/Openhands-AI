@@ -143,7 +143,8 @@ class AccessibilityTest {
         }
 
         compose.onNodeWithTag("settings-title").assertExists()
-        compose.onNodeWithContentDescription("Lampirkan").assertExists()
+        compose.onNodeWithContentDescription("Lampirkan berkas").assertExists()
+        compose.onNodeWithContentDescription("Lampirkan gambar").assertExists()
         compose.onNodeWithText("Ketik pesan").assertExists()
         compose.onNodeWithText("assalamu'alaikum").assertExists()
     }

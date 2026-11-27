@@ -5,10 +5,10 @@
     <string name="cd_back">Kembali</string>
     <string name="cd_more">Menu lainnya</string>
     <string name="cd_send">Kirim</string>
-    <string name="cd_attach">Lampirkan</string>
+    <string name="cd_attach">Lampirkan berkas</string>
+    <string name="cd_attach_image">Lampirkan gambar</string>
     <string name="thinking_title">Penalaran agen</string>
-    <string name="thinking_hide">Sembunyikan</string>
-    <string name="thinking_show">Tampilkan</string>
+    <string name="thinking_copied">Penalaran disalin</string>
     <string name="attach_remove">Hapus lampiran %1$s</string>
     <string name="attach_error">Lampiran gagal dibaca. Maksimal 3 MB per berkas.</string>
     <string name="attach_reading">Membaca lampiran…</string>
@@ -101,6 +101,10 @@
     <plurals name="activity_chip">
         <item quantity="one">%1$d aktivitas · %2$s</item>
         <item quantity="other">%1$d aktivitas · %2$s</item>
+    </plurals>
+    <plurals name="thinking_chip">
+        <item quantity="one">Penalaran agen</item>
+        <item quantity="other">Penalaran · %1$d langkah</item>
     </plurals>
     <string name="activity_fallback">aktivitas</string>
     <string name="activity_dialog_title">Apa yang sedang dilakukan agen</string>

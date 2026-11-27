@@ -2,8 +2,10 @@ package dev.rollink.chat.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
 import dev.rollink.chat.data.AttachmentReader
 import dev.rollink.chat.data.ImageAuth
+import dev.rollink.chat.domain.AttachmentRules
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.EchoRules
@@ -69,6 +72,7 @@ import dev.rollink.chat.ui.components.StreamingBubble
 import dev.rollink.chat.ui.components.TaskListCard
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.ThinkingBubble
+import dev.rollink.chat.ui.components.ThinkingDialog
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -156,13 +160,27 @@ private fun entryKey(entry: ChatEntry): String = when (entry) {
     is ChatEntry.Row -> "row-${entry.row.key()}"
 }
 
-/** Same rule as the repository, so the screen cannot hide a message the store kept. */
-internal fun buildRows(state: ChatUiState): List<ChatRow> {
-    val echoed = EchoRules.staleLocalCopies(state.messages).mapTo(HashSet()) { it.id }
+/** One content type per row shape so the lazy list never reuses a slot for a different layout. */
+internal fun entryContentType(entry: ChatEntry): String = when (entry) {
+    is ChatEntry.Day -> "day"
+    is ChatEntry.Row -> when (entry.row) {
+        is ChatRow.Activities -> "activity"
+        is ChatRow.Thinking -> "thinking"
+        is ChatRow.Tasks -> "tasks"
+        is ChatRow.Bubble -> "bubble"
+    }
+}
+
+/**
+ * Same rule as the repository, so the screen cannot hide a message the store kept.
+ * It reads only the message list: streaming text and composer state must never rebuild rows.
+ */
+internal fun buildRows(messages: List<ChatMessage>): List<ChatRow> {
+    val echoed = EchoRules.staleLocalCopies(messages).mapTo(HashSet()) { it.id }
     val rows = ArrayList<ChatRow>()
     val activityRun = ArrayList<ChatMessage>()
     val thinkingRun = ArrayList<ChatMessage>()
-    val latestTasks = state.messages.lastOrNull { it.kind == MessageKind.TASKS }?.id
+    val latestTasks = messages.lastOrNull { it.kind == MessageKind.TASKS }?.id
 
     fun flushActivities() {
         if (activityRun.isNotEmpty()) {
@@ -178,7 +196,7 @@ internal fun buildRows(state: ChatUiState): List<ChatRow> {
         }
     }
 
-    state.messages.forEach { message ->
+    messages.forEach { message ->
         if (message.id in echoed) return@forEach
         when (message.kind) {
             MessageKind.THINKING -> {
@@ -205,9 +223,6 @@ internal fun buildRows(state: ChatUiState): List<ChatRow> {
     flushThinking()
     return rows
 }
-
-private const val MAX_ATTACHMENTS = 5
-private const val MAX_TOTAL_ATTACHMENT_BYTES = 8L * 1024 * 1024
 
 /** The first visible index that still counts as "the top" for automatic history loading. */
 private const val AUTO_LOAD_TOP_INDEX = 1
@@ -236,15 +251,15 @@ fun ChatScreen(
     var hint by remember { mutableStateOf<String?>(null) }
     var contextOpen by remember { mutableStateOf(false) }
     var imageViewer by remember { mutableStateOf<String?>(null) }
+    var thinkingText by remember { mutableStateOf<String?>(null) }
     var attachments by remember { mutableStateOf<List<OutgoingAttachment>>(emptyList()) }
     var attachmentBusy by remember { mutableStateOf(false) }
     var attachmentError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val attachmentScope = rememberCoroutineScope()
-    val attachPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+
+    fun addPicked(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         attachmentBusy = true
         attachmentError = null
         attachmentScope.launch {
@@ -259,15 +274,26 @@ fun ChatScreen(
             }
             if (failed) attachmentError = context.getString(R.string.attach_error)
             val merged = attachments + loaded
-            if (merged.size > MAX_ATTACHMENTS ||
-                merged.sumOf { it.size.toLong() } > MAX_TOTAL_ATTACHMENT_BYTES
-            ) {
+            if (!AttachmentRules.withinLimits(merged.size, merged.sumOf { it.size.toLong() })) {
                 attachmentError = context.getString(R.string.attach_limit)
             } else {
                 attachments = merged
             }
             attachmentBusy = false
         }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(AttachmentRules.MAX_ATTACHMENTS),
+    ) { uris -> addPicked(uris) }
+    val galleryPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents(),
+    ) { uris -> addPicked(uris) }
+    val documentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> addPicked(uris) }
+    val photoPickerAvailable = remember(context) {
+        ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)
     }
     val clipboard = remember {
         context.getSystemService(ClipboardManager::class.java)
@@ -284,8 +310,10 @@ fun ChatScreen(
             hint = null
         }
     }
-    val rows = remember(state) { buildRows(state) }
+    // Keyed on the messages only: a streaming token must not rebuild every row and entry.
+    val rows = remember(state.messages) { buildRows(state.messages) }
     val entries = remember(rows) { chatEntries(rows) }
+    val thinkingCopied = stringResource(R.string.thinking_copied)
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
@@ -323,10 +351,16 @@ fun ChatScreen(
             listState.scrollToItem(lastListIndex)
         }
     }
+    // Streaming only nudges the list when the growing bubble has slipped below the fold.
+    // Scrolling on every token fought the text layout and made the transcript blink.
     LaunchedEffect(state.streamingText.length) {
-        if (streaming && rows.isNotEmpty() && followNewest) {
-            listState.scrollToItem(lastListIndex)
-        }
+        if (!streaming || rows.isEmpty() || !followNewest) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val lastVisible = info.visibleItemsInfo.lastOrNull()
+        val newestHidden = lastVisible == null ||
+            lastVisible.index < info.totalItemsCount - 1 ||
+            lastVisible.offset + lastVisible.size > info.viewportEndOffset
+        if (newestHidden) listState.scrollToItem(lastListIndex)
     }
     // The viewport watcher lives for the whole screen, so it must read the current index
     // instead of capturing the first composition's value — that capture scrolled one row short.
@@ -464,7 +498,7 @@ fun ChatScreen(
                         verticalArrangement = Arrangement.Top,
                     ) {
                         if (state.moreHistoryAvailable) {
-                            item(key = "older") {
+                            item(key = "older", contentType = "older") {
                                 TextAction(
                                     label = stringResource(R.string.chat_load_older),
                                     onClick = onLoadOlder,
@@ -472,7 +506,11 @@ fun ChatScreen(
                                 )
                             }
                         }
-                        items(entries.size, key = { index -> entryKey(entries[index]) }) { index ->
+                        items(
+                            count = entries.size,
+                            key = { index -> entryKey(entries[index]) },
+                            contentType = { index -> entryContentType(entries[index]) },
+                        ) { index ->
                             when (val entry = entries[index]) {
                                 is ChatEntry.Day -> DateChip(
                                     text = entry.label,
@@ -492,7 +530,10 @@ fun ChatScreen(
                                                 ?.detail.orEmpty(),
                                         )
                                         is ChatRow.Thinking -> ThinkingBubble(
-                                            text = row.messages.joinToString("\n\n") { it.text },
+                                            steps = row.messages.size,
+                                            onClick = {
+                                                thinkingText = row.messages.joinToString("\n\n") { it.text }
+                                            },
                                         )
                                         is ChatRow.Tasks -> TaskListCard(tasks = row.message.tasks)
                                         is ChatRow.Bubble -> MessageBubble(
@@ -517,7 +558,9 @@ fun ChatScreen(
                             }
                         }
                         if (streaming) {
-                            item(key = "streaming") { StreamingBubble(text = state.streamingText) }
+                            item(key = "streaming", contentType = "streaming") {
+                                StreamingBubble(text = state.streamingText)
+                            }
                         }
                     }
                 }
@@ -530,7 +573,17 @@ fun ChatScreen(
                 attachmentBusy = attachmentBusy,
                 attachmentError = attachmentError,
                 onValueChange = onDraftChange,
-                onAttach = { attachPicker.launch(arrayOf("*/*")) },
+                onAttach = { documentPicker.launch(arrayOf(AttachmentRules.DOCUMENT_MIME)) },
+                onAttachImages = {
+                    if (photoPickerAvailable) {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    } else {
+                        // Pre-photo-picker devices get the gallery via ACTION_GET_CONTENT.
+                        galleryPicker.launch(AttachmentRules.IMAGE_MIME)
+                    }
+                },
                 onRemoveAttachment = { index ->
                     attachments = attachments.filterIndexed { i, _ -> i != index }
                 },
@@ -555,6 +608,14 @@ fun ChatScreen(
                 status = status,
                 activities = rows.filterIsInstance<ChatRow.Activities>().flatMap { it.messages },
                 onDismiss = { activityOpen = false },
+            )
+        }
+
+        thinkingText?.let { text ->
+            ThinkingDialog(
+                text = text,
+                onCopy = { copy(thinkingCopied, it) },
+                onDismiss = { thinkingText = null },
             )
         }
 

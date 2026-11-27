@@ -4,8 +4,11 @@ import dev.rollink.chat.domain.AgentTask
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.MessageKind
+import dev.rollink.chat.ui.ChatEntry
 import dev.rollink.chat.ui.ChatRow
 import dev.rollink.chat.ui.buildRows
+import dev.rollink.chat.ui.entryContentType
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -37,7 +40,7 @@ class ChatRowsTest {
             ),
         )
 
-        val rows = buildRows(state)
+        val rows = buildRows(state.messages)
 
         assertEquals(6, rows.size)
         assertEquals("u1", (rows[0] as ChatRow.Bubble).message.id)
@@ -85,7 +88,7 @@ class ChatRowsTest {
             kind = MessageKind.TASKS,
             tasks = listOf(AgentTask("Baru")),
         )
-        val rows = buildRows(ChatUiState(messages = listOf(first, latest)))
+        val rows = buildRows(listOf(first, latest))
 
         assertEquals(1, rows.size)
         assertEquals("tasks-2", (rows[0] as ChatRow.Tasks).message.id)
@@ -97,8 +100,60 @@ class ChatRowsTest {
             messages = listOf(thinking("t1", "Masih berpikir.", 1)),
         )
 
-        val rows = buildRows(state)
+        val rows = buildRows(state.messages)
         assertEquals(1, rows.size)
         assertEquals("t1", (rows[0] as ChatRow.Thinking).messages.single().id)
+    }
+
+    /**
+     * The screen keys its `remember` on the message list, so a streaming token must not be able
+     * to change the rows. This pins the invariant that made the transcript rebuild per token.
+     */
+    @Test
+    fun `row building ignores streaming and composer state`() {
+        val messages = listOf(
+            text("u1", "kerjakan", mine = true, ts = 1),
+            thinking("t1", "Saya membaca berkas.", 2),
+            activity("a1", "membaca berkas", 3),
+            text("r1", "Selesai.", mine = false, ts = 4),
+        )
+        val idle = ChatUiState(messages = messages)
+        val streaming = idle.copy(
+            streamingText = "jawaban sedang mengalir",
+            streamingActive = true,
+            sending = true,
+            draft = "draf baru",
+        )
+
+        assertEquals(buildRows(idle.messages), buildRows(streaming.messages))
+        assertEquals(buildRows(messages), buildRows(messages))
+    }
+
+    /** Every row shape needs its own lazy-list content type, or recycled slots blink. */
+    @Test
+    fun `each row shape maps to a distinct content type`() {
+        val rows = buildRows(
+            listOf(
+                text("u1", "kerjakan", mine = true, ts = 1),
+                thinking("t1", "Saya membaca berkas.", 2),
+                activity("a1", "membaca berkas", 3),
+                ChatMessage(
+                    "tasks-1",
+                    "",
+                    mine = false,
+                    timestampMs = 4,
+                    kind = MessageKind.TASKS,
+                    tasks = listOf(AgentTask("Lama")),
+                ),
+                text("r1", "Selesai.", mine = false, ts = 5),
+            ),
+        )
+        val types = rows.map { entryContentType(ChatEntry.Row(it)) }
+        assertEquals(
+            listOf("bubble", "thinking", "activity", "tasks", "bubble"),
+            types,
+        )
+        val day = ChatEntry.Day(LocalDate.MIN, "1 Januari 2026")
+        assertEquals("day", entryContentType(day))
     }
 }
