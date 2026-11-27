@@ -99,7 +99,7 @@ class EventMapperTest {
     }
 
     @Test
-    fun `the answer wins over the reasoning of the same event`() {
+    fun `an event with an answer and reasoning keeps both`() {
         val mapped = EventMapper.map(
             event(
                 """
@@ -110,6 +110,36 @@ class EventMapperTest {
             ),
         ) as EventMapper.Mapped.Message
         assertEquals("Selesai.", mapped.text)
+        assertEquals("sudah selesai", mapped.reasoning)
+    }
+
+    @Test
+    fun `task tracker action becomes a structured task list`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"tt1","kind":"ActionEvent","tool_name":"task_tracker",
+                 "action":{"command":"plan","task_list":[
+                   {"title":"Riset","status":"done","notes":"selesai"},
+                   {"title":"Implementasi","status":"in_progress"},
+                   {"title":"Rilis","status":"todo"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.TaskList
+        assertEquals(3, mapped.tasks.size)
+        assertEquals("Riset", mapped.tasks[0].title)
+        assertEquals("Implementasi", mapped.tasks[1].title)
+        assertEquals(dev.rollink.chat.domain.AgentTaskStatus.DONE, mapped.tasks[0].status)
+        assertEquals(dev.rollink.chat.domain.AgentTaskStatus.IN_PROGRESS, mapped.tasks[1].status)
+        assertEquals(dev.rollink.chat.domain.AgentTaskStatus.TODO, mapped.tasks[2].status)
+    }
+
+    @Test
+    fun `task tracker without a task list stays an activity`() {
+        val mapped = EventMapper.map(
+            event("""{"id":"tt2","kind":"ActionEvent","tool_name":"task_tracker","summary":"melihat rencana"}"""),
+        ) as EventMapper.Mapped.Activity
+        assertEquals("melihat rencana", mapped.label)
     }
 
     @Test

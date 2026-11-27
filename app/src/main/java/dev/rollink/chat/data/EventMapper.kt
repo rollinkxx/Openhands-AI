@@ -1,5 +1,7 @@
 package dev.rollink.chat.data
 
+import dev.rollink.chat.domain.AgentTask
+import dev.rollink.chat.domain.AgentTaskStatus
 import dev.rollink.chat.util.Redact
 import java.time.Instant
 import java.time.LocalDateTime
@@ -27,6 +29,8 @@ object EventMapper {
             val mine: Boolean,
             val timestampMs: Long,
             val images: List<String> = emptyList(),
+            /** Reasoning carried by the same event as the answer; emitted separately. */
+            val reasoning: String = "",
         ) : Mapped
 
         data class Activity(
@@ -36,8 +40,15 @@ object EventMapper {
             val timestampMs: Long,
         ) : Mapped
 
-        /** The agent's own reasoning ("Thinking"); stored for diagnostics but never shown. */
+        /** The agent's own reasoning ("Thinking"), rendered as a collapsible block. */
         data class Thinking(val id: String, val text: String, val timestampMs: Long) : Mapped
+
+        /** Latest task_tracker plan; the repository keeps the newest snapshot per conversation. */
+        data class TaskList(
+            val id: String,
+            val tasks: List<AgentTask>,
+            val timestampMs: Long,
+        ) : Mapped
 
         data class Status(
             val label: String?,
@@ -65,7 +76,14 @@ object EventMapper {
                             ?.str("id")
                             ?.takeIf { it.isNotBlank() }
                             ?: id
-                        Mapped.Message(messageId, text, event.str("source") == "user", timestamp, images)
+                        Mapped.Message(
+                            messageId,
+                            text,
+                            event.str("source") == "user",
+                            timestamp,
+                            images,
+                            reasoning = reasoning,
+                        )
                     }
                     reasoning.isNotBlank() -> Mapped.Thinking(id, reasoning, timestamp)
                     else -> {
@@ -92,14 +110,19 @@ object EventMapper {
             "ActionEvent" -> {
                 val summary = event.str("summary")?.takeIf { it.isNotBlank() }
                 val tool = event.str("tool_name")?.takeIf { it.isNotBlank() }
-                Mapped.Activity(
-                    id = id,
-                    label = summary ?: tool ?: "aksi",
-                    detail = activityDetail(event).ifBlank {
-                        if (summary != null) tool.orEmpty() else ""
-                    },
-                    timestampMs = timestamp,
-                )
+                val tasks = if (tool == "task_tracker") taskList(event) else null
+                if (tasks != null) {
+                    Mapped.TaskList(id = id, tasks = tasks, timestampMs = timestamp)
+                } else {
+                    Mapped.Activity(
+                        id = id,
+                        label = summary ?: tool ?: "aksi",
+                        detail = activityDetail(event).ifBlank {
+                            if (summary != null) tool.orEmpty() else ""
+                        },
+                        timestampMs = timestamp,
+                    )
+                }
             }
             "ConversationStateUpdateEvent" -> {
                 val key = event.str("key")
@@ -193,6 +216,37 @@ object EventMapper {
                 ""
             }
         }.orEmpty().trim()
+    }
+
+    /**
+     * The task_tracker plan can arrive under `action`, `args`, or the event root. An empty
+     * list is not a plan update; the caller then falls back to a normal activity chip.
+     */
+    private fun taskList(event: JsonObject): List<AgentTask>? {
+        val containers = listOfNotNull(
+            event["action"] as? JsonObject,
+            event["args"] as? JsonObject,
+            event,
+        )
+        for (container in containers) {
+            val array = container["task_list"] as? JsonArray ?: continue
+            val tasks = array.mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                val title = obj.str("title")?.trim().orEmpty()
+                if (title.isEmpty()) return@mapNotNull null
+                AgentTask(
+                    title = title,
+                    status = when (obj.str("status")?.lowercase()) {
+                        "done" -> AgentTaskStatus.DONE
+                        "in_progress", "in-progress", "running" -> AgentTaskStatus.IN_PROGRESS
+                        else -> AgentTaskStatus.TODO
+                    },
+                    notes = obj.str("notes").orEmpty(),
+                )
+            }
+            if (tasks.isNotEmpty()) return tasks
+        }
+        return null
     }
 
     /**

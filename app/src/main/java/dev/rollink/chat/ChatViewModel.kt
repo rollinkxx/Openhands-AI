@@ -45,6 +45,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showList() = container.repo.showList()
 
+    fun refreshConversations() = container.repo.refreshConversations()
+
     fun openConversation(id: String) = container.repo.openConversation(id)
 
     fun newConversation() = container.repo.newConversation()

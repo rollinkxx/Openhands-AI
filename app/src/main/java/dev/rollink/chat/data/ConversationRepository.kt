@@ -270,47 +270,124 @@ class ConversationRepository(
         scope.launch { runCatching { syncConversationList(current) } }
     }
 
+    /** Manual refresh from the list. Concurrent pulls share the in-flight request. */
+    fun refreshConversations() {
+        val current = profile ?: return
+        if (_state.value.listRefreshing) return
+        scope.launch { runCatching { syncConversationList(current) } }
+    }
+
     /**
      * Pulls every conversation the account already owns (fresh install, second device,
      * conversations started on the web) and merges it with what this device knows.
      * Local previews and sync cursors survive; server titles win over placeholders.
      */
+    private data class ServerConversationList(
+        val items: List<AppConversation>,
+        /** True only when every page was read; an incomplete list must never prune local rows. */
+        val complete: Boolean,
+    )
+
     private suspend fun syncConversationList(current: TokenStore.Profile): Boolean {
-        val page = when (val result = api.searchConversations(current.token, limit = 50)) {
-            is ApiResult.Ok -> result.value
-            ApiResult.Unauthorized -> {
-                expiredSession(current)
-                return false
+        _state.update { it.copy(listRefreshing = true) }
+        return try {
+            val page = fetchServerConversations(current) ?: return false
+            // Merge against the live profile, never the snapshot this call started with: a draft
+            // saved while the request was in flight would otherwise be dropped by the stale copy.
+            val previousActive = profile?.activeConversationId
+            updateProfile { latest ->
+                val all = mergeServerConversations(
+                    local = latest.conversations,
+                    server = page.items,
+                    pruneMissing = page.complete,
+                )
+                latest.copy(
+                    conversations = all,
+                    activeConversationId = latest.activeConversationId
+                        ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
+                )
             }
-            else -> return false
+            val all = profile?.conversations ?: return true
+            // Read the live active id inside the update: a refresh started before the user
+            // switched must not put the old conversation (and its title) back on screen.
+            _state.update { state ->
+                state.copy(
+                    conversations = all,
+                    activeConversationId = state.activeConversationId
+                        ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
+                    lastSyncAt = clock(),
+                    listSyncError = null,
+                )
+            }
+            if (previousActive != null && all.none { it.id == previousActive }) {
+                clearRemotelyDeletedActive(previousActive)
+            }
+            true
+        } finally {
+            _state.update { it.copy(listRefreshing = false) }
         }
-        // Merge against the live profile, never the snapshot this call started with: a draft
-        // saved while the request was in flight would otherwise be dropped by the stale copy.
-        updateProfile { latest ->
-            val all = mergeServerConversations(latest.conversations, page.items)
-            latest.copy(
-                conversations = all,
-                activeConversationId = latest.activeConversationId
-                    ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
+    }
+
+    private suspend fun fetchServerConversations(current: TokenStore.Profile): ServerConversationList? {
+        val items = ArrayList<AppConversation>()
+        var pageId: String? = null
+        var pages = 0
+        do {
+            when (val result = api.searchConversations(current.token, limit = 100, pageId = pageId)) {
+                is ApiResult.Ok -> {
+                    items += result.value.items
+                    pageId = result.value.nextPageId
+                    pages++
+                }
+                ApiResult.Unauthorized -> {
+                    expiredSession(current)
+                    return null
+                }
+                else -> {
+                    _state.update {
+                        it.copy(listSyncError = appContext.getString(R.string.list_sync_failed))
+                    }
+                    return null
+                }
+            }
+        } while (pageId != null && pages < MAX_CONVERSATION_PAGES)
+        return ServerConversationList(items, complete = pageId == null)
+    }
+
+    /** A conversation deleted on the web must also leave the device, including its transcript. */
+    private suspend fun clearRemotelyDeletedActive(id: String) {
+        socketJob?.cancel()
+        pollJob?.cancel()
+        runCatching { EventStore(appContext, id).clear() }
+        activeMeta = null
+        conversation = null
+        eventStore = null
+        lastServerTs = 0
+        _state.update {
+            it.copy(
+                messages = emptyList(),
+                screen = Screen.LIST,
+                conversationId = null,
+                draft = "",
+                streamingText = "",
+                streamingActive = false,
+                loadingHistory = false,
+                executionStatus = null,
+                sandboxStatus = null,
+                contextWindow = 0,
+                perTurnToken = 0,
+                agentActionBusy = false,
+                conversationGone = false,
+                banner = appContext.getString(R.string.list_active_removed),
             )
         }
-        val all = profile?.conversations ?: return true
-        // Read the live active id inside the update: a refresh started before the user
-        // switched must not put the old conversation (and its title) back on screen.
-        _state.update { state ->
-            state.copy(
-                conversations = all,
-                activeConversationId = state.activeConversationId
-                    ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
-            )
-        }
-        return true
     }
 
     /** Server titles win over placeholders; local preview, cursor, rename and draft survive. */
-    private fun mergeServerConversations(
+    internal fun mergeServerConversations(
         local: List<ConversationMeta>,
         server: List<AppConversation>,
+        pruneMissing: Boolean = false,
     ): List<ConversationMeta> {
         val localById = local.associateBy { it.id }
         val merged = server.map { conv ->
@@ -330,11 +407,15 @@ class ConversationRepository(
                 lastActivityDetail = known?.lastActivityDetail.orEmpty(),
                 lastActivityAt = known?.lastActivityAt ?: 0L,
                 activityCount = known?.activityCount ?: 0,
+                serverSeen = true,
             )
         }
         val known = merged.map { it.id }.toSet()
-        // Keep local rows the first page did not return (just created, or older than the page).
-        val onlyLocal = local.filterNot { it.id in known }
+        // A complete server list is authoritative for rows it has shown before. A brand-new
+        // local row has never been seen and may simply not be indexed yet.
+        val onlyLocal = local.filter { meta ->
+            meta.id !in known && (!pruneMissing || !meta.serverSeen)
+        }
         return (merged + onlyLocal).sortedByDescending { it.updatedAt }
     }
 
@@ -1119,65 +1200,55 @@ class ConversationRepository(
     private fun eventTimestamp(event: JsonObject): Long = event["timestamp"]?.jsonPrimitive?.contentOrNull
         ?.let(EventMapper::parseTimestamp) ?: 0L
 
-    /** Maps and stores one event; returns the message to show, or null if there is none. */
+    /** Maps and stores one event; returns every visible row it produced. */
     private suspend fun ingest(
         event: JsonObject,
         store: EventStore,
         convId: String,
         notify: Boolean,
         advanceCursor: Boolean = true,
-    ): ChatMessage? {
-        if (!isCurrent(convId)) return null
+    ): List<ChatMessage> {
+        if (!isCurrent(convId)) return emptyList()
         return when (val mapped = EventMapper.map(event)) {
-            is EventMapper.Mapped.Message -> {
-                // Only a copy the server attributes to us replaces the optimistic bubble. An
-                // agent message that merely repeats our words must never delete it; the
-                // timestamp rule above covers the rare echo the server mislabels.
-                if (mapped.mine) dropLocalEcho(mapped.text)
-                if (isDuplicateEcho(mapped.text)) return null
-                val message = ChatMessage(
-                    id = mapped.id,
-                    text = mapped.text,
-                    mine = mapped.mine,
-                    timestampMs = mapped.timestampMs,
-                    images = mapped.images,
-                )
-                if (!isCurrent(convId)) return null
-                // The same message can arrive twice with different event ids (socket plus
-                // REST catch-up). Text, author and server timestamp identify it exactly.
-                if (!seenMessages.add(fingerprint(message))) return null
-                if (advanceCursor) advanceServerCursor(mapped.timestampMs)
-                if (!store.upsert(message)) return null
-                if (notify && !mapped.mine) agentReplies.tryEmit(message)
-                message
-            }
-            is EventMapper.Mapped.Activity -> {
-                val message = ChatMessage(
+            is EventMapper.Mapped.Message -> ingestMessage(mapped, store, convId, notify, advanceCursor)
+            is EventMapper.Mapped.Activity -> storeRow(
+                ChatMessage(
                     id = mapped.id,
                     text = mapped.label,
                     mine = false,
                     timestampMs = mapped.timestampMs,
                     kind = MessageKind.ACTIVITY,
                     detail = mapped.detail,
-                )
-                if (!isCurrent(convId)) return null
-                if (advanceCursor) advanceServerCursor(mapped.timestampMs)
-                if (store.upsert(message)) return message
-                null
-            }
-            is EventMapper.Mapped.Thinking -> {
-                val message = ChatMessage(
+                ),
+                store,
+                convId,
+                advanceCursor,
+            )
+            is EventMapper.Mapped.Thinking -> storeRow(
+                ChatMessage(
                     id = mapped.id,
                     text = mapped.text,
                     mine = false,
                     timestampMs = mapped.timestampMs,
                     kind = MessageKind.THINKING,
-                )
-                if (!isCurrent(convId)) return null
-                if (advanceCursor) advanceServerCursor(mapped.timestampMs)
-                store.upsert(message)
-                message
-            }
+                ),
+                store,
+                convId,
+                advanceCursor,
+            )
+            is EventMapper.Mapped.TaskList -> storeRow(
+                ChatMessage(
+                    id = mapped.id,
+                    text = "",
+                    mine = false,
+                    timestampMs = mapped.timestampMs,
+                    kind = MessageKind.TASKS,
+                    tasks = mapped.tasks,
+                ),
+                store,
+                convId,
+                advanceCursor,
+            )
             is EventMapper.Mapped.Status -> {
                 _state.update { state ->
                     state.copy(
@@ -1186,10 +1257,76 @@ class ConversationRepository(
                         perTurnToken = mapped.perTurnToken ?: state.perTurnToken,
                     )
                 }
-                null
+                emptyList()
             }
-            EventMapper.Mapped.Ignored -> null
+            EventMapper.Mapped.Ignored -> emptyList()
         }
+    }
+
+    private suspend fun ingestMessage(
+        mapped: EventMapper.Mapped.Message,
+        store: EventStore,
+        convId: String,
+        notify: Boolean,
+        advanceCursor: Boolean,
+    ): List<ChatMessage> {
+        // Only a copy the server attributes to us replaces the optimistic bubble. An
+        // agent message that merely repeats our words must never delete it; the
+        // timestamp rule above covers the rare echo the server mislabels.
+        if (mapped.mine) dropLocalEcho(mapped.text)
+        if (isDuplicateEcho(mapped.text)) return emptyList()
+
+        val out = ArrayList<ChatMessage>(2)
+        if (mapped.reasoning.isNotBlank()) {
+            // One event can carry both the answer and its reasoning. The web UI shows
+            // both, so keep them as separate rows with a stable derived id.
+            val thinking = ChatMessage(
+                id = "${mapped.id}-thinking",
+                text = mapped.reasoning,
+                mine = false,
+                timestampMs = mapped.timestampMs,
+                kind = MessageKind.THINKING,
+            )
+            if (isCurrent(convId) && store.upsert(thinking)) out += thinking
+        }
+        return appendMessage(mapped, store, convId, notify, advanceCursor, out)
+    }
+
+    private suspend fun appendMessage(
+        mapped: EventMapper.Mapped.Message,
+        store: EventStore,
+        convId: String,
+        notify: Boolean,
+        advanceCursor: Boolean,
+        out: MutableList<ChatMessage>,
+    ): List<ChatMessage> {
+        val message = ChatMessage(
+            id = mapped.id,
+            text = mapped.text,
+            mine = mapped.mine,
+            timestampMs = mapped.timestampMs,
+            images = mapped.images,
+        )
+        if (!isCurrent(convId)) return out
+        // The same message can arrive twice with different event ids (socket plus
+        // REST catch-up). Text, author and server timestamp identify it exactly.
+        if (!seenMessages.add(fingerprint(message))) return out
+        if (advanceCursor) advanceServerCursor(mapped.timestampMs)
+        if (!store.upsert(message)) return out
+        if (notify && !mapped.mine) agentReplies.tryEmit(message)
+        out += message
+        return out
+    }
+
+    private suspend fun storeRow(
+        message: ChatMessage,
+        store: EventStore,
+        convId: String,
+        advanceCursor: Boolean,
+    ): List<ChatMessage> {
+        if (!isCurrent(convId)) return emptyList()
+        if (advanceCursor) advanceServerCursor(message.timestampMs)
+        return if (store.upsert(message)) listOf(message) else emptyList()
     }
 
     private suspend fun ingestPage(
@@ -1201,7 +1338,7 @@ class ConversationRepository(
     ): Int {
         val fresh = ArrayList<ChatMessage>(events.size)
         try {
-            events.forEach { ingest(it, store, convId, notify, advanceCursor = false)?.let(fresh::add) }
+            events.forEach { fresh += ingest(it, store, convId, notify, advanceCursor = false) }
         } finally {
             // A page that dies halfway still moved the cursor; leaving it unsaved would refetch
             // the same events forever on the next start.
@@ -1285,7 +1422,9 @@ class ConversationRepository(
     }
 
     private fun metaPreview(meta: ConversationMeta, message: ChatMessage): String = when {
-        message.kind == MessageKind.ACTIVITY -> meta.preview
+        message.kind == MessageKind.ACTIVITY ||
+            message.kind == MessageKind.THINKING ||
+            message.kind == MessageKind.TASKS -> meta.preview
         message.text.isNotBlank() -> message.text.replace('\n', ' ').take(80)
         message.images.isNotEmpty() -> appContext.getString(R.string.preview_image)
         else -> meta.preview
@@ -1625,7 +1764,7 @@ class ConversationRepository(
                 }
                 val store = eventStore ?: return
                 val convId = activeMeta?.id ?: return
-                ingest(event, store, convId, notify = true)?.let { message ->
+                ingest(event, store, convId, notify = true).forEach { message ->
                     publish(message)
                     touchMeta(message)
                 }
@@ -1828,6 +1967,9 @@ class ConversationRepository(
 
         /** 100 events per page; 20 pages keeps a long conversation complete but bounded. */
         const val MAX_HISTORY_PAGES = 20
+
+        /** 100 conversations per page; 20 pages is far beyond any realistic account. */
+        const val MAX_CONVERSATION_PAGES = 20
 
         /** Typing is saved after a pause, not on every keystroke. */
         const val DRAFT_SAVE_MS = 500L

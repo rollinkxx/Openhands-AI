@@ -3,11 +3,13 @@ package dev.rollink.chat
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.rollink.chat.data.ApiClient
+import dev.rollink.chat.data.AppConversation
 import dev.rollink.chat.data.ConversationRepository
 import dev.rollink.chat.data.EventStore
 import dev.rollink.chat.data.SecretBox
 import dev.rollink.chat.data.SessionSocket
 import dev.rollink.chat.data.TokenStore
+import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.domain.Phase
@@ -93,6 +95,14 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     /** Tool actions, the way the server emits ActionEvent summaries. */
     @Volatile
     var activityTexts: List<String> = emptyList()
+
+    /** One assistant event that carries both the answer and its reasoning. */
+    @Volatile
+    var answerWithReasoning: Pair<String, String>? = null
+
+    /** Raw task_list JSON for a task_tracker ActionEvent. */
+    @Volatile
+    var taskListJson: String? = null
 
     /** Request log, so tests can assert ordering instead of guessing at timings. */
     val requestLog: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -204,13 +214,17 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
             request.method == "GET" && path.startsWith("/api/v1/app-conversations/search") -> {
                 requestLog += "list"
                 if (listDelayMs > 0) Thread.sleep(listDelayMs)
-                val items = serverConversations.mapIndexed { index, id ->
+                val page = request.requestUrl?.queryParameter("page_id")?.toIntOrNull() ?: 0
+                val start = page * pageSize
+                val slice = serverConversations.drop(start).take(pageSize)
+                val items = slice.map { id ->
                     """{"id":"$id","sandbox_id":"s-$id","sandbox_status":"RUNNING",""" +
                         """"execution_status":"idle","title":"Judul $id",""" +
-                        """"created_at":"2026-11-24T00:00:0${index}Z",""" +
-                        """"updated_at":"2026-11-24T00:00:0${index}Z"}"""
+                        """"created_at":"2026-11-24T00:00:00Z",""" +
+                        """"updated_at":"2026-11-24T00:00:00Z"}"""
                 }
-                json("""{"items":[${items.joinToString(",")}],"next_page_id":null}""")
+                val next = if (start + pageSize < serverConversations.size) page + 1 else null
+                json("""{"items":[${items.joinToString(",")}],"next_page_id":${next?.toString() ?: "null"}}""")
             }
 
             request.method == "GET" && path.startsWith("/api/v1/app-conversations?ids=") -> {
@@ -320,6 +334,29 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 json = """{"id":"$eventId","kind":"ActionEvent","source":"agent",""" +
                     """"timestamp":"$ts","summary":"$text","tool_name":"terminal",""" +
                     """"action":{"command":"echo $text"}}""",
+            )
+        }
+        answerWithReasoning?.let { (answer, reasoning) ->
+            val ts = isoSecond(HISTORY_BASE + 7000)
+            val eventId = "combo-$conversationId"
+            events += Ev(
+                id = eventId,
+                ts = ts,
+                json = """{"id":"$eventId","kind":"MessageEvent","source":"agent",""" +
+                    """"timestamp":"$ts","llm_message":{"role":"assistant",""" +
+                    """"content":[{"type":"text","text":"$answer"}],""" +
+                    """"reasoning_content":"$reasoning"}}""",
+            )
+        }
+        taskListJson?.let { list ->
+            val ts = isoSecond(HISTORY_BASE + 8000)
+            val eventId = "tasks-$conversationId"
+            events += Ev(
+                id = eventId,
+                ts = ts,
+                json = """{"id":"$eventId","kind":"ActionEvent","source":"agent",""" +
+                    """"timestamp":"$ts","tool_name":"task_tracker",""" +
+                    """"action":{"command":"plan","task_list":$list}}""",
             )
         }
         val snapshot = sent[conversationId]?.toList().orEmpty()
@@ -440,6 +477,77 @@ class ConversationRepositoryTest {
             replies.none { it.contains("periksa berkas") },
         )
         watcher.cancel()
+    }
+
+    @Test
+    fun `an event with an answer and reasoning shows both rows`() {
+        api.answerWithReasoning = "Selesai." to "sudah selesai"
+        runBlocking { repo.syncNow() }
+
+        await("both rows stored") {
+            val messages = repo.state.value.messages
+            messages.any { it.kind == MessageKind.THINKING && it.text == "sudah selesai" } &&
+                messages.any { it.kind == MessageKind.TEXT && it.text == "Selesai." }
+        }
+    }
+
+    @Test
+    fun `task tracker events become a task card`() {
+        api.taskListJson = """[{"title":"Riset","status":"done"},""" +
+            """{"title":"Rilis","status":"todo"}]"""
+        runBlocking { repo.syncNow() }
+
+        await("task card stored") {
+            repo.state.value.messages.any {
+                it.kind == MessageKind.TASKS && it.tasks.map { task -> task.title } == listOf("Riset", "Rilis")
+            }
+        }
+    }
+
+    @Test
+    fun `a list refresh walks every server page`() {
+        api.serverConversations = listOf("c-1", "c-2", "c-3", "c-4", "c-5")
+        api.pageSize = 2
+
+        repo.showList()
+
+        await("last page merged") {
+            repo.state.value.conversations.map { it.id }.containsAll(listOf("c-1", "c-2", "c-3", "c-4", "c-5"))
+        }
+    }
+
+    @Test
+    fun `a complete server list removes rows deleted on the web`() {
+        val stale = ConversationMeta(id = "deleted-on-web", updatedAt = 1, serverSeen = true)
+        val merged = repo.mergeServerConversations(
+            local = listOf(stale),
+            server = listOf(AppConversation(id = "c-1")),
+            pruneMissing = true,
+        )
+
+        assertTrue("deleted row survived: ${merged.map { it.id }}", merged.none { it.id == stale.id })
+    }
+
+    @Test
+    fun `an active conversation deleted on the web leaves the transcript`() {
+        // First the server shows c-1, so the device knows the server owns it.
+        api.serverConversations = listOf("c-1")
+        repo.showList()
+        await("c-1 seen on the server") {
+            repo.state.value.conversations.any { it.id == "c-1" && it.serverSeen }
+        }
+
+        // Then it disappears from the web and from every server page.
+        api.serverConversations = listOf("c-2")
+        repo.showList()
+
+        await("active conversation replaced") {
+            repo.state.value.activeConversationId == "c-2" && repo.state.value.conversationId == null
+        }
+        assertTrue(
+            "the deletion must be explained: ${repo.state.value.banner}",
+            repo.state.value.banner?.contains("dihapus") == true,
+        )
     }
 
     @Test

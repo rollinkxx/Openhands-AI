@@ -3,17 +3,17 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.3** (versionCode 27)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.4** (versionCode 28)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.5.3 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.3/agentic-ai-0.5.3.apk
+- **Unduhan APK 0.5.4 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.4/agentic-ai-0.5.4.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,74 MiB** (1.822.570 byte)
+- Ukuran: **1,78 MiB** (1.861.721 byte)
 
 ## Pasang
 
 ```bash
-adb install -r dist/agentic-ai-0.5.3.apk
+adb install -r dist/agentic-ai-0.5.4.apk
 ```
 
 Atau salin APK ke HP lalu buka (izinkan "install unknown apps" untuk file manager).
@@ -82,17 +82,17 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (2026-11-27): **224 tes unit lulus** (termasuk Robolectric yang menjalankan
+Bukti terakhir (2026-11-27): **236 tes unit lulus** (termasuk Robolectric yang menjalankan
 `Application`+`MainActivity`, alur repository terhadap MockWebServer, uji aksesibilitas
 yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata untuk `data:` URI, dan uji yang
 menolak teks UI hardcoded). ktlint bersih, detekt bersih terhadap baseline, cakupan baris
-81,6% dan cabang 51,0% (gerbang 75%), lint **0 error / 51 warning**, APK release ter-sign v2
+82,2% dan cabang 52,1% (gerbang 75%), lint **0 error / 56 warning**, APK release ter-sign v2
 & zipalign dan memuat `assets/dexopt/baseline.prof`.
 
 Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
 `HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
-SHA-256 `dist/agentic-ai-0.5.3.apk`: `ea8ba6c20d761b2d456cdd1683a3dddf95e5e69d68d4666c4a88deb681297d8a`.
+SHA-256 `dist/agentic-ai-0.5.4.apk`: `e24c5a0ce197353743ba2b25f31bb6d0949998f239c6ae8cd511f02f86894c68`.
 
 ## Batasan yang diketahui
 
@@ -109,6 +109,16 @@ SHA-256 `dist/agentic-ai-0.5.3.apk`: `ea8ba6c20d761b2d456cdd1683a3dddf95e5e69d68
 - Pemuatan awal mengambil 60 event terbaru; belum ada infinite scroll ke riwayat lama.
 
 ## Riwayat perbaikan
+**0.5.4** — daftar tugas agen (`task_tracker`) tampil sebagai kartu dengan status dan progres;
+satu event yang membawa jawaban sekaligus penalaran kini menampilkan keduanya, bukan membuang
+Thinking. Daftar percakapan membaca semua halaman server dan hanya memangkas baris yang sudah
+pernah terlihat di server, jadi percakapan yang dihapus di Web benar-benar hilang tanpa
+menghapus percakapan baru yang belum terindeks. Detail aktivitas dibungkus kartu, gambar kecil
+tidak lagi direntangkan, teks tebal/kode inline dirender tanpa penanda Markdown, dan daftar
+punya pull-to-refresh + waktu sinkron terakhir. Bukti: 236 tes unit (0 gagal), ktlint/detekt
+bersih, cakupan baris 82,2% / cabang 52,1%, lint 0 error/56 warning, APK release ter-sign v2 +
+zipalign.
+
 **0.5.3** — gambar `data:` URI dari agen benar-benar tampil: fetcher Coil didaftarkan untuk
 `Uri`, markdown `![alt](https://…)` diekstrak menjadi gambar, dan tes integrasi menjalankan
 `ImageLoader` Coil nyata. Penalaran agen tampil sebagai blok *Thinking* collapsible yang

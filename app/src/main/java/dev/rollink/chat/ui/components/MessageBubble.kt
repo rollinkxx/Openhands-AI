@@ -2,6 +2,7 @@ package dev.rollink.chat.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,7 +96,7 @@ fun MessageBubble(
             Column {
                 if (text.isNotBlank()) {
                     BasicText(
-                        text = linkify(text, palette.link),
+                        text = linkify(text, palette.link, palette.dateChip),
                         style = TextStyle(
                             color = palette.textPrimary,
                             fontSize = 15.sp,
@@ -166,7 +167,7 @@ private fun MessageImage(
         model = request.build(),
         contentDescription = stringResource(R.string.cd_image_message),
         modifier = modifier
-            .fillMaxWidth()
+            .widthIn(min = 96.dp, max = 280.dp)
             .heightIn(min = 96.dp, max = 260.dp)
             .clip(shape)
             .then(
@@ -184,7 +185,7 @@ private fun MessageImage(
         loading = {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .widthIn(min = 96.dp, max = 280.dp)
                     .heightIn(min = 96.dp)
                     .background(palette.divider.copy(alpha = 0.25f), shape),
                 contentAlignment = Alignment.Center,
@@ -198,7 +199,7 @@ private fun MessageImage(
         error = {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .widthIn(min = 96.dp, max = 280.dp)
                     .heightIn(min = 96.dp)
                     .background(palette.divider.copy(alpha = 0.25f), shape),
                 contentAlignment = Alignment.Center,
@@ -280,19 +281,26 @@ fun ActivityChip(
             }
         }
         if (detail.isNotBlank()) {
-            BasicText(
-                text = detail,
+            Box(
                 modifier = Modifier
-                    .padding(start = 10.dp, end = 10.dp, bottom = 2.dp)
-                    .testTag("activity-detail"),
-                style = TextStyle(
-                    color = palette.textSecondary,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+                    .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)
+                    .background(palette.bubbleIn, RoundedCornerShape(8.dp))
+                    .border(1.dp, palette.divider, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("activity-detail-card"),
+            ) {
+                BasicText(
+                    text = detail,
+                    modifier = Modifier.testTag("activity-detail"),
+                    style = TextStyle(
+                        color = palette.textSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

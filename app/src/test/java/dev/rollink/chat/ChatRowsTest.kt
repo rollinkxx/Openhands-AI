@@ -1,5 +1,6 @@
 package dev.rollink.chat
 
+import dev.rollink.chat.domain.AgentTask
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.MessageKind
@@ -60,9 +61,34 @@ class ChatRowsTest {
                 is ChatRow.Bubble -> listOf(row.message)
                 is ChatRow.Activities -> row.messages
                 is ChatRow.Thinking -> row.messages
+                is ChatRow.Tasks -> listOf(row.message)
             }
         }
         assertEquals(2, visible.count { it.kind == MessageKind.THINKING })
+    }
+
+    @Test
+    fun `only the newest task list is rendered`() {
+        val first = ChatMessage(
+            "tasks-1",
+            "",
+            mine = false,
+            timestampMs = 1,
+            kind = MessageKind.TASKS,
+            tasks = listOf(AgentTask("Lama")),
+        )
+        val latest = ChatMessage(
+            "tasks-2",
+            "",
+            mine = false,
+            timestampMs = 2,
+            kind = MessageKind.TASKS,
+            tasks = listOf(AgentTask("Baru")),
+        )
+        val rows = buildRows(ChatUiState(messages = listOf(first, latest)))
+
+        assertEquals(1, rows.size)
+        assertEquals("tasks-2", (rows[0] as ChatRow.Tasks).message.id)
     }
 
     @Test
