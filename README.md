@@ -109,9 +109,9 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
 - Pemisah tanggal per hari belum ada; chip tanggal memakai tanggal pesan tertua yang terlihat.
 - `Sesi baru` di Pengaturan membuat percakapan baru secara sadar; riwayat lama
   tetap tersimpan di perangkat tetapi tidak lagi ditampilkan.
-- Pemuatan awal melakukan backfill hingga 20 halaman (≈1.200 event) dan baris "muat pesan
-  lama" menampilkan 1.500 pesan berikutnya dari penyimpanan lokal; belum ada penelusuran ke
-  halaman server yang lebih lama dari batas backfill itu.
+- Pemuatan awal melakukan backfill hingga 20 halaman × 60 event (≈1.200 event) dan baris
+  "muat pesan lama" menampilkan 1.500 pesan berikutnya dari penyimpanan lokal; belum ada
+  penelusuran ke halaman server yang lebih lama dari batas backfill itu.
 
 ## Riwayat perbaikan
 **0.5.5** — memperbaiki force close `java.lang.IllegalArgumentException: unexpected host` di
