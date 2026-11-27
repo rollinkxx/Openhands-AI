@@ -3,17 +3,17 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.2** (versionCode 26)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.3** (versionCode 27)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.5.2 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.2/agentic-ai-0.5.2.apk
+- **Unduhan APK 0.5.3 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.3/agentic-ai-0.5.3.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,71 MiB** (1.789.170 byte)
+- Ukuran: **1,74 MiB** (1.822.570 byte)
 
 ## Pasang
 
 ```bash
-adb install -r dist/agentic-ai-0.5.2.apk
+adb install -r dist/agentic-ai-0.5.3.apk
 ```
 
 Atau salin APK ke HP lalu buka (izinkan "install unknown apps" untuk file manager).
@@ -82,17 +82,17 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (2026-11-26): **210 tes unit lulus** (termasuk Robolectric yang menjalankan
+Bukti terakhir (2026-11-27): **224 tes unit lulus** (termasuk Robolectric yang menjalankan
 `Application`+`MainActivity`, alur repository terhadap MockWebServer, uji aksesibilitas
-yang menyusuri pohon semantik, dan uji yang menolak teks UI hardcoded). ktlint bersih,
-detekt bersih terhadap baseline, cakupan baris 82,6% dan cabang 49,7% (gerbang 75%), lint
-**0 error / 51 warning**, APK release ter-sign v2 & zipalign dan memuat
-`assets/dexopt/baseline.prof`.
+yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata untuk `data:` URI, dan uji yang
+menolak teks UI hardcoded). ktlint bersih, detekt bersih terhadap baseline, cakupan baris
+81,6% dan cabang 51,0% (gerbang 75%), lint **0 error / 51 warning**, APK release ter-sign v2
+& zipalign dan memuat `assets/dexopt/baseline.prof`.
 
 Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
 `HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
-SHA-256 `dist/agentic-ai-0.5.2.apk`: `1aee3d5814c359c73e420196db5e9bd0e50e3f9de819d2e3b807432380d35f0e`.
+SHA-256 `dist/agentic-ai-0.5.3.apk`: `ea8ba6c20d761b2d456cdd1683a3dddf95e5e69d68d4666c4a88deb681297d8a`.
 
 ## Batasan yang diketahui
 
@@ -109,6 +109,15 @@ SHA-256 `dist/agentic-ai-0.5.2.apk`: `1aee3d5814c359c73e420196db5e9bd0e50e3f9de8
 - Pemuatan awal mengambil 60 event terbaru; belum ada infinite scroll ke riwayat lama.
 
 ## Riwayat perbaikan
+**0.5.3** — gambar `data:` URI dari agen benar-benar tampil: fetcher Coil didaftarkan untuk
+`Uri`, markdown `![alt](https://…)` diekstrak menjadi gambar, dan tes integrasi menjalankan
+`ImageLoader` Coil nyata. Penalaran agen tampil sebagai blok *Thinking* collapsible yang
+diredaksi. Composer mendapat paperclip dengan SAF multi-pilih, pratinjau, hapus, batas
+5 lampiran / 3 MB per berkas / 8 MB total, serta jalur unggah berkas ke sandbox. Cuplikan
+aktivitas terakhir tampil di bawah chip tanpa menghilangkan dialog lengkap. Bukti: 224 tes
+unit (0 gagal), ktlint/detekt bersih, cakupan baris 81,6%, lint 0 error/51 warning, APK
+release ter-sign v2 + zipalign. Verifikasi manual di perangkat fisik masih tertunda.
+
 **0.5.2** — percakapan baru kini benar-benar dibuat baru: klien tidak lagi mengirim
 `conversation_id` acak yang membuat server mencari percakapan lama, sehingga tombol
 "Percakapan baru" tidak gagal. Streaming percakapan lama tetap hidup sampai percakapan
