@@ -154,9 +154,9 @@ muncul sebelum dialog dibuka dan tetap ada setelah dialog ditutup.
    2026-11-26 tautan download **hanya lewat GitHub Releases**; mirror `work-1`/`work-2`
    tidak dipakai lagi. Tautan GitHub meminta login.
 2. **Konfirmasi unduhan di perangkat**: **tidak perlu** (keputusan pemilik 2026-11-24).
-3. **Tampilan penalaran**: ✅ diganti chip aktivitas pada 0.4.5. Penalaran tidak ditampilkan;
-   aktivitas alat diringkas dan bisa dibuka lewat chip. 0.5.0 menambah kontrol jeda/lanjutkan
-   agen dan badge context window. Menunggu hasil uji pemilik.
+3. **Tampilan penalaran**: ✅ B-008 (2026-11-24) menampilkan penalaran sebagai blok
+   *Thinking* collapsible dan diredaksi. Chip aktivitas tetap meringkas aktivitas alat.
+   Menunggu hasil uji pemilik di perangkat.
 
 ## Peningatan mutu (bukan bug)
 
@@ -176,7 +176,8 @@ muncul sebelum dialog dibuka dan tetap ada setelah dialog ditutup.
     pembacaan kode, belum ada tes.
 12. Uji end-to-end jeda/lanjutkan agen dan badge context terhadap server OpenHands sungguhan;
     saat ini bentuk event `stats`/`full_state` hanya diuji dengan fixture.
-13. Unggah gambar dari perangkat belum ada; 0.5.0 baru menampilkan gambar yang dikirim agen.
+13. ✅ Unggah gambar/berkas dari perangkat sudah ada (B-009, 2026-11-24). Sisa: uji
+    manual di perangkat untuk SAF, batas ukuran, dan unggah berkas ke sandbox.
 
 ## Accessibility (added 2026-11-26)
 
