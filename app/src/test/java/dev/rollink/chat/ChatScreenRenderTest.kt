@@ -236,7 +236,6 @@ class ChatScreenRenderTest {
 
         compose.onNodeWithText("catatan.txt").assertIsDisplayed()
         compose.onNodeWithTag("attach-button").assertIsDisplayed()
-        compose.onNodeWithTag("attach-image-button").assertIsDisplayed()
         compose.onNodeWithTag("attachment-remove").performClick()
         assertEquals(0, removed)
     }
@@ -1144,8 +1143,8 @@ class ChatScreenRenderTest {
         compose.onNodeWithText("Hapus percakapan").assertIsDisplayed()
 
         compose.onNodeWithText("Ubah judul percakapan").performClick()
-        compose.onNode(hasSetTextAction()).performTextClearance()
-        compose.onNode(hasSetTextAction()).performTextInput("Kopi pagi")
+        compose.onNodeWithTag("rename-input").performTextClearance()
+        compose.onNodeWithTag("rename-input").performTextInput("Kopi pagi")
         compose.onNodeWithText("Simpan").performClick()
 
         assertEquals("c-1" to "Kopi pagi", renamed)
@@ -1234,7 +1233,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `select all can be toggled before a batch delete`() {
+    fun `long press offers delete all after a confirmation`() {
         var deleted: Set<String>? = null
         val conversations = listOf(
             ConversationMeta(id = "c-1", title = "Percakapan baru"),
@@ -1260,14 +1259,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Pilih percakapan").performClick()
-        compose.onNodeWithText("Pilih semua").performClick()
-        compose.onNodeWithText("3 dipilih").assertIsDisplayed()
-        compose.onNodeWithText("Batal semua").performClick()
-        compose.onNodeWithText("Pilih percakapan").assertIsDisplayed()
-        compose.onNodeWithText("Pilih semua").performClick()
-
-        compose.onNodeWithText("Hapus").performClick()
+        compose.onNodeWithText("Riset kopi").performTouchInput { longClick() }
+        compose.onNodeWithText("Hapus semua percakapan").performClick()
         compose.onNodeWithText("Hapus 3 percakapan?").assertIsDisplayed()
         compose.onNodeWithText("Hapus sekarang").performClick()
 
@@ -1590,8 +1583,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText("2 aktivitas · membaca berkas").assertExists()
-        compose.onNodeWithText("terminal · ./gradlew test").assertExists()
+        compose.onNodeWithText("Belum ada pesan").assertExists()
+        compose.onNodeWithText("2 aktivitas · membaca berkas").assertDoesNotExist()
     }
 
     @Test

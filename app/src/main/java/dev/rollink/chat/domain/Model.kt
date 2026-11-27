@@ -72,6 +72,8 @@ data class ConversationMeta(
 
 enum class Screen { LIST, CHAT }
 
+enum class RefreshSource { AUTO, MANUAL }
+
 enum class Connection { CONNECTING, LIVE, POLLING, OFFLINE }
 
 enum class Phase { LOADING, AUTH, CHAT }
@@ -125,6 +127,8 @@ data class ChatUiState(
     val moreHistoryAvailable: Boolean = false,
     /** True while the conversation list is being refreshed from the server. */
     val listRefreshing: Boolean = false,
+    /** Why the list is refreshing; auto refreshes stay visually silent. */
+    val listRefreshSource: RefreshSource? = null,
     /** Wall-clock time of the last successful conversation-list refresh. */
     val lastSyncAt: Long = 0,
     /** Refresh failure shown on the list without hiding a chat banner. */

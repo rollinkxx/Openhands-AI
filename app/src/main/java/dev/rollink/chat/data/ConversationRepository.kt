@@ -11,6 +11,7 @@ import dev.rollink.chat.domain.EchoRules
 import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.domain.Phase
+import dev.rollink.chat.domain.RefreshSource
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
 import java.util.UUID
@@ -155,7 +156,7 @@ class ConversationRepository(
         scope.launch {
             _state.update { it.copy(messages = eventStore?.load().orEmpty()) }
             refreshMemorySettings(saved)
-            syncConversationList(saved)
+            syncConversationList(saved, RefreshSource.AUTO)
             val latest = profile ?: saved
             val active = latest.conversations.firstOrNull { it.id == latest.activeConversationId }
                 ?: latest.conversations.firstOrNull()
@@ -214,7 +215,7 @@ class ConversationRepository(
                     }
                     launchFrameConsumer()
                     refreshMemorySettings(saved)
-                    syncConversationList(saved)
+                    syncConversationList(saved, RefreshSource.AUTO)
                     val latest = profile ?: saved
                     val active = latest.conversations.firstOrNull { it.id == latest.activeConversationId }
                         ?: latest.conversations.firstOrNull()
@@ -274,14 +275,14 @@ class ConversationRepository(
         flushPendingDraft()
         _state.update { it.copy(screen = Screen.LIST) }
         val current = profile ?: return
-        scope.launch { runCatching { syncConversationList(current) } }
+        scope.launch { runCatching { syncConversationList(current, RefreshSource.AUTO) } }
     }
 
     /** Manual refresh from the list. Concurrent pulls share the in-flight request. */
     fun refreshConversations() {
         val current = profile ?: return
         if (_state.value.listRefreshing) return
-        scope.launch { runCatching { syncConversationList(current) } }
+        scope.launch { runCatching { syncConversationList(current, RefreshSource.MANUAL) } }
     }
 
     /**
@@ -295,8 +296,11 @@ class ConversationRepository(
         val complete: Boolean,
     )
 
-    private suspend fun syncConversationList(current: TokenStore.Profile): Boolean {
-        _state.update { it.copy(listRefreshing = true) }
+    private suspend fun syncConversationList(
+        current: TokenStore.Profile,
+        source: RefreshSource = RefreshSource.AUTO,
+    ): Boolean {
+        _state.update { it.copy(listRefreshing = true, listRefreshSource = source) }
         return try {
             val page = fetchServerConversations(current) ?: return false
             // Merge against the live profile, never the snapshot this call started with: a draft
@@ -331,7 +335,7 @@ class ConversationRepository(
             }
             true
         } finally {
-            _state.update { it.copy(listRefreshing = false) }
+            _state.update { it.copy(listRefreshing = false, listRefreshSource = null) }
         }
     }
 
@@ -430,7 +434,7 @@ class ConversationRepository(
         value?.let { java.time.Instant.parse(it).toEpochMilli() }
     }.getOrNull()
 
-    /** Renames a conversation locally: the server has no title field for the user to set. */
+    /** Optimistically renames locally, then persists the title so the web UI sees it too. */
     fun renameConversation(id: String, title: String) {
         val clean = title.trim().replace('\n', ' ').take(60)
         if (clean.isEmpty()) return
@@ -447,6 +451,44 @@ class ConversationRepository(
                 conversations = state.conversations.map {
                     if (it.id == id) it.copy(title = clean, customTitle = clean) else it
                 },
+                listSyncError = null,
+            )
+        }
+        val current = profile ?: return
+        scope.launch { syncConversationTitle(current, id, clean) }
+    }
+
+    private suspend fun syncConversationTitle(current: TokenStore.Profile, id: String, title: String) {
+        when (val result = api.updateConversationTitle(current.token, id, title)) {
+            is ApiResult.Ok -> {
+                val serverTitle = result.value.title?.takeIf { it.isNotBlank() } ?: title
+                applyConversationTitle(id, serverTitle)
+            }
+            is ApiResult.Unauthorized -> logout(expired = true)
+            is ApiResult.Http -> {
+                _state.update { it.copy(listSyncError = appContext.getString(R.string.title_sync_failed)) }
+            }
+            is ApiResult.Network, is ApiResult.Decode -> {
+                _state.update { it.copy(listSyncError = appContext.getString(R.string.title_sync_failed)) }
+            }
+        }
+    }
+
+    private fun applyConversationTitle(id: String, title: String) {
+        updateProfile { current ->
+            current.copy(
+                conversations = current.conversations.map {
+                    if (it.id == id) it.copy(title = title, customTitle = title) else it
+                },
+            )
+        }
+        if (activeMeta?.id == id) activeMeta = activeMeta?.copy(title = title, customTitle = title)
+        _state.update { state ->
+            state.copy(
+                conversations = state.conversations.map {
+                    if (it.id == id) it.copy(title = title, customTitle = title) else it
+                },
+                listSyncError = null,
             )
         }
     }

@@ -40,7 +40,6 @@ import dev.rollink.chat.data.ImageAuth
 import dev.rollink.chat.data.ImageUrls
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.ui.LocalPalette
-import dev.rollink.chat.ui.linkify
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -89,14 +88,7 @@ fun MessageBubble(
         ) {
             Column {
                 if (text.isNotBlank()) {
-                    BasicText(
-                        text = linkify(text, palette.link, palette.dateChip),
-                        style = TextStyle(
-                            color = palette.textPrimary,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                        ),
-                    )
+                    MarkdownMessage(text = text)
                 }
                 images.forEach { image ->
                     MessageImage(

@@ -76,6 +76,18 @@ class ApiClient(
         ) { json.decodeFromString<AppConversationPage>(it) }
     }
 
+    suspend fun updateConversationTitle(
+        token: String,
+        conversationId: String,
+        title: String,
+    ): ApiResult<AppConversation> = request(
+        patch(
+            "/api/v1/app-conversations/$conversationId",
+            token,
+            json.encodeToString(UpdateAppConversationRequest(title = title)),
+        ),
+    ) { json.decodeFromString<AppConversation>(it) }
+
     suspend fun deleteConversation(token: String, conversationId: String): ApiResult<Unit> =
         request(delete("/api/v1/app-conversations/$conversationId", token)) { }
 
@@ -347,6 +359,16 @@ class ApiClient(
                 .url(url(path))
                 .auth(token)
                 .post(body.toRequestBody(JSON_MEDIA))
+                .build(),
+        )
+    }
+
+    private fun patch(path: String, token: String, body: String): suspend () -> ApiResult<String> = {
+        execute(
+            Request.Builder()
+                .url(url(path))
+                .auth(token)
+                .patch(body.toRequestBody(JSON_MEDIA))
                 .build(),
         )
     }

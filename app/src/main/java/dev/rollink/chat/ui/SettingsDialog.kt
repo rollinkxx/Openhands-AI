@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import dev.rollink.chat.BuildConfig
 import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
@@ -68,6 +69,10 @@ fun SettingsDialog(
             InfoRow(stringResource(R.string.settings_signed_in_as), state.signedInAs ?: "—")
             InfoRow(stringResource(R.string.settings_conversation), state.conversationId?.take(8)?.plus("…") ?: "—")
             InfoRow(stringResource(R.string.settings_sandbox), state.sandboxStatus ?: "—")
+            InfoRow(
+                stringResource(R.string.settings_version),
+                "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            )
             InfoRow(
                 stringResource(R.string.settings_connection),
                 when (state.connection) {

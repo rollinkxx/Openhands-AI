@@ -67,6 +67,11 @@ data class AppConversation(
 )
 
 @Serializable
+data class UpdateAppConversationRequest(
+    val title: String? = null,
+)
+
+@Serializable
 data class UserSettings(
     @SerialName("enable_memory_context") val enableMemoryContext: Boolean = false,
     @SerialName("memory_context") val memoryContext: String? = null,
