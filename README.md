@@ -3,12 +3,12 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.6** (versionCode 30)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.7** (versionCode 31)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.5.6 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.6/app-release.apk
+- **Unduhan APK 0.5.7 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.7/app-release.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,78 MiB** (1.861.929 byte)
+- Ukuran: **[menyusul]** byte
 
 ## Pasang
 
@@ -83,20 +83,20 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (gerbang 2026-11-27, `main` setelah T2/T3/T5 di-merge): **294 tes unit lulus,
+Bukti terakhir (gerbang 2026-11-27, `main` setelah perbaikan 0.5.7 di-merge): **322 tes unit lulus,
 0 gagal** (termasuk Robolectric yang menjalankan `Application`+`MainActivity`, alur repository
 terhadap MockWebServer, uji aksesibilitas yang menyusuri pohon semantik, uji `ImageLoader` Coil
-nyata untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Cakupan baris **82,56%** dan
+nyata untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Cakupan baris **82,57%** dan
 cabang **52,35%** (gerbang 75%); lint **0 error / 56 warning**; ktlint, detekt (terhadap
-baseline), dan `koverVerifyDebug` hijau. APK release 0.5.6 ter-sign v2 & zipalign dan memuat
+baseline), dan `koverVerifyDebug` hijau. APK release 0.5.7 ter-sign v2 & zipalign dan memuat
 `assets/dexopt/baseline.prof`.
 
 Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedStringTest`
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
-SHA-256 `app-release.apk` (0.5.6): `ddc822a4e8e94aa3669a125b16376f6c347d3459f65d6f0d8e0be996b248d8f5`.
-APK rilis dibangun dari commit `f451f26` (tag `agentic-ai-v0.5.6`); metadata VCS di dalam
+SHA-256 `app-release.apk` (0.5.7): `[menyusul]`.
+APK rilis dibangun dari commit `[menyusul]` (tag `agentic-ai-v0.5.7`); metadata VCS di dalam
 APK membuat build dari commit lain menghasilkan hash berbeda.
 SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
 
@@ -108,9 +108,9 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
 - Notifikasi latar bergantung pada OEM: sebagian vendor mematikan service; perlu
   whitelist baterai. Fallback: polling saat app dibuka + catch-up 15 menit.
 - Belum ada: balasan suara, multi-akun, tema kustom, i18n selain Indonesia.
-  (Lampiran berkas/gambar dari perangkat sudah ada: paperclip + SAF multi-pilih, maksimal
-  5 lampiran, 3 MB per berkas, 8 MB total; berkas diunggah ke sandbox lewat
-  `POST /api/file/upload`.)
+  (Lampiran berkas/gambar dari perangkat: tombol **Gambar** membuka photo picker dan tombol
+  **Berkas** membuka dokumen; maksimal 5 lampiran, 3 MB per berkas, 8 MB total; berkas
+  diunggah ke sandbox lewat `POST /api/file/upload`.)
 - `Sesi baru` di Pengaturan membuat percakapan baru secara sadar; riwayat lama
   tetap tersimpan di perangkat tetapi tidak lagi ditampilkan.
 - Pemuatan awal melakukan backfill hingga 20 halaman × 60 event (≈1.200 event) dan tampilan
@@ -120,6 +120,31 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.5.7** — perbaikan umpan balik uji perangkat (belum diuji di perangkat fisik):
+- **HTML/XML mentah tidak lagi tampil.** Transkrip tidak lagi membocorkan tag seperti
+  `<html><body></body></html>`, `</webpage_content>`, atau `</content>`. Sanitizer membuang
+  `script`/`style`, komentar, deklarasi, tag blok/penutup, dan mendekode entitas; blok kode
+  berpagar tetap utuh dan `1 < 2` tidak dianggap tag.
+- **Gambar dari HTML tampil.** `<img src>`/`<img data-src>` (kutip ganda, tunggal, atau tanpa
+  kutip) diekstrak menjadi lampiran gambar, bukan teks mentah; `data-src` menang atas `src`.
+- **Balasan agen tidak hilang setelah aktivitas.** `MessageEvent` final dengan
+  `llm_message.content` berupa string (atau teks di root `content`/`text`/`message`/
+  `extended_content`) kini dipetakan menjadi bubble. Ini juga menutup header
+  "sedang menulis…" yang menggantung setelah chip aktivitas.
+- **Penalaran rapi.** Penalaran menjadi chip satu baris ("Penalaran · N langkah") yang
+  membuka bottom sheet berisi teks lengkap (redaksi, batas 4.000 karakter, scroll, salin);
+  tidak pernah terbuka otomatis.
+- **Caret streaming dihapus.** Bubble streaming tidak lagi menambahkan karakter `▍`.
+- **Scroll tidak berkedip.** Baris transkrip hanya dibangun ulang saat daftar pesan berubah
+  (bukan setiap token), `contentType` dipasang per jenis baris, dan auto-scroll hanya
+  dilakukan bila baris terbaru keluar dari layar; request gambar diingat agar tidak restart.
+- **Galeri langsung.** Composer punya tombol **Gambar** yang langsung membuka photo picker
+  multi-pilih (fallback `image/*`) dan tombol **Berkas** untuk dokumen. Batas 5 lampiran,
+  3 MB per berkas, 8 MB total tetap berlaku.
+
+Bukti 0.5.7: 322 tes unit (0 gagal), cakupan baris 82,57% / cabang 52,35%, lint 0 error/56
+warning, ktlint+detekt+kover+SBOM+assembleDebug hijau.
+
 **0.5.6** — gelombang perbaikan setelah 0.5.5 (belum diuji di perangkat fisik):
 - **B-4** buffer soket dibatasi 256 frame; luapan membuang frame lalu memicu sinkronisasi REST
   sehingga pesan `durable` tetap masuk, dan frame `sync` berjalan di job terpisah, bukan di

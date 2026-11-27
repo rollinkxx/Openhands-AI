@@ -1,6 +1,22 @@
-# Sisa pekerjaan (per 2026-11-27, setelah 0.5.6)
+# Sisa pekerjaan (per 2026-11-27, setelah 0.5.7)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti.
+
+## 0.5.7 (2026-11-27) — umpan balik uji perangkat
+
+**Selesai**
+- ✅ HTML/XML mentah (`<html>`, `</webpage_content>`, `</content>`) disanitasi; gambar
+  `<img src|data-src>` diekstrak dan ditampilkan; blok kode berpagar tetap utuh.
+- ✅ Balasan agen dengan `llm_message.content` berupa string/teks root tidak lagi hilang
+  setelah chip aktivitas; header "sedang menulis…" ikut selesai.
+- ✅ Penalaran menjadi chip satu baris + bottom sheet; tidak auto-buka.
+- ✅ Caret streaming `▍` dihapus.
+- ✅ Flicker scroll: baris tidak dibangun ulang per token, `contentType` per jenis baris,
+  auto-scroll hanya bila perlu, request gambar diingat.
+- ✅ Tombol **Gambar** langsung membuka photo picker; **Berkas** untuk dokumen.
+
+**Bukti:** 322 tes unit (0 gagal), kover baris 82,57% / cabang 52,35%, lint 0 error/56 warning,
+ktlint+detekt+kover+SBOM+assembleDebug hijau.
 
 ## Sisa audit 2026-11-25 (OPEN-xx)
 
