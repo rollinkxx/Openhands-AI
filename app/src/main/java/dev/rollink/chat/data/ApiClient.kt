@@ -2,8 +2,14 @@ package dev.rollink.chat.data
 
 import dev.rollink.chat.util.HttpDispatchers
 import dev.rollink.chat.util.Logx
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -25,6 +31,12 @@ class ApiClient(
     private val json: Json = defaultJson(),
 ) {
     private val base: HttpUrl = baseUrl.toHttpUrl()
+
+    /**
+     * ETag per request URL (conversation plus its query), in memory only. Keying by the
+     * full URL keeps a page or cursor variant from validating against another one.
+     */
+    private val etags = ConcurrentHashMap<String, String>()
 
     suspend fun me(token: String): ApiResult<UserMe> =
         request(get("/api/v1/users/me", token)) { json.decodeFromString<UserMe>(it) }
@@ -161,10 +173,110 @@ class ApiClient(
             if (sinceMs != null && sinceMs > 0) add("timestamp__gte" to isoSeconds(sinceMs))
             if (pageId != null) add("page_id" to pageId)
         }
-        return request(get("/api/v1/conversation/$conversationId/events/search", token, *params.toTypedArray())) {
-            json.decodeFromString<EventPage>(it)
+        val target = url("/api/v1/conversation/$conversationId/events/search", params.toTypedArray())
+        val cacheKey = target.toString()
+        var attempt = 0
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val builder = Request.Builder().url(target).auth(token).get()
+            etags[cacheKey]?.let { builder.header("If-None-Match", it) }
+            when (val outcome = attemptEvents(builder.build(), cacheKey, attempt)) {
+                is Attempt.Done -> return outcome.result
+                is Attempt.Retry -> {
+                    attempt++
+                    delay(outcome.delayMs)
+                }
+            }
         }
     }
+
+    /** One events round trip: a final answer, or "wait and try again" after a 429. */
+    private suspend fun attemptEvents(request: Request, cacheKey: String, attempt: Int): Attempt {
+        when (val fetched = fetchRaw(request)) {
+            is Fetch.Unauthorized -> return Attempt.Done(ApiResult.Unauthorized)
+            is Fetch.Network -> return Attempt.Done(ApiResult.Network(fetched.cause))
+            is Fetch.Ok -> {
+                val response = fetched.response
+                return when {
+                    response.notModified -> Attempt.Done(ApiResult.Ok(EventPage()))
+                    response.successful -> {
+                        response.etag?.let { rememberEtag(cacheKey, it) }
+                        Attempt.Done(decodeEventPage(response.body))
+                    }
+                    response.code == HTTP_TOO_MANY_REQUESTS && attempt < MAX_EVENT_RETRIES ->
+                        Attempt.Retry(retryAfterDelayMs(response.retryAfter, System.currentTimeMillis()))
+                    else -> {
+                        Logx.w(
+                            "Api",
+                            "status tidak sukses",
+                            "method" to request.method,
+                            "path" to request.url.encodedPath,
+                            "status" to response.code,
+                        )
+                        Attempt.Done(ApiResult.Http(response.code, response.body.take(400)))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun decodeEventPage(body: String): ApiResult<EventPage> = try {
+        ApiResult.Ok(json.decodeFromString<EventPage>(body))
+    } catch (t: Throwable) {
+        ApiResult.Decode(t)
+    }
+
+    private fun rememberEtag(key: String, etag: String) {
+        // In-memory only; clearing the whole map just costs an extra 200, never correctness.
+        if (etags.size >= ETAG_CACHE_LIMIT) etags.clear()
+        etags[key] = etag
+    }
+
+    private suspend fun fetchRaw(request: Request): Fetch = withContext(Dispatchers.IO) {
+        try {
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (response.code == HTTP_UNAUTHORIZED) {
+                    Logx.w("Api", "ditolak", "method" to request.method, "path" to request.url.encodedPath)
+                    Fetch.Unauthorized
+                } else {
+                    Fetch.Ok(
+                        RawResponse(
+                            code = response.code,
+                            body = body,
+                            etag = response.header("ETag"),
+                            retryAfter = response.header("Retry-After"),
+                            successful = response.isSuccessful,
+                            notModified = response.code == HTTP_NOT_MODIFIED,
+                        ),
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            Logx.e("Api", "gagal menghubungi server", t, "method" to request.method, "path" to request.url.encodedPath)
+            Fetch.Network(t)
+        }
+    }
+
+    private sealed interface Fetch {
+        data class Ok(val response: RawResponse) : Fetch
+        data object Unauthorized : Fetch
+        data class Network(val cause: Throwable) : Fetch
+    }
+
+    private sealed interface Attempt {
+        data class Done(val result: ApiResult<EventPage>) : Attempt
+        data class Retry(val delayMs: Long) : Attempt
+    }
+
+    private class RawResponse(
+        val code: Int,
+        val body: String,
+        val etag: String?,
+        val retryAfter: String?,
+        val successful: Boolean,
+        val notModified: Boolean,
+    )
 
     suspend fun sandboxes(token: String, sandboxId: String): ApiResult<List<Sandbox?>> =
         request(get("/api/v1/sandboxes", token, "id" to sandboxId)) {
@@ -292,6 +404,33 @@ class ApiClient(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://app.all-hands.dev/"
+
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_NOT_MODIFIED = 304
+        private const val HTTP_TOO_MANY_REQUESTS = 429
+        private const val MAX_EVENT_RETRIES = 2
+        private const val DEFAULT_RETRY_DELAY_MS = 1_000L
+        private const val MAX_RETRY_DELAY_MS = 30_000L
+        private const val MILLIS_PER_SECOND = 1_000L
+        private const val ETAG_CACHE_LIMIT = 256
+
+        /**
+         * `Retry-After` is either delta-seconds or an HTTP-date. Clamped to
+         * [MAX_RETRY_DELAY_MS] so a hostile or confused server cannot park a sync for hours.
+         */
+        internal fun retryAfterDelayMs(header: String?, nowMs: Long): Long {
+            val raw = header?.trim().orEmpty()
+            if (raw.isEmpty()) return DEFAULT_RETRY_DELAY_MS
+            val seconds = raw.toLongOrNull()
+            val target = if (seconds != null) {
+                nowMs + seconds * MILLIS_PER_SECOND
+            } else {
+                runCatching {
+                    ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+                }.getOrNull() ?: return DEFAULT_RETRY_DELAY_MS
+            }
+            return (target - nowMs).coerceIn(0L, MAX_RETRY_DELAY_MS)
+        }
 
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 

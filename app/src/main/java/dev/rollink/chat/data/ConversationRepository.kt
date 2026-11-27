@@ -49,6 +49,7 @@ class ConversationRepository(
     private val socket: SessionSocket,
     private val isAppForeground: () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
+    inboundCapacity: Int = INBOUND_CAPACITY,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -68,11 +69,17 @@ class ConversationRepository(
     private val sendGate = java.util.concurrent.atomic.AtomicBoolean(false)
     private val activateMutex = Mutex()
     private val activationGeneration = java.util.concurrent.atomic.AtomicInteger(0)
-    private val inbound = Channel<Inbound>(Channel.UNLIMITED)
+    private val inbound = Channel<Inbound>(inboundCapacity)
+    private val inboundDropped = java.util.concurrent.atomic.AtomicInteger(0)
+    private val syncRequests = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** A socket frame plus the conversation that produced it: frames outlive a switch. */
-    private data class Inbound(val conversationId: String, val frame: JsonObject)
+    internal data class Inbound(val conversationId: String, val frame: JsonObject)
     private val consumerStarted = Channel<Unit>(Channel.CONFLATED)
+
+    /** Visible for tests: overflow drops and catch-up requests, without touching the buffer. */
+    internal val inboundDroppedCount: Int get() = inboundDropped.get()
+    internal val syncRequestCount: Int get() = syncRequests.get()
 
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -888,6 +895,20 @@ class ConversationRepository(
         // A frame queued before the user switched belongs to the old conversation.
         if (!isCurrent(item.conversationId)) return
         runCatching { processFrame(item.frame) }
+    }
+
+    /**
+     * The OkHttp callback must never block. When the bounded buffer is full the frame is
+     * dropped and a REST catch-up is requested, so a burst cannot grow memory without bound
+     * and no durable message is lost for good.
+     */
+    internal fun enqueueInbound(item: Inbound): Boolean {
+        val accepted = inbound.trySend(item).isSuccess
+        if (!accepted) {
+            inboundDropped.incrementAndGet()
+            requestSync()
+        }
+        return accepted
     }
 
     /**
@@ -1738,7 +1759,7 @@ class ConversationRepository(
                         socketLive = true
                         _state.update { it.copy(connection = Connection.LIVE) }
                     }
-                    inbound.trySend(Inbound(conv.id, frame))
+                    enqueueInbound(Inbound(conv.id, frame))
                 }
                 socketLive = false
                 // An established session proves the server is reachable even when it stayed
@@ -1835,6 +1856,7 @@ class ConversationRepository(
 
     /** Conflated REST catch-up: many "sync" frames collapse into one walk. */
     private fun requestSync() {
+        syncRequests.incrementAndGet()
         syncRequested.set(true)
         if (syncRunner?.isActive == true) return
         syncRunner = scope.launch {
@@ -2003,5 +2025,8 @@ class ConversationRepository(
 
         /** Debounce for list-row (title/preview/cursor) writes. */
         const val META_SAVE_MS = 1_200L
+
+        /** Bounded socket buffer: a burst overflows and falls back to REST instead of growing. */
+        const val INBOUND_CAPACITY = 256
     }
 }

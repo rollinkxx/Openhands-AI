@@ -5,6 +5,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -169,6 +170,81 @@ class ApiClientTest {
         enqueue(200, """{"items":[],"next_page_id":null}""")
         api.events("t", "c-1", sinceMs = null)
         assertEquals("TIMESTAMP_DESC", server.takeRequest().requestUrl!!.queryParameter("sort_order"))
+    }
+
+    // B-9: revalidation and 429 handling on the events endpoint.
+    @Test
+    fun `events sends If-None-Match and treats 304 as no new events`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .addHeader("ETag", "\"v1\"")
+                .setBody("""{"items":[],"next_page_id":null}"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(304))
+        assertTrue(api.events("t", "c-1", sinceMs = 1_700_000_000_000) is ApiResult.Ok)
+        val second = api.events("t", "c-1", sinceMs = 1_700_000_000_000)
+        assertTrue(second is ApiResult.Ok)
+        assertTrue((second as ApiResult.Ok).value.items.isEmpty())
+        assertNull(server.takeRequest().getHeader("If-None-Match"))
+        assertEquals("\"v1\"", server.takeRequest().getHeader("If-None-Match"))
+    }
+
+    @Test
+    fun `events waits for Retry-After then retries once`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "2"))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"items":[],"next_page_id":null}"""))
+        assertTrue(api.events("t", "c-1", sinceMs = 1_700_000_000_000) is ApiResult.Ok)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `events accepts an HTTP-date Retry-After`() = runTest {
+        val at = java.time.Instant.now().plusSeconds(1)
+            .atZone(java.time.ZoneOffset.UTC)
+        val header = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(at)
+        server.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", header))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"items":[],"next_page_id":null}"""))
+        assertTrue(api.events("t", "c-1", sinceMs = 1_700_000_000_000) is ApiResult.Ok)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `events stops after the retry cap and does not hang`() = runTest {
+        repeat(5) { server.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "0")) }
+        val result = api.events("t", "c-1", sinceMs = 1_700_000_000_000)
+        assertTrue(result is ApiResult.Http)
+        assertEquals(429, (result as ApiResult.Http).code)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun `events keeps 401 as Unauthorized and does not retry`() = runTest {
+        enqueue(401, """{"detail":"expired"}""")
+        assertEquals(ApiResult.Unauthorized, api.events("t", "c-1", sinceMs = 1_700_000_000_000))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `events maps a malformed body to Decode`() = runTest {
+        enqueue(200, """{"items":""")
+        assertTrue(api.events("t", "c-1", sinceMs = 1_700_000_000_000) is ApiResult.Decode)
+    }
+
+    @Test
+    fun `events maps an unreachable host to Network`() = runTest {
+        val dead = ApiClient(baseUrl = "http://127.0.0.1:1/")
+        assertTrue(dead.events("t", "c-1", sinceMs = 1_700_000_000_000) is ApiResult.Network)
+    }
+
+    @Test
+    fun `retry-after parser clamps seconds, dates, and garbage`() {
+        assertEquals(5_000L, ApiClient.retryAfterDelayMs("5", 0L))
+        assertEquals(30_000L, ApiClient.retryAfterDelayMs("3600", 0L))
+        assertEquals(0L, ApiClient.retryAfterDelayMs("-10", 0L))
+        assertEquals(1_000L, ApiClient.retryAfterDelayMs(null, 0L))
+        assertEquals(1_000L, ApiClient.retryAfterDelayMs("not-a-date", 0L))
+        val now = java.time.Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+        assertEquals(5_000L, ApiClient.retryAfterDelayMs("Thu, 01 Jan 2026 00:00:05 GMT", now))
     }
 
     @Test

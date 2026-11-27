@@ -1548,6 +1548,30 @@ class ConversationRepositoryTest {
         )
     }
 
+    // B-4: the socket callback may not block, so a full buffer drops the frame and asks
+    // REST to catch up. Capacity 1 makes the overflow deterministic without a long race.
+    @Test
+    fun `a bounded inbound buffer drops overflow and requests REST catch-up`() {
+        val store = TokenStore(context, MemorySecretBox(), prefsName = "test.b4")
+        val fresh = ConversationRepository(
+            context = context,
+            api = ApiClient(baseUrl = server.url("/").toString()),
+            tokens = store,
+            socket = SessionSocket(ApiClient.defaultClient(), ApiClient.defaultJson()),
+            isAppForeground = { true },
+            clock = System::currentTimeMillis,
+            inboundCapacity = 1,
+        )
+        val frame = buildJsonObject { put("type", "durable") }
+        assertTrue(fresh.enqueueInbound(ConversationRepository.Inbound("b4", frame)))
+        val startedAt = System.nanoTime()
+        assertFalse(fresh.enqueueInbound(ConversationRepository.Inbound("b4", frame)))
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+        assertEquals(1, fresh.inboundDroppedCount)
+        assertEquals(1, fresh.syncRequestCount)
+        assertTrue("enqueue blocked for $elapsedMs ms", elapsedMs < 1_000)
+    }
+
     private fun await(reason: String, timeoutMs: Long = 20_000, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
