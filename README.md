@@ -3,20 +3,21 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.4** (versionCode 28)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.5** (versionCode 29)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.5.4 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.4/agentic-ai-0.5.4.apk
+- **Unduhan APK 0.5.5 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.5/app-release.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,78 MiB** (1.861.721 byte)
+- Ukuran: **1,78 MiB** (1.861.717 byte)
 
 ## Pasang
 
 ```bash
-adb install -r dist/agentic-ai-0.5.4.apk
+adb install -r app-release.apk
 ```
 
 Atau salin APK ke HP lalu buka (izinkan "install unknown apps" untuk file manager).
+APK hasil build lokal ada di `app/build/outputs/apk/release/app-release.apk`.
 
 Sertifikat penanda tangan (SHA-256):
 `CC:D5:39:7B:7E:6E:8C:FB:28:3E:E4:33:C1:54:46:72:9B:80:16:1A:5C:2E:27:F6:C8:FC:06:3E:1C:7C:AD:4A`
@@ -82,17 +83,17 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (2026-11-27): **236 tes unit lulus** (termasuk Robolectric yang menjalankan
+Bukti terakhir (2026-11-27): **242 tes unit lulus** (termasuk Robolectric yang menjalankan
 `Application`+`MainActivity`, alur repository terhadap MockWebServer, uji aksesibilitas
 yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata untuk `data:` URI, dan uji yang
 menolak teks UI hardcoded). ktlint bersih, detekt bersih terhadap baseline, cakupan baris
-82,2% dan cabang 52,1% (gerbang 75%), lint **0 error / 56 warning**, APK release ter-sign v2
+82,57% dan cabang 52,35% (gerbang 75%), lint **0 error / 56 warning**, APK release ter-sign v2
 & zipalign dan memuat `assets/dexopt/baseline.prof`.
 
 Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
 `HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
-SHA-256 `dist/agentic-ai-0.5.4.apk`: `e24c5a0ce197353743ba2b25f31bb6d0949998f239c6ae8cd511f02f86894c68`.
+SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
 
 ## Batasan yang diketahui
 
@@ -101,14 +102,29 @@ SHA-256 `dist/agentic-ai-0.5.4.apk`: `e24c5a0ce197353743ba2b25f31bb6d0949998f239
 - TalkBack dan rasio kontras belum diukur; lihat `docs/ACCESSIBILITY.md`.
 - Notifikasi latar bergantung pada OEM: sebagian vendor mematikan service; perlu
   whitelist baterai. Fallback: polling saat app dibuka + catch-up 15 menit.
-- Belum ada: unggah gambar dari perangkat, balasan suara, multi-akun, tema kustom,
-  i18n selain Indonesia.
+- Belum ada: balasan suara, multi-akun, tema kustom, i18n selain Indonesia.
+  (Lampiran berkas/gambar dari perangkat sudah ada: paperclip + SAF multi-pilih, maksimal
+  5 lampiran, 3 MB per berkas, 8 MB total; berkas diunggah ke sandbox lewat
+  `POST /api/file/upload`.)
 - Pemisah tanggal per hari belum ada; chip tanggal memakai tanggal pesan tertua yang terlihat.
 - `Sesi baru` di Pengaturan membuat percakapan baru secara sadar; riwayat lama
   tetap tersimpan di perangkat tetapi tidak lagi ditampilkan.
-- Pemuatan awal mengambil 60 event terbaru; belum ada infinite scroll ke riwayat lama.
+- Pemuatan awal melakukan backfill hingga 20 halaman (≈1.200 event) dan baris "muat pesan
+  lama" menampilkan 1.500 pesan berikutnya dari penyimpanan lokal; belum ada penelusuran ke
+  halaman server yang lebih lama dari batas backfill itu.
 
 ## Riwayat perbaikan
+**0.5.5** — memperbaiki force close `java.lang.IllegalArgumentException: unexpected host` di
+`okhttp3.HttpUrl$Builder.host` yang muncul saat OkHttp 4.12 memvalidasi ulang host di thread
+dispatcher asinkron (jalur gambar Coil dan WebSocket). URL gambar/WebSocket kini divalidasi
+sebelum mencapai OkHttp: `ImageUrls.resolveOrNull` menolak host tak valid dan menampilkan
+placeholder "Gambar tidak dapat dimuat", `SessionSocket` memakai `HttpUrl` builder, dan
+`HttpDispatchers` memasang dispatcher logging di Coil + `ApiClient` agar kegagalan asinkron
+dicatat, bukan mematikan proses. Bukti: 242 tes unit (0 gagal), ktlint/detekt bersih, cakupan
+baris 82,57% / cabang 52,35%, lint 0 error/56 warning, APK release ter-sign v2 + zipalign.
+Regresi terbukti: tes host malformed gagal pada implementasi lama (ImageUrls 2, SessionSocket 1),
+lalu hijau setelah patch.
+
 **0.5.4** — daftar tugas agen (`task_tracker`) tampil sebagai kartu dengan status dan progres;
 satu event yang membawa jawaban sekaligus penalaran kini menampilkan keduanya, bukan membuang
 Thinking. Daftar percakapan membaca semua halaman server dan hanya memangkas baris yang sudah

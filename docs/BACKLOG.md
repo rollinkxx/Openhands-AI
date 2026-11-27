@@ -1,4 +1,4 @@
-# Sisa pekerjaan (per 2026-11-26, setelah 0.5.0)
+# Sisa pekerjaan (per 2026-11-27, setelah 0.5.5)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti.
 
