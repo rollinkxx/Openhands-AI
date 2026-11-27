@@ -95,7 +95,7 @@ Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedString
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
-SHA-256 `app-release.apk` (0.5.6): `e0ca49cd8e5c68831b894663ba03a7cd372436c36bf1596f5679be8802e2117a`.
+SHA-256 `app-release.apk` (0.5.6): dicatat di catatan rilis `agentic-ai-v0.5.6`.
 SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
 
 ## Batasan yang diketahui
