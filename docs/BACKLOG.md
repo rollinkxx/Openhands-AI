@@ -80,6 +80,62 @@ Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada b
 - Tidak ada kebocoran data sensitif di luar kebijakan yang dipilih pemilik.
 - Tes mapper/repository/Compose diperbarui; uji manual di perangkat.
 
+### B-009 — Ikon attachment di composer seperti versi web
+
+**Status:** backlog, **jangan dieksekusi dulu** (2026-11-26).
+
+**Konteks:**
+- Composer web punya tombol `+` / “Add Files and Images” untuk melampirkan berkas dan gambar.
+- Composer Android saat ini hanya punya kolom teks, mikrofon, dan tombol kirim; belum ada
+  jalur lampiran.
+
+**Ruang lingkup yang diusulkan:**
+- Tambahkan ikon attachment (paperclip/plus) di kiri composer dengan label aksesibilitas,
+  membuka pemilih berkas/gambar sistem (SAF), mendukung pilih banyak, pratinjau chip,
+  dan tombol hapus sebelum kirim.
+- Riset dan pakai endpoint/flow upload yang sama dengan web; tangani progres, retry, batal,
+  dan pesan error yang jelas.
+- Batas ukuran/MIME, sanitasi nama berkas, izin URI sementara, pembersihan berkas temp,
+  dan kebijakan privasi (mis. EXIF) harus ditetapkan sebelum implementasi.
+- Tampilan lampiran di bubble dapat memakai jalur gambar yang sudah ada; jika server
+  mengembalikan `data:` URI, perbaikan B-007 mungkin menjadi dependensi.
+
+**Pertanyaan terbuka:**
+1. Hanya gambar, atau semua jenis berkas?
+2. Batas ukuran dan jumlah lampiran per pesan?
+3. Kirim lampiran langsung, atau tunggu tombol kirim bersama teks?
+
+**Kriteria penerimaan (draf):**
+- Ikon terlihat dan bisa diakses; memilih gambar menampilkan pratinjau dan bisa dihapus.
+- Kirim berhasil, agen menerima lampiran, dan bubble menampilkan hasilnya.
+- Batal/izin ditolak/berkas terlalu besar tidak membuat aplikasi crash.
+- Ada tes UI + tes jalur upload; tidak ada regresi pada composer teks.
+
+### B-010 — Pindahkan cuplikan aktivitas tepat di bawah aktivitas agen
+
+**Status:** backlog, **menunggu klarifikasi; jangan dieksekusi dulu** (2026-11-26).
+
+**Konteks:**
+- Di transcript, satu run aktivitas diringkas menjadi `ActivityChip`
+  (mis. “7 aktivitas · …”); rincian tiap aktivitas hanya terlihat setelah chip diketuk
+  dan dialog “Apa yang sedang dilakukan agen” dibuka.
+- Di daftar percakapan, `lastActivityDetail` sudah tampil di bawah chip aktivitas.
+- Pemilik meminta cuplikan aktivitas dipindahkan tepat di bawah aktivitas agen.
+
+**Pertanyaan yang harus dijawab:**
+1. Cuplikan yang dimaksud adalah `ChatMessage.detail` milik aktivitas terakhir saja,
+   atau detail setiap baris aktivitas?
+2. Tampil permanen di bawah chip, atau hanya saat chip/dialog dibuka?
+3. Apakah cuplikan di dialog tetap dipertahankan, atau dipindah seluruhnya?
+
+**Kriteria penerimaan (draf):**
+- Cuplikan aktivitas terbaru tampil tepat di bawah chip aktivitas di transcript,
+  maksimal 1–2 baris dengan elipsis; tidak menggeser bubble secara mendadak.
+- Chip tetap bisa diketuk untuk melihat daftar lengkap.
+- Aksesibilitas: urutan baca jelas, kontras memadai, dan tidak ada teks yang terpotong
+  tanpa alternatif.
+- Tes Compose menegaskan cuplikan muncul di bawah chip yang benar; dialog tetap berfungsi.
+
 ## Menunggu keputusan pemilik
 
 1. **Visibilitas repo rilis**: tetap **privat** (keputusan pemilik 2026-11-24). Sejak
