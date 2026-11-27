@@ -385,3 +385,9 @@ terakhir; **B-002** draft pesan hilang saat kembali ke daftar. Jangan kerjakan t
 - **Quirk:** memasang APK rilis lalu menjalankan `connectedDebugAndroidTest` gagal dengan
   `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (tanda tangan rilis ≠ debug). `adb uninstall` bisa
   balas `DELETE_FAILED_INTERNAL_ERROR` di TCG; ulangi atau pakai `pm uninstall`.
+
+## ATURAN: End-to-End Enterprise-Grade Software Engineering (2026-11-27)
+Semua sesi proyek ini wajib mengikuti `.openhands/memory/ENTERPRISE-ENGINEERING.md`:
+riset mendalam, analisis kode, arsitektur, implementasi produksi, keamanan enterprise,
+tes/debug menyeluruh, performa/skala, CI/CD penuh, audit infra/database, deploy/monitor.
+Tidak ada solusi prototipe; utamakan keamanan, keandalan, maintainability, skalabilitas.
