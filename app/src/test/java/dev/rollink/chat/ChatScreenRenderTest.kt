@@ -1315,6 +1315,38 @@ class ChatScreenRenderTest {
     }
 
     @Test
+    fun `a malformed image URL shows an unavailable placeholder`() {
+        val state = chatState().copy(
+            messages = listOf(
+                ChatMessage(
+                    id = "img-bad",
+                    text = "",
+                    mine = false,
+                    timestampMs = now,
+                    images = listOf("https://.../shot.png"),
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("message-image", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Gambar tidak dapat dimuat", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun `activity detail is shown directly below the activity chip`() {
         val state = chatState().copy(
             messages = listOf(

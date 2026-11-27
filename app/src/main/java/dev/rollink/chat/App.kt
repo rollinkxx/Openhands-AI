@@ -15,6 +15,8 @@ import dev.rollink.chat.service.ChatService
 import dev.rollink.chat.service.Notifications
 import dev.rollink.chat.service.SyncWorker
 import dev.rollink.chat.util.CrashReporter
+import dev.rollink.chat.util.HttpDispatchers
+import okhttp3.OkHttpClient
 
 class App : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
@@ -54,7 +56,12 @@ class App : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .components { add(DataUriFetcher.Factory()) }
+        .okHttpClient(imageHttpClient())
         .crossfade(true)
+        .build()
+
+    private fun imageHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .dispatcher(HttpDispatchers.logging("coil-http"))
         .build()
 }
 

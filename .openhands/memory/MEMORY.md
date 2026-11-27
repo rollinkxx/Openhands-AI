@@ -1,10 +1,12 @@
 # Project memory (rollink-chat)
 
 ## MANDAT (permanen)
-- **Aturan eksekusi enterprise** (permintaan pemilik 2026-11-24): jalankan proyek dengan
-  *End-to-End Enterprise-Grade Software Engineering* (riset, analisis, arsitektur, implementasi
-  produksi, keamanan, tes, performa, CI/CD, audit infra/DB, deploy+monitoring). Jangan berhenti
-  di prototipe. Teks lengkap + checklist: `enterprise-engineering.md`.
+- **Aturan eksekusi enterprise** (permintaan pemilik 2026-11-24, ditegaskan ulang): jalankan
+  proyek dengan *End-to-End Enterprise-Grade Software Engineering* (riset, analisis, arsitektur,
+  implementasi produksi, keamanan, tes, performa, CI/CD, audit infra/DB, deploy+monitoring).
+  Jangan berhenti di prototipe. Teks asli verbatim + checklist:
+  `.openhands/memory/enterprise-engineering.md` — memori proyek, terpisah dari memori agen
+  default (`~/.openhands/memory/`).
 - **Aturan tim subagent** (permintaan pemilik 2026-11-27): agen utama = kepala tim.
   Roster tetap T1–T7 berdasarkan tugas, worktree/branch terisolasi, subagent tidak merge.
   Teks lengkap: `subagent-team.md`.

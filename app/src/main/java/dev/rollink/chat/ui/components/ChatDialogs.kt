@@ -115,10 +115,13 @@ fun ContextWindowDialog(contextWindow: Int, perTurnToken: Int, onDismiss: () -> 
 @Composable
 fun ImageViewerDialog(image: String, imageAuth: ImageAuth = ImageAuth(), onDismiss: () -> Unit) {
     val closeLabel = stringResource(R.string.image_close)
-    val resolved = ImageUrls.resolve(image, imageAuth.baseUrl)
-    val request = ImageRequest.Builder(LocalContext.current).data(resolved).crossfade(true)
-    ImageUrls.sessionKeyFor(resolved, imageAuth.baseUrl, imageAuth.sessionKey)?.let { key ->
-        request.addHeader("X-Session-API-Key", key)
+    val resolved = ImageUrls.resolveOrNull(image, imageAuth.baseUrl)
+    val request = resolved?.let { url ->
+        ImageRequest.Builder(LocalContext.current).data(url).crossfade(true).apply {
+            ImageUrls.sessionKeyFor(url, imageAuth.baseUrl, imageAuth.sessionKey)?.let { key ->
+                addHeader("X-Session-API-Key", key)
+            }
+        }.build()
     }
     Dialog(
         onDismissRequest = onDismiss,
@@ -133,24 +136,31 @@ fun ImageViewerDialog(image: String, imageAuth: ImageAuth = ImageAuth(), onDismi
                 .testTag("image-viewer"),
             contentAlignment = Alignment.Center,
         ) {
-            SubcomposeAsyncImage(
-                model = request.build(),
-                contentDescription = stringResource(R.string.cd_image_message),
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-                loading = {
-                    BasicText(
-                        text = "…",
-                        style = TextStyle(color = Color.White, fontSize = 24.sp),
-                    )
-                },
-                error = {
-                    BasicText(
-                        text = stringResource(R.string.image_unavailable),
-                        style = TextStyle(color = Color.White, fontSize = 14.sp),
-                    )
-                },
-            )
+            if (request == null) {
+                BasicText(
+                    text = stringResource(R.string.image_unavailable),
+                    style = TextStyle(color = Color.White, fontSize = 14.sp),
+                )
+            } else {
+                SubcomposeAsyncImage(
+                    model = request,
+                    contentDescription = stringResource(R.string.cd_image_message),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                    loading = {
+                        BasicText(
+                            text = "…",
+                            style = TextStyle(color = Color.White, fontSize = 24.sp),
+                        )
+                    },
+                    error = {
+                        BasicText(
+                            text = stringResource(R.string.image_unavailable),
+                            style = TextStyle(color = Color.White, fontSize = 14.sp),
+                        )
+                    },
+                )
+            }
         }
     }
 }

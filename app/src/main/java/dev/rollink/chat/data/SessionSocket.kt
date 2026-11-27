@@ -1,11 +1,11 @@
 package dev.rollink.chat.data
 
-import java.net.URI
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -61,15 +61,21 @@ class SessionSocket(private val client: OkHttpClient, private val json: Json) {
          * The socket lives at the same prefix: https://host[/prefix]/sockets/session/{id}.
          */
         fun socketUrl(conversationUrl: String, conversationId: String, afterSeq: Long?): String? {
-            val uri = runCatching { URI(conversationUrl) }.getOrNull() ?: return null
-            val segments = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
+            val base = conversationUrl.toHttpUrlOrNull() ?: return null
+            val segments = base.pathSegments
             val marker = segments.lastIndexOf("conversations")
             if (marker < 0) return null
             // Agent server mounts HTTP routes under /api and sockets at the root.
             val prefix = segments.take(marker).let { if (it.lastOrNull() == "api") it.dropLast(1) else it }
-            val path = (prefix + listOf("sockets", "session", conversationId)).joinToString("/")
-            val query = if (afterSeq != null && afterSeq > 0) "?after_seq=$afterSeq" else ""
-            return "${uri.scheme}://${uri.authority}/$path$query"
+            val builder = base.newBuilder()
+                .query(null)
+                .fragment(null)
+                .encodedPath("/")
+            (prefix + listOf("sockets", "session", conversationId)).forEach(builder::addPathSegment)
+            if (afterSeq != null && afterSeq > 0) {
+                builder.addQueryParameter("after_seq", afterSeq.toString())
+            }
+            return builder.build().toString()
         }
     }
 }

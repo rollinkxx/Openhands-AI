@@ -39,6 +39,26 @@ class ImageUrlsTest {
     }
 
     @Test
+    fun `malformed hosts are rejected before Coil sees them`() {
+        assertNull(ImageUrls.resolveOrNull("https://.../shot.png", conversation))
+        assertNull(ImageUrls.resolveOrNull("https://bad host/shot.png", conversation))
+    }
+
+    @Test
+    fun `valid absolute images are canonicalized`() {
+        assertEquals(
+            "https://cdn.example.net/shot.png",
+            ImageUrls.resolveOrNull("https://CDN.example.net/shot.png", conversation),
+        )
+    }
+
+    @Test
+    fun `data urls pass the safe resolver`() {
+        val raw = "data:image/png;base64,AAAA"
+        assertEquals(raw, ImageUrls.resolveOrNull(raw, conversation))
+    }
+
+    @Test
     fun `the session key is only sent to the conversation host`() {
         assertEquals(
             "secret",
