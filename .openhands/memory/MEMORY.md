@@ -24,11 +24,11 @@
 - **0.5.7 / versionCode 31 dirilis**: tag `agentic-ai-v0.5.7` di `69fd2c1`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.5.7`.
   APK 1.862.685 B, sha256 `7e6b63ab83d5cf3808fa6b8e8ef3badcf3149823886d29a2798a33390b4b262d`,
-  v2 + zipalign + baseline.prof; aset diunduh ulang byte-identik. `main` terakhir `f75c43f`.
+  v2 + zipalign + baseline.prof; aset diunduh ulang byte-identik. `main` terakhir: lihat `git log`.
   Perbaikan: sanitasi HTML/XML + ekstraksi `<img>`; balasan agen dari string/root content;
   chip penalaran + bottom sheet; caret streaming dihapus; flicker scroll; tombol Gambar
   langsung ke photo picker. Gate 322 tes 0 gagal, kover 82,57/52,35, lint 0/56; CI
-  `46024376686` sukses pada `7fecb6a`; CI final `46026119472` sukses pada `f75c43f`. Dua workstream sementara (content, chat-ui) sudah
+  `46024376686` sukses pada `7fecb6a`; CI final `46027311403` sukses pada `a77a549`. Dua workstream sementara (content, chat-ui) sudah
   selesai dan tidak menjadi roster baru.
 - **Roster resmi tetap T1–T7** (lihat `subagent-team.md`). Tidak ada agen A–M dan tidak ada
   `DETAIL.md` di proyek ini; penyebutan lama berasal dari arsip proyek lain yang sudah dihapus.
