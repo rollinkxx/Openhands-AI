@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -32,6 +33,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.rollink.chat.domain.AgentTask
+import dev.rollink.chat.domain.AgentTaskStatus
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
@@ -1304,6 +1307,11 @@ class ChatScreenRenderTest {
         }
 
         compose.onNodeWithTag("message-image", useUnmergedTree = true).assertExists()
+        // A 64x64 image must keep its intrinsic size, not stretch to the 300dp bubble body.
+        val bounds = compose.onNodeWithTag("message-image", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val imageWidth = bounds.right - bounds.left
+        assertTrue("image stretched to $imageWidth", imageWidth <= 280.dp)
     }
 
     @Test
@@ -1338,6 +1346,77 @@ class ChatScreenRenderTest {
         compose.onNodeWithText("1 aktivitas · membaca berkas").assertIsDisplayed()
         compose.onNodeWithText("terminal · ./gradlew test").assertIsDisplayed()
         compose.onNodeWithTag("activity-detail").assertIsDisplayed()
+        compose.onNodeWithTag("activity-detail-card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `task list renders with progress and statuses`() {
+        val state = chatState().copy(
+            messages = listOf(
+                ChatMessage(
+                    id = "tasks-1",
+                    text = "",
+                    mine = false,
+                    timestampMs = now,
+                    kind = MessageKind.TASKS,
+                    tasks = listOf(
+                        AgentTask("Riset", AgentTaskStatus.DONE),
+                        AgentTask("Rilis", AgentTaskStatus.TODO),
+                    ),
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("task-list-card").assertIsDisplayed()
+        compose.onNodeWithText("Rencana tugas").assertIsDisplayed()
+        compose.onNodeWithText("1/2 selesai").assertIsDisplayed()
+        compose.onNodeWithText("Riset").assertIsDisplayed()
+        compose.onNodeWithText("Rilis").assertIsDisplayed()
+    }
+
+    @Test
+    fun `bold and inline code render without markdown markers`() {
+        val state = chatState().copy(
+            messages = listOf(
+                ChatMessage(
+                    id = "md-1",
+                    text = "**penting** dan `kode`",
+                    mine = false,
+                    timestampMs = now,
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("penting dan kode").assertIsDisplayed()
+        compose.onNodeWithText("**penting** dan `kode`").assertDoesNotExist()
     }
 
     @Test

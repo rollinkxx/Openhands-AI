@@ -6,7 +6,18 @@ import kotlinx.serialization.Serializable
 enum class SendState { SENDING, SENT, FAILED }
 
 @Serializable
-enum class MessageKind { TEXT, ACTIVITY, SYSTEM, THINKING }
+enum class MessageKind { TEXT, ACTIVITY, SYSTEM, THINKING, TASKS }
+
+@Serializable
+enum class AgentTaskStatus { TODO, IN_PROGRESS, DONE }
+
+/** One item from the agent's task_tracker plan. */
+@Serializable
+data class AgentTask(
+    val title: String,
+    val status: AgentTaskStatus = AgentTaskStatus.TODO,
+    val notes: String = "",
+)
 
 /** A file chosen in the composer, held in memory only until the send completes. */
 data class OutgoingAttachment(
@@ -31,6 +42,8 @@ data class ChatMessage(
     val detail: String = "",
     /** Image URLs attached to this message; data: and http(s) URLs are both valid. */
     val images: List<String> = emptyList(),
+    /** Snapshot of the agent's task_tracker plan; only used by MessageKind.TASKS. */
+    val tasks: List<AgentTask> = emptyList(),
 )
 
 /** One OpenHands conversation; its memory is isolated from every other conversation. */
@@ -53,6 +66,8 @@ data class ConversationMeta(
     val lastActivityAt: Long = 0,
     /** Size of the latest activity run, matching the transcript chip. */
     val activityCount: Int = 0,
+    /** True once a server conversation list contained this id; absence then means deleted. */
+    val serverSeen: Boolean = false,
 )
 
 enum class Screen { LIST, CHAT }
@@ -108,4 +123,10 @@ data class ChatUiState(
     val conversationGone: Boolean = false,
     /** True while the local store holds older messages the screen is not showing yet. */
     val moreHistoryAvailable: Boolean = false,
+    /** True while the conversation list is being refreshed from the server. */
+    val listRefreshing: Boolean = false,
+    /** Wall-clock time of the last successful conversation-list refresh. */
+    val lastSyncAt: Long = 0,
+    /** Refresh failure shown on the list without hiding a chat banner. */
+    val listSyncError: String? = null,
 )

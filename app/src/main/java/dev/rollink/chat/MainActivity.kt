@@ -116,6 +116,7 @@ private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(nul
                     onDeleteMany = vm::deleteConversations,
                     onRename = vm::renameConversation,
                     onOpenSettings = { settingsOpen = true },
+                    onRefresh = vm::refreshConversations,
                 )
                 Screen.CHAT -> ChatScreen(
                     state = state,

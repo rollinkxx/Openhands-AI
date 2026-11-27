@@ -65,6 +65,7 @@ import dev.rollink.chat.ui.components.ImageViewerDialog
 import dev.rollink.chat.ui.components.MessageBubble
 import dev.rollink.chat.ui.components.MessageBubbleActions
 import dev.rollink.chat.ui.components.StreamingBubble
+import dev.rollink.chat.ui.components.TaskListCard
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.ThinkingBubble
 import java.time.Instant
@@ -84,18 +85,23 @@ internal sealed interface ChatRow {
 
     /** Agent reasoning. Kept separate from bubbles so it can be collapsed independently. */
     data class Thinking(val messages: List<ChatMessage>) : ChatRow
+
+    /** The newest task_tracker plan; older snapshots stay in storage but are not repeated. */
+    data class Tasks(val message: ChatMessage) : ChatRow
 }
 
 internal fun ChatRow.chatMessage(): ChatMessage = when (this) {
     is ChatRow.Bubble -> message
     is ChatRow.Activities -> messages.first()
     is ChatRow.Thinking -> messages.first()
+    is ChatRow.Tasks -> message
 }
 
 internal fun ChatRow.key(): String = when (this) {
     is ChatRow.Bubble -> message.id
     is ChatRow.Activities -> "activities-${messages.first().id}"
     is ChatRow.Thinking -> "thinking-${messages.first().id}"
+    is ChatRow.Tasks -> "tasks-${message.id}"
 }
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH.mm")
@@ -128,6 +134,7 @@ internal fun buildRows(state: ChatUiState): List<ChatRow> {
     val rows = ArrayList<ChatRow>()
     val activityRun = ArrayList<ChatMessage>()
     val thinkingRun = ArrayList<ChatMessage>()
+    val latestTasks = state.messages.lastOrNull { it.kind == MessageKind.TASKS }?.id
 
     fun flushActivities() {
         if (activityRun.isNotEmpty()) {
@@ -153,6 +160,11 @@ internal fun buildRows(state: ChatUiState): List<ChatRow> {
             MessageKind.ACTIVITY -> {
                 flushThinking()
                 activityRun += message
+            }
+            MessageKind.TASKS -> {
+                flushActivities()
+                flushThinking()
+                if (message.id == latestTasks) rows += ChatRow.Tasks(message)
             }
             else -> {
                 flushActivities()
@@ -423,6 +435,7 @@ fun ChatScreen(
                                 is ChatRow.Thinking -> ThinkingBubble(
                                     text = row.messages.joinToString("\n\n") { it.text },
                                 )
+                                is ChatRow.Tasks -> TaskListCard(tasks = row.message.tasks)
                                 is ChatRow.Bubble -> MessageBubble(
                                     text = row.message.text,
                                     time = timeOf(row.message.timestampMs),
