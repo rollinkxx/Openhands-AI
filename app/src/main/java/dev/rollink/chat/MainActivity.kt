@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -50,9 +51,13 @@ class MainActivity : ComponentActivity() {
      */
     internal val pendingConversation = mutableStateOf<String?>(null)
 
+    /** Text handed over by ACTION_SEND, waiting for a conversation to receive it as a draft. */
+    internal val pendingShareText = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingConversation.value = conversationFrom(intent)
+        pendingShareText.value = sharedTextForCreate(intent, hasSavedState = savedInstanceState != null)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -63,7 +68,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             RollinkTheme {
-                Root(pendingConversation = pendingConversation)
+                Root(pendingConversation = pendingConversation, pendingShareText = pendingShareText)
             }
         }
     }
@@ -78,6 +83,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         conversationFrom(intent)?.let { pendingConversation.value = it }
+        // A notification tap is not a share, so an earlier pending share must survive it.
+        sharedTextFrom(intent)?.let { pendingShareText.value = it }
     }
 
     /**
@@ -95,8 +102,110 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Longer shares are cut instead of being pasted into the composer as a wall of text. */
+internal const val MAX_SHARED_TEXT = 20_000
+
+/** Shared text is untrusted input from another app: trim it, reject blanks, cap the length. */
+internal fun sanitizeSharedText(raw: String?): String? {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    return if (text.length > MAX_SHARED_TEXT) text.take(MAX_SHARED_TEXT) else text
+}
+
+/** Reads ACTION_SEND text/plain. A malformed extra is ignored instead of crashing the app. */
+internal fun sharedTextFrom(intent: Intent?): String? {
+    if (intent == null || intent.action != Intent.ACTION_SEND) return null
+    if (intent.type?.startsWith("text/") != true) return null
+    val raw = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
+    return sanitizeSharedText(raw)
+}
+
+/**
+ * Reads the share only on a fresh create. A recreated activity (rotation, process restore) still
+ * holds the original ACTION_SEND intent while the draft already carries its text, so reading it
+ * again would append the same text a second time.
+ */
+internal fun sharedTextForCreate(intent: Intent?, hasSavedState: Boolean): String? =
+    if (hasSavedState) null else sharedTextFrom(intent)
+
+/** Appends to what the user already typed instead of silently replacing that draft. */
+internal fun draftWithSharedText(existing: String, shared: String): String {
+    val current = existing.trimEnd()
+    val merged = if (current.isBlank()) shared else "$current\n\n$shared"
+    return merged.take(MAX_SHARED_TEXT)
+}
+
+/** What a pending share should do in the current screen state. */
+internal sealed interface ShareAction {
+    data object Wait : ShareAction
+
+    data class Open(val conversationId: String) : ShareAction
+
+    data class Apply(val draft: String) : ShareAction
+}
+
+/**
+ * A share waits for a signed-in session with an active conversation, opens that conversation
+ * when the list is showing, and otherwise merges into the composer draft. Kept pure so the
+ * decision is testable without a live Compose tree.
+ */
+internal fun shareAction(
+    shared: String?,
+    phase: Phase,
+    screen: Screen,
+    activeConversationId: String?,
+    loadingHistory: Boolean,
+    draft: String,
+): ShareAction = when {
+    shared == null || phase != Phase.CHAT -> ShareAction.Wait
+    activeConversationId == null -> ShareAction.Wait
+    // The activation's own draft load would overwrite a draft written before it ends.
+    loadingHistory -> ShareAction.Wait
+    screen != Screen.CHAT -> ShareAction.Open(activeConversationId)
+    else -> ShareAction.Apply(draftWithSharedText(draft, shared))
+}
+
+/** Applies [shareAction] to the screen; the share never sends, it only becomes a draft. */
 @Composable
-private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(null), vm: ChatViewModel = viewModel()) {
+internal fun ShareDraftEffect(
+    pending: MutableState<String?>,
+    phase: Phase,
+    screen: Screen,
+    activeConversationId: String?,
+    loadingHistory: Boolean,
+    draft: String,
+    onOpenConversation: (String) -> Unit,
+    onSetDraft: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    LaunchedEffect(pending.value, phase, screen, activeConversationId, loadingHistory, draft) {
+        when (
+            val action = shareAction(
+                shared = pending.value,
+                phase = phase,
+                screen = screen,
+                activeConversationId = activeConversationId,
+                loadingHistory = loadingHistory,
+                draft = draft,
+            )
+        ) {
+            ShareAction.Wait -> Unit
+            is ShareAction.Open -> onOpenConversation(action.conversationId)
+            is ShareAction.Apply -> {
+                pending.value = null
+                onSetDraft(action.draft)
+                Toast.makeText(context, R.string.share_draft_saved, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Root(
+    pendingConversation: MutableState<String?> = mutableStateOf(null),
+    pendingShareText: MutableState<String?> = mutableStateOf(null),
+    vm: ChatViewModel = viewModel(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -116,6 +225,17 @@ private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(nul
             accepted?.let(vm::openConversation)
         }
     }
+
+    ShareDraftEffect(
+        pending = pendingShareText,
+        phase = state.phase,
+        screen = state.screen,
+        activeConversationId = state.activeConversationId,
+        loadingHistory = state.loadingHistory,
+        draft = state.draft,
+        onOpenConversation = vm::openConversation,
+        onSetDraft = vm::setDraft,
+    )
 
     when (state.phase) {
         Phase.LOADING -> Splash()

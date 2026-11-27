@@ -67,6 +67,7 @@
     <string name="chat_empty_title">Mulai percakapan</string>
     <string name="chat_empty_body">Tulis tugas untuk agen. Balasan mengalir langsung dan percakapan ini tetap sama setiap kali aplikasi dibuka.</string>
     <string name="chat_load_older">Muat pesan lama</string>
+    <string name="share_draft_saved">Teks dibagikan disiapkan sebagai draft.</string>
     <string name="chat_selection_title">Salin pesan</string>
     <string name="chat_selection_body">Teks pesan bisa diseleksi. Ketuk Salin semua untuk menyalin seluruh pesan.</string>
     <string name="action_copy_all">Salin semua</string>
