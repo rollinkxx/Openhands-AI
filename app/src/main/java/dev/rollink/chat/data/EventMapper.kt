@@ -18,6 +18,70 @@ import kotlinx.serialization.json.contentOrNull
  */
 private val MARKDOWN_IMAGE = Regex("""!\[[^\]]*]\(\s*<?([^)\s>]+)>?\s*\)""")
 
+/** `<img …>` in either case; the attributes are read separately so quotes may vary. */
+private val HTML_IMG_TAG = Regex("""<img\b[^>]*>""", RegexOption.IGNORE_CASE)
+private val HTML_IMG_SOURCE = Regex(
+    """(?:^|\s)(data-src|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * A script or style body is code, not prose: the whole block goes, not just the tags.
+ * The body is matched with an unrolled loop so a long dump without a closing tag cannot
+ * make the scan quadratic.
+ */
+private val HTML_OPAQUE_BLOCK = Regex(
+    """<(script|style)\b[^>]*>(?:[^<]|<(?!/\1))*</\1\s*>""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Block boundaries become line breaks so two paragraphs are not glued together. */
+private val HTML_LINE_BREAK = Regex(
+    """<\s*/?\s*(?:br|p|div|li|tr|h[1-6]|blockquote|pre)\b[^>]*>""",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * A tag candidate. Attributes must be well formed, so prose such as `a<b and c>d` is left
+ * alone, and an opening tag is only removed when its name is a known element.
+ */
+private val HTML_TAG = Regex(
+    """<\s*(/?)\s*([a-zA-Z][a-zA-Z0-9:_.-]*)""" +
+        """(?:\s+[a-zA-Z_:][-a-zA-Z0-9:_.]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?)*""" +
+        """\s*/?\s*>""",
+)
+
+/** Elements the agent's HTML/XML dumps wrap their prose in; closing tags go regardless. */
+private val HTML_TAGS = setOf(
+    "html", "head", "body", "meta", "title", "link", "base", "script", "style", "iframe",
+    "div", "p", "br", "hr", "span", "a", "img", "ul", "ol", "li", "dl", "dt", "dd",
+    "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption",
+    "section", "article", "header", "footer", "nav", "main", "aside", "figure", "figcaption",
+    "form", "input", "button", "label", "select", "option", "textarea",
+    "pre", "code", "blockquote", "strong", "em", "b", "i", "u", "s", "small", "sub", "sup",
+    "h1", "h2", "h3", "h4", "h5", "h6", "video", "audio", "source", "svg", "path", "canvas",
+    "webpage_content", "content", "document", "summary", "details",
+)
+
+/** `&amp;` must be decoded last or `&amp;lt;` would turn into a tag. */
+private val HTML_ENTITIES = listOf(
+    "&nbsp;" to " ",
+    "&lt;" to "<",
+    "&gt;" to ">",
+    "&quot;" to "\"",
+    "&#39;" to "'",
+    "&apos;" to "'",
+    "&amp;" to "&",
+)
+
+/** Doctypes and comments are markup, not prose. */
+private val HTML_DECLARATION = Regex("""<![^>]*>""")
+private val HTML_COMMENT = Regex("""<!--(?:[^-]|-(?!->))*-->""")
+
+/** Fenced code keeps its tags and entities: a code sample is shown verbatim. */
+private val CODE_FENCE = Regex("```.*?```", RegexOption.DOT_MATCHES_ALL)
+private val EXTRA_NEWLINES = Regex("""\n{3,}""")
+
 object EventMapper {
 
     private const val ACTIVITY_DETAIL_MAX = 160
@@ -86,15 +150,7 @@ object EventMapper {
                         )
                     }
                     reasoning.isNotBlank() -> Mapped.Thinking(id, reasoning, timestamp)
-                    else -> {
-                        // Older payloads carry the text only in the top-level field.
-                        val fallback = event.str("message").orEmpty().trim()
-                        if (fallback.isEmpty()) {
-                            Mapped.Ignored
-                        } else {
-                            Mapped.Message(id, fallback, event.str("source") == "user", timestamp)
-                        }
-                    }
+                    else -> Mapped.Ignored
                 }
             }
             "ObservationEvent" -> {
@@ -144,39 +200,128 @@ object EventMapper {
 
     fun messageText(event: JsonObject): String = contentText(event)
 
-    /** Visible text only: reasoning parts and markdown image syntax are not part of the answer. */
-    private fun contentText(event: JsonObject): String = MARKDOWN_IMAGE.replace(rawText(event), "").trim()
+    /** Visible text only: markup, reasoning parts and image syntax are not part of the answer. */
+    private fun contentText(event: JsonObject): String = tidy(removeMarkup(MARKDOWN_IMAGE.replace(rawText(event), "")))
 
+    /**
+     * The server has shipped the answer in every one of these places. A bare string in
+     * `llm_message.content` used to fall through to `Mapped.Ignored`, so the agent's final
+     * reply vanished while its tool activity still showed as a chip.
+     */
     private fun rawText(event: JsonObject): String {
-        val parts = contentParts(event)
-        val fromParts = parts?.joinToString("") { part ->
-            val obj = part as? JsonObject ?: return@joinToString ""
-            val type = obj.str("type")
-            if (type == "text" || type == null) obj.str("text").orEmpty() else ""
-        }.orEmpty()
-        return fromParts.ifBlank { event.str("message").orEmpty() }.trim()
+        val llm = event["llm_message"] as? JsonObject
+        val observation = event["observation"] as? JsonObject
+        val body = listOfNotNull(
+            llm?.get("content") as? JsonArray,
+            observation?.get("content") as? JsonArray,
+        ).joinToString("") { textParts(it) }
+        if (body.isNotBlank()) return body.trim()
+        val extended = listOfNotNull(
+            llm?.get("extended_content") as? JsonArray,
+            event["extended_content"] as? JsonArray,
+            event["content"] as? JsonArray,
+        ).joinToString("") { textParts(it) }
+        if (extended.isNotBlank()) return extended.trim()
+        return listOfNotNull(
+            (llm?.get("content") as? JsonPrimitive)?.contentOrNull,
+            (observation?.get("content") as? JsonPrimitive)?.contentOrNull,
+            (event["content"] as? JsonPrimitive)?.contentOrNull,
+            (event["text"] as? JsonPrimitive)?.contentOrNull,
+            event.str("message"),
+        ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    }
+
+    /** Reasoning parts are excluded on purpose: only `text` (or untyped) parts are prose. */
+    private fun textParts(parts: JsonArray): String = parts.joinToString("") { part ->
+        val obj = part as? JsonObject ?: return@joinToString ""
+        val type = obj.str("type")
+        if (type == "text" || type == null) obj.str("text").orEmpty() else ""
     }
 
     private fun imageUrls(event: JsonObject): List<String> {
-        val markdown = MARKDOWN_IMAGE.findAll(rawText(event)).map { it.groupValues[1] }.toList()
-        val parts = contentParts(event) ?: return markdown
-        return (
-            parts.flatMap { part ->
-                val obj = part as? JsonObject ?: return@flatMap emptyList()
-                if (obj.str("type") != "image") return@flatMap emptyList()
-                when (val urls = obj["image_urls"]) {
-                    is JsonArray -> urls.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-                    is JsonPrimitive -> listOfNotNull(urls.contentOrNull)
-                    else -> emptyList()
-                }.filter { it.isNotBlank() }
-            } + markdown
-            ).distinct()
+        val raw = rawText(event)
+        val markdown = MARKDOWN_IMAGE.findAll(raw).map { it.groupValues[1] }.toList()
+        val html = htmlImageUrls(raw)
+        val parts = contentArrays(event).flatMap { imageParts(it) }
+        return (markdown + html + parts).filter { it.isNotBlank() }.distinct()
     }
 
-    /** MessageEvent uses llm_message.content; ObservationEvent uses observation.content. */
-    private fun contentParts(event: JsonObject): JsonArray? =
-        (event["llm_message"] as? JsonObject)?.get("content") as? JsonArray
-            ?: (event["observation"] as? JsonObject)?.get("content") as? JsonArray
+    /** Every place the server has put content parts: body, observation, extended parts. */
+    private fun contentArrays(event: JsonObject): List<JsonArray> {
+        val llm = event["llm_message"] as? JsonObject
+        val observation = event["observation"] as? JsonObject
+        return listOfNotNull(
+            llm?.get("content") as? JsonArray,
+            observation?.get("content") as? JsonArray,
+            llm?.get("extended_content") as? JsonArray,
+            event["extended_content"] as? JsonArray,
+            event["content"] as? JsonArray,
+        )
+    }
+
+    private fun imageParts(parts: JsonArray): List<String> = parts.flatMap { part ->
+        val obj = part as? JsonObject ?: return@flatMap emptyList()
+        if (obj.str("type") != "image") return@flatMap emptyList()
+        when (val urls = obj["image_urls"]) {
+            is JsonArray -> urls.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            is JsonPrimitive -> listOfNotNull(urls.contentOrNull)
+            else -> emptyList()
+        }
+    }
+
+    /** `data-src` (the deferred real source) wins over `src`; quotes may be any style. */
+    private fun htmlImageSource(tag: String): String? {
+        val sources = HTML_IMG_SOURCE.findAll(tag).mapNotNull { attr ->
+            val url = attr.groupValues.drop(2).firstOrNull { it.isNotBlank() }?.trimEnd('/')
+            url?.takeIf { it.isNotBlank() }?.let { attr.groupValues[1].lowercase() to it }
+        }.toList()
+        return (sources.firstOrNull { it.first == "data-src" } ?: sources.firstOrNull())?.second
+    }
+
+    private fun htmlImageUrls(raw: String): List<String> =
+        HTML_IMG_TAG.findAll(raw).mapNotNull { htmlImageSource(it.value) }.toList()
+
+    /** Sanitises prose but leaves fenced code samples exactly as the agent wrote them. */
+    private fun removeMarkup(raw: String): String {
+        val out = StringBuilder(raw.length)
+        var last = 0
+        CODE_FENCE.findAll(raw).forEach { fence ->
+            out.append(removeHtml(raw.substring(last, fence.range.first)))
+            out.append(fence.value)
+            last = fence.range.last + 1
+        }
+        out.append(removeHtml(raw.substring(last)))
+        return out.toString()
+    }
+
+    private fun removeHtml(raw: String): String {
+        if ('<' !in raw && '&' !in raw) return raw
+        var text = HTML_COMMENT.replace(raw, " ")
+        text = HTML_OPAQUE_BLOCK.replace(text, " ")
+        text = HTML_DECLARATION.replace(text, "")
+        text = HTML_IMG_TAG.replace(text, "")
+        text = HTML_LINE_BREAK.replace(text, "\n")
+        text = HTML_TAG.replace(text) { tag ->
+            val closing = tag.groupValues[1] == "/"
+            if (closing || tag.groupValues[2].lowercase() in HTML_TAGS) "" else tag.value
+        }
+        return decodeEntities(text)
+    }
+
+    private fun decodeEntities(raw: String): String {
+        if ('&' !in raw) return raw
+        var text = raw
+        HTML_ENTITIES.forEach { (entity, character) -> text = text.replace(entity, character) }
+        return text
+    }
+
+    private fun tidy(raw: String): String = raw
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .lines()
+        .joinToString("\n") { it.trimEnd() }
+        .replace(EXTRA_NEWLINES, "\n\n")
+        .trim()
 
     private fun contextStatus(stats: JsonObject?, label: String? = null): Mapped.Status {
         val metrics = stats?.get("usage_to_metrics") as? JsonObject ?: return Mapped.Status(label)

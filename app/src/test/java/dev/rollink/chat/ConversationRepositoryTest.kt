@@ -119,6 +119,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var taskListJson: String? = null
 
+    /** Verbatim event payloads, used to replay the exact shapes production sends. */
+    @Volatile
+    var extraEvents: List<String> = emptyList()
+
     /** Request log, so tests can assert ordering instead of guessing at timings. */
     val requestLog: MutableList<String> = CopyOnWriteArrayList()
     val sendBodies: MutableList<String> = CopyOnWriteArrayList()
@@ -402,6 +406,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                     """"timestamp":"$ts","tool_name":"task_tracker",""" +
                     """"action":{"command":"plan","task_list":$list}}""",
             )
+        }
+        extraEvents.forEachIndexed { index, raw ->
+            val ts = isoSecond(HISTORY_BASE + 9000 + index)
+            events += Ev(id = "extra-$conversationId-$index", ts = ts, json = raw)
         }
         val snapshot = sent[conversationId]?.toList().orEmpty()
         snapshot.forEachIndexed { index, text ->
@@ -1047,6 +1055,34 @@ class ConversationRepositoryTest {
         val meta = repo.state.value.conversations.first { it.id == "c-1" }
         assertEquals(2, meta.activityCount)
         assertEquals("echo menjalankan tes", meta.lastActivityDetail)
+    }
+
+    @Test
+    fun `a final reply with string content still shows after a tool activity`() {
+        api.serverConversations = listOf("c-1")
+        api.activityTexts = listOf("Push wave 1 main to origin")
+        // The shape production sent: llm_message.content is a plain string, not a parts array.
+        api.extraEvents = listOf(
+            """{"id":"final-c-1","kind":"MessageEvent","source":"agent",""" +
+                """"timestamp":"2026-11-27T09:00:00Z",""" +
+                """"llm_message":{"role":"assistant","content":"Wave 1 sudah terkirim."}}""",
+        )
+        repo.logout()
+        repo.login("token-123")
+
+        await("the tool activity is a chip") {
+            repo.state.value.messages.any { it.kind == MessageKind.ACTIVITY }
+        }
+        await(
+            "the final answer must be a bubble, messages=" +
+                "${repo.state.value.messages.map { it.kind to it.text }}",
+        ) { repo.state.value.messages.any { it.text == "Wave 1 sudah terkirim." } }
+        assertTrue(
+            "the answer is a chat bubble, not another activity row",
+            repo.state.value.messages.any {
+                it.text == "Wave 1 sudah terkirim." && it.kind != MessageKind.ACTIVITY
+            },
+        )
     }
 
     @Test

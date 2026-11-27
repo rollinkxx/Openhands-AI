@@ -321,6 +321,239 @@ class EventMapperTest {
     }
 
     @Test
+    fun `an html only message is ignored`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h1","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text",
+                   "text":"<!DOCTYPE html>\n<!-- kosong -->\n<html><body></body></html>"}]}}
+                """.trimIndent(),
+            ),
+        )
+        assertEquals(EventMapper.Mapped.Ignored, mapped)
+    }
+
+    @Test
+    fun `html block tags and wrapper closing tags are stripped from the text`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h2","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text",
+                   "text":"<div><p>Hasil halaman</p></div>\n</webpage_content>\n</content>"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("Hasil halaman", mapped.text)
+    }
+
+    @Test
+    fun `script and style bodies are dropped with their tags`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h3","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text",
+                   "text":"<style>p{color:red}</style><script>alert(1)</script>Teks bersih"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("Teks bersih", mapped.text)
+    }
+
+    @Test
+    fun `a line break tag becomes a newline`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h4","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text","text":"baris satu<br>baris dua"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("baris satu\nbaris dua", mapped.text)
+    }
+
+    @Test
+    fun `html images become attachments in every quote style`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h5","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text","text":"Lihat <img src=\"https://e/a.png\" alt=\"a\"> dan <img data-src='https://e/b.png'/> serta <img src=https://e/c.png> selesai"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals(
+            setOf("https://e/a.png", "https://e/b.png", "https://e/c.png"),
+            mapped.images.toSet(),
+        )
+        assertFalse(mapped.text.contains("<img"))
+        assertTrue(mapped.text.contains("Lihat"))
+        assertTrue(mapped.text.contains("selesai"))
+    }
+
+    @Test
+    fun `html and markdown images are both kept`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h6","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text",
+                   "text":"![md](https://e/m.png) <img src=\"https://e/h.png\"> selesai"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals(setOf("https://e/m.png", "https://e/h.png"), mapped.images.toSet())
+        assertFalse(mapped.text.contains("!["))
+        assertFalse(mapped.text.contains("<img"))
+    }
+
+    @Test
+    fun `common html entities are decoded`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h7","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text",
+                   "text":"A &amp; B &lt;tag&gt; &quot;kutip&quot; &#39;x&#39;&nbsp;akhir"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("A & B <tag> \"kutip\" 'x' akhir", mapped.text)
+    }
+
+    @Test
+    fun `plain angle brackets that are not tags survive`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h8","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text","text":"Jika 1 < 2 dan 3 > 2 maka benar"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("Jika 1 < 2 dan 3 > 2 maka benar", mapped.text)
+    }
+
+    @Test
+    fun `fenced code keeps its tags and entities`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h9","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text",
+                   "text":"Contoh:\n```\n<div>&amp;</div>\n```\nselesai"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertTrue("code sample must survive: ${mapped.text}", mapped.text.contains("<div>&amp;</div>"))
+        assertTrue(mapped.text.contains("selesai"))
+    }
+
+    @Test
+    fun `the deferred data source wins over a placeholder`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h11","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text",
+                   "text":"<img src=\"data:image/gif;base64,R0lGOD\" data-src=\"https://e/real.png\">"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals(listOf("https://e/real.png"), mapped.images)
+    }
+
+    @Test
+    fun `an html image without any text still becomes a message`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"h10","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":[{"type":"text","text":"<img src=\"https://e/only.png\">"}]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("", mapped.text)
+        assertEquals(listOf("https://e/only.png"), mapped.images)
+    }
+
+    @Test
+    fun `a reply whose content is a plain string is still a message`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"s10","kind":"MessageEvent","source":"agent","timestamp":"2026-11-27T09:00:00Z",
+                 "llm_message":{"role":"assistant","content":"Jawaban akhir."}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("Jawaban akhir.", mapped.text)
+        assertEquals(false, mapped.mine)
+    }
+
+    @Test
+    fun `a reply whose text sits at the event root is still a message`() {
+        val fromText = EventMapper.map(
+            event("""{"id":"s11","kind":"MessageEvent","source":"agent","text":"Jawaban akar"}"""),
+        ) as EventMapper.Mapped.Message
+        assertEquals("Jawaban akar", fromText.text)
+        val fromContent = EventMapper.map(
+            event("""{"id":"s12","kind":"MessageEvent","source":"agent","content":"Jawaban isi"}"""),
+        ) as EventMapper.Mapped.Message
+        assertEquals("Jawaban isi", fromContent.text)
+    }
+
+    @Test
+    fun `extended content text parts are the answer`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"s13","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"role":"assistant","content":[]},
+                 "extended_content":[{"type":"text","text":"Jawaban "},{"type":"text","text":"akhir."}]}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("Jawaban akhir.", mapped.text)
+    }
+
+    @Test
+    fun `reasoning alone with an empty string content stays thinking`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"s14","kind":"MessageEvent","source":"agent",
+                 "llm_message":{"content":"","reasoning_content":"Saya menimbang."},"extended_content":[]}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Thinking
+        assertEquals("Saya menimbang.", mapped.text)
+    }
+
+    @Test
+    fun `an action followed by a string content reply yields a message`() {
+        val activity = EventMapper.map(
+            event(
+                """{"id":"a9","kind":"ActionEvent","tool_name":"terminal","summary":"Push wave 1 main to origin"}""",
+            ),
+        )
+        assertTrue(activity is EventMapper.Mapped.Activity)
+        val reply = EventMapper.map(
+            event(
+                """
+                {"id":"s15","kind":"MessageEvent","source":"agent","timestamp":"2026-11-27T09:00:01Z",
+                 "llm_message":{"role":"assistant","content":"Wave 1 sudah terkirim."}}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue("the final reply must map to a message, was $reply", reply is EventMapper.Mapped.Message)
+        assertEquals("Wave 1 sudah terkirim.", (reply as EventMapper.Mapped.Message).text)
+    }
+
+    @Test
     fun `stats update carries the largest context window and per turn usage`() {
         val mapped = EventMapper.map(
             event(
