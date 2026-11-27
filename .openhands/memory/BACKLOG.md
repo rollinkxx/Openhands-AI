@@ -1,6 +1,7 @@
 # Backlog — Agentic AI (rollink-chat)
 
-Status per 2026-11-27 (rilis terbaru: 0.5.5 / versionCode 29, tag `agentic-ai-v0.5.5`). Semua item B-001..B-006 SELESAI
+Status per 2026-11-27 (rilis terakhir: 0.5.5 / versionCode 29, tag `agentic-ai-v0.5.5`;
+0.5.6 / versionCode 30 sedang disiapkan, APK belum dibangun). Semua item B-001..B-006 SELESAI
 dan terverifikasi tes + APK yang sudah diunggah.
 **Aturan: jangan kerjakan item di bawah tanpa perintah eksplisit dari user.**
 
@@ -148,25 +149,26 @@ Laporan lengkap: `docs/AUDIT-2026-11-25.md`. 8 cacat diperbaiki, 12 terbuka.
 | B-107 | Draf kosong saat buka ulang (meta basi) | ringan | ✅ fixed |
 | B-108 | `ensureLoaded` menandai loaded sebelum baca | ringan | ✅ fixed |
 
-## Terbuka dari audit 2026-11-25 (OPEN-01..OPEN-12) — belum dikerjakan
+## Audit 2026-11-25 (OPEN-01..OPEN-12) — status per 0.5.6
 
-Rincian + saran ada di `docs/AUDIT-2026-11-25.md` § B. Tidak satu pun dikerjakan karena aturan
-"jangan kerjakan item tanpa perintah eksplisit".
+Status lengkap + bukti + uji balik: `docs/AUDIT-2026-11-25.md` §B dan §E. 0.5.6 menyelesaikan
+OPEN-01/03/04/09/11; OPEN-02/05/06/07/12 terverifikasi tanpa perubahan kode produksi; sisa
+OPEN-08 dan OPEN-10.
 
-| ID | Temuan | Dampak | Perkiraan usaha |
-|---|---|---|---|
-| OPEN-01 | Profil terenkripsi ditulis ulang per pesan (`advanceServerCursor` + `touchMeta`) | boros IO: 2.000 pesan ≈ 4.000 enkripsi | sedang |
-| OPEN-02 | Satu 401 langsung logout + token dihapus | gangguan sesaat memaksa pasang token lagi | kecil |
-| OPEN-03 | Backoff soket tidak pernah kembali ke 1 detik | sambung ulang hingga 15 detik | kecil |
-| OPEN-04 | `inbound` UNLIMITED + `sync` menjalankan REST di consumer | memori/antrean bisa menumpuk | sedang |
-| OPEN-05 | Satu id notifikasi untuk semua percakapan | balasan dua percakapan saling menimpa | kecil |
-| OPEN-06 | `DateChip("HARI INI")` statis | riwayat lama berlabel hari ini | kecil |
-| OPEN-07 | Tombol "Mulai sesi baru" dipicu `contains("sesi baru")` | teks banner jadi logika UI | kecil |
-| OPEN-08 | `awaitStartTask` 240 s / `resumeSandbox` 30 s tidak bisa dibatalkan | proses jalan terus setelah pindah | kecil |
-| OPEN-09 | Tanpa penanganan 429/`Retry-After`, tanpa ETag | sinkronisasi berulang menarik body penuh | sedang |
-| OPEN-10 | `EventStore.load()` maksimum 1.500 pesan | percakapan sangat panjang kehilangan awalan di layar | sedang |
-| OPEN-11 | `MainActivity` menerima id percakapan apa pun dari intent | aplikasi lain bisa memaksa membuka id sembarang | kecil |
-| OPEN-12 | FGS dimulai tepat saat activity berhenti; kegagalan ditelan `runCatching` | streaming latar bisa diam-diam tak jalan | kecil |
+| ID | Temuan | Dampak | Perkiraan usaha | Status |
+|---|---|---|---|---|
+| OPEN-01 | Profil terenkripsi ditulis ulang per pesan (`advanceServerCursor` + `touchMeta`) | boros IO: 2.000 pesan ≈ 4.000 enkripsi | sedang | ✅ selesai 0.5.6 (T3 `c28e8bf`) |
+| OPEN-02 | Satu 401 langsung logout + token dihapus | gangguan sesaat memaksa pasang token lagi | kecil | ✅ terverifikasi (§E-1) |
+| OPEN-03 | Backoff soket tidak pernah kembali ke 1 detik | sambung ulang hingga 15 detik | kecil | ✅ selesai 0.5.6 (T3 `c28e8bf`) |
+| OPEN-04 | `inbound` UNLIMITED + `sync` menjalankan REST di consumer | memori/antrean bisa menumpuk | sedang | ✅ selesai 0.5.6 (T3 `876403d`) |
+| OPEN-05 | Satu id notifikasi untuk semua percakapan | balasan dua percakapan saling menimpa | kecil | ✅ terverifikasi (§E-2) |
+| OPEN-06 | `DateChip("HARI INI")` statis | riwayat lama berlabel hari ini | kecil | ✅ terverifikasi (§E-3); pemisah per hari di 0.5.6 |
+| OPEN-07 | Tombol "Mulai sesi baru" dipicu `contains("sesi baru")` | teks banner jadi logika UI | kecil | ✅ terverifikasi (§E-4) |
+| OPEN-08 | `awaitStartTask` 240 s / `resumeSandbox` 30 s tidak bisa dibatalkan | proses jalan terus setelah pindah | kecil | ⏳ terbuka: guard `resumeSandbox` belum ber-tes |
+| OPEN-09 | Tanpa penanganan 429/`Retry-After`, tanpa ETag | sinkronisasi berulang menarik body penuh | sedang | ✅ selesai 0.5.6 (T3 `876403d`) |
+| OPEN-10 | `EventStore.load()` maksimum 1.500 pesan | percakapan sangat panjang kehilangan awalan di layar | sedang | ⏳ terbuka: auto-load bisa berhenti bila blok kosong/duplikat |
+| OPEN-11 | `MainActivity` menerima id percakapan apa pun dari intent | aplikasi lain bisa memaksa membuka id sembarang | kecil | ✅ selesai 0.5.6 (T5 `86afdad`) |
+| OPEN-12 | FGS dimulai tepat saat activity berhenti; kegagalan ditelan `runCatching` | streaming latar bisa diam-diam tak jalan | kecil | ✅ terverifikasi (§E-7); fallback `SyncWorker` belum ber-tes |
 
 ## Utang struktural (bukan bug)
 

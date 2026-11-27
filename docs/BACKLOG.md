@@ -1,6 +1,30 @@
-# Sisa pekerjaan (per 2026-11-27, setelah 0.5.5)
+# Sisa pekerjaan (per 2026-11-27, setelah 0.5.6)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti.
+
+## Sisa audit 2026-11-25 (OPEN-xx)
+
+Status per temuan ada di `docs/AUDIT-2026-11-25.md` §B dan bukti/uji balik di §E.
+
+**Selesai di 0.5.6**
+- ✅ OPEN-01 — kursor disegel sekali per halaman/burst, bukan per pesan (T3, `c28e8bf`).
+- ✅ OPEN-03 — backoff soket kembali ke 1 detik setelah sesi terbuka (T3, `c28e8bf`).
+- ✅ OPEN-04 — buffer soket dibatasi 256 frame + fallback REST (T3, `876403d`).
+- ✅ OPEN-09 — 429 `Retry-After` + ETag `If-None-Match` (T3, `876403d`).
+- ✅ OPEN-11 — id percakapan dari intent divalidasi terhadap milik akun (T5, `86afdad`).
+
+**Terverifikasi tanpa perubahan kode produksi (§E)**
+- ✅ OPEN-02 (B-2) — satu 401 hanya satu probe `/users/me`; 401 kedua baru logout.
+- ✅ OPEN-05 (B-5) — id notifikasi per percakapan.
+- ✅ OPEN-06 (B-6) — label tanggal dihitung; kini satu pemisah per hari transkrip.
+- ✅ OPEN-07 (B-7) — "sesi baru" dari field `conversationGone`, bukan teks banner.
+- ✅ OPEN-12 (B-12) — kegagalan start FGS menghasilkan banner.
+
+**Sisa yang belum dikerjakan**
+- ⏳ OPEN-08 — `awaitStartTask` 240 dtk / `resumeSandbox` 30 dtk: guard generasi ada, tetapi
+  guard `resumeSandbox` belum punya tes black-box.
+- ⏳ OPEN-10 — `EventStore.load()` tetap dibatasi 1.500 pesan per blok; auto-load bisa berhenti
+  bila blok berikutnya kosong/duplikat.
 
 ## Bug terkonfirmasi
 
