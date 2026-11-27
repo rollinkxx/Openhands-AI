@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +70,7 @@ import dev.rollink.chat.ui.components.TaskListCard
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.ThinkingBubble
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -111,21 +113,47 @@ private fun timeOf(timestampMs: Long): String =
 
 private val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("id", "ID"))
 
+internal fun dayOf(timestampMs: Long): LocalDate =
+    Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault()).toLocalDate()
+
 /**
- * The transcript is not only today: history opened from the server can be weeks old, so the
- * header shows the day of the oldest visible bubble instead of a fixed "HARI INI".
+ * The transcript is not only today: history opened from the server can be weeks old, so each
+ * day gets its own separator instead of one chip that only described the oldest bubble.
  */
-internal fun transcriptDate(rows: List<ChatRow>, state: ChatUiState): String {
-    val first = rows.firstOrNull()?.chatMessage()?.timestampMs
-        ?: state.messages.firstOrNull()?.timestampMs
-        ?: return "HARI INI"
-    val day = Instant.ofEpochMilli(first).atZone(ZoneId.systemDefault()).toLocalDate()
-    val today = Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneId.systemDefault()).toLocalDate()
-    return when (day) {
-        today -> "HARI INI"
-        today.minusDays(1) -> "KEMARIN"
-        else -> DAY_FORMAT.format(day)
+internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
+    today -> "HARI INI"
+    today.minusDays(1) -> "KEMARIN"
+    else -> DAY_FORMAT.format(day)
+}
+
+/** A day separator before the first row of that day, or the row itself. */
+internal sealed interface ChatEntry {
+    data class Day(val day: LocalDate, val label: String) : ChatEntry
+
+    data class Row(val row: ChatRow) : ChatEntry
+}
+
+internal fun chatEntries(
+    rows: List<ChatRow>,
+    today: LocalDate = LocalDate.now(ZoneId.systemDefault()),
+): List<ChatEntry> {
+    val entries = ArrayList<ChatEntry>(rows.size + 2)
+    var previousDay: LocalDate? = null
+    rows.forEach { row ->
+        val day = dayOf(row.chatMessage().timestampMs)
+        if (day != previousDay) {
+            previousDay = day
+            entries += ChatEntry.Day(day, dayLabel(day, today))
+        }
+        entries += ChatEntry.Row(row)
     }
+    return entries
+}
+
+private fun entryKey(entry: ChatEntry): String = when (entry) {
+    is ChatEntry.Day -> "day-${entry.day}"
+    // The prefix keeps a message id from ever colliding with the static "older"/"streaming" keys.
+    is ChatEntry.Row -> "row-${entry.row.key()}"
 }
 
 /** Same rule as the repository, so the screen cannot hide a message the store kept. */
@@ -180,6 +208,9 @@ internal fun buildRows(state: ChatUiState): List<ChatRow> {
 
 private const val MAX_ATTACHMENTS = 5
 private const val MAX_TOTAL_ATTACHMENT_BYTES = 8L * 1024 * 1024
+
+/** The first visible index that still counts as "the top" for automatic history loading. */
+private const val AUTO_LOAD_TOP_INDEX = 1
 
 // A Compose screen is one declarative tree: splitting it only moves the branches around.
 @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
@@ -254,6 +285,7 @@ fun ChatScreen(
         }
     }
     val rows = remember(state) { buildRows(state) }
+    val entries = remember(rows) { chatEntries(rows) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
@@ -263,12 +295,11 @@ fun ChatScreen(
 
     // Instant, never animated: an animation is interrupted by the next history page and
     // leaves the list stranded mid-conversation, so opening a chat must land on the last row.
-    // The list starts with the date chip, then an optional "older" row, then the transcript,
-    // then the optional streaming row.
+    // The list starts with an optional "older" row, then the transcript with one date
+    // separator per day, then the optional streaming row.
     val streaming = state.streamingText.isNotBlank()
-    val lastListIndex = rows.size +
-        (if (state.moreHistoryAvailable) 1 else 0) +
-        (if (streaming) 1 else 0)
+    val olderOffset = if (state.moreHistoryAvailable) 1 else 0
+    val lastListIndex = olderOffset + (entries.size - 1) + (if (streaming) 1 else 0)
     // Following is sticky: the list keeps itself at the newest row whenever content or the
     // viewport changes (a send opens or closes the keyboard, which resizes the list) — until
     // the user scrolls up to read, which turns following off. Streaming must never yank a
@@ -303,6 +334,28 @@ fun ChatScreen(
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.viewportSize }.collect {
             if (followNewest && newestIndex > 0) listState.scrollToItem(newestIndex)
+        }
+    }
+
+    // Reaching the top loads one more page. The request is armed only after the list has been
+    // scrolled away from the top and stays disarmed until the page arrives (the message count
+    // changes), so a slow page cannot be requested twice by a reader who keeps bouncing.
+    var olderArmed by remember(state.activeConversationId) { mutableStateOf(false) }
+    var olderPendingAt by remember(state.activeConversationId) { mutableIntStateOf(-1) }
+    val latestState by rememberUpdatedState(state)
+    val requestOlder by rememberUpdatedState(onLoadOlder)
+    LaunchedEffect(state.messages.size) {
+        if (olderPendingAt >= 0 && olderPendingAt != state.messages.size) olderPendingAt = -1
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
+            if (index > AUTO_LOAD_TOP_INDEX) {
+                olderArmed = true
+            } else if (olderArmed && olderPendingAt < 0 && latestState.moreHistoryAvailable) {
+                olderArmed = false
+                olderPendingAt = latestState.messages.size
+                requestOlder()
+            }
         }
     }
 
@@ -410,7 +463,6 @@ fun ChatScreen(
                         contentPadding = PaddingValues(vertical = 6.dp),
                         verticalArrangement = Arrangement.Top,
                     ) {
-                        item(key = "date") { DateChip(text = transcriptDate(rows, state)) }
                         if (state.moreHistoryAvailable) {
                             item(key = "older") {
                                 TextAction(
@@ -420,39 +472,48 @@ fun ChatScreen(
                                 )
                             }
                         }
-                        items(rows.size, key = { index -> keyOf(rows[index]) }) { index ->
-                            when (val row = rows[index]) {
-                                is ChatRow.Activities -> ActivityChip(
-                                    label = row.messages.lastOrNull()?.text
-                                        ?.takeIf { it.isNotBlank() }
-                                        ?: stringResource(R.string.activity_fallback),
-                                    count = row.messages.size,
-                                    onClick = { activityOpen = true },
-                                    busy = showActivityTyping && index == rows.lastIndex,
-                                    detail = row.messages.lastOrNull { it.detail.isNotBlank() }
-                                        ?.detail.orEmpty(),
+                        items(entries.size, key = { index -> entryKey(entries[index]) }) { index ->
+                            when (val entry = entries[index]) {
+                                is ChatEntry.Day -> DateChip(
+                                    text = entry.label,
+                                    modifier = Modifier.testTag("date-separator"),
                                 )
-                                is ChatRow.Thinking -> ThinkingBubble(
-                                    text = row.messages.joinToString("\n\n") { it.text },
-                                )
-                                is ChatRow.Tasks -> TaskListCard(tasks = row.message.tasks)
-                                is ChatRow.Bubble -> MessageBubble(
-                                    text = row.message.text,
-                                    time = timeOf(row.message.timestampMs),
-                                    mine = row.message.mine,
-                                    state = if (row.message.mine) row.message.state else null,
-                                    images = row.message.images,
-                                    imageAuth = ImageAuth(state.imageBaseUrl, state.imageSessionKey),
-                                    actions = MessageBubbleActions(
-                                        onClick = if (row.message.state == SendState.FAILED) {
-                                            { onResend(row.message.id) }
-                                        } else {
-                                            null
-                                        },
-                                        onLongPress = { selectedMessage = row.message },
-                                        onImageClick = { imageViewer = it },
-                                    ),
-                                )
+                                is ChatEntry.Row -> {
+                                    val row = entry.row
+                                    when (row) {
+                                        is ChatRow.Activities -> ActivityChip(
+                                            label = row.messages.lastOrNull()?.text
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?: stringResource(R.string.activity_fallback),
+                                            count = row.messages.size,
+                                            onClick = { activityOpen = true },
+                                            busy = showActivityTyping && index == entries.lastIndex,
+                                            detail = row.messages.lastOrNull { it.detail.isNotBlank() }
+                                                ?.detail.orEmpty(),
+                                        )
+                                        is ChatRow.Thinking -> ThinkingBubble(
+                                            text = row.messages.joinToString("\n\n") { it.text },
+                                        )
+                                        is ChatRow.Tasks -> TaskListCard(tasks = row.message.tasks)
+                                        is ChatRow.Bubble -> MessageBubble(
+                                            text = row.message.text,
+                                            time = timeOf(row.message.timestampMs),
+                                            mine = row.message.mine,
+                                            state = if (row.message.mine) row.message.state else null,
+                                            images = row.message.images,
+                                            imageAuth = ImageAuth(state.imageBaseUrl, state.imageSessionKey),
+                                            actions = MessageBubbleActions(
+                                                onClick = if (row.message.state == SendState.FAILED) {
+                                                    { onResend(row.message.id) }
+                                                } else {
+                                                    null
+                                                },
+                                                onLongPress = { selectedMessage = row.message },
+                                                onImageClick = { imageViewer = it },
+                                            ),
+                                        )
+                                    }
+                                }
                             }
                         }
                         if (streaming) {
@@ -543,8 +604,6 @@ fun ChatScreen(
         }
     }
 }
-
-private fun keyOf(row: ChatRow): String = row.key()
 
 /** The recent tool calls, opened by tapping the activity chip. */
 @Composable
