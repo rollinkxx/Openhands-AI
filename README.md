@@ -83,7 +83,7 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (2026-11-27): **242 tes unit lulus** (termasuk Robolectric yang menjalankan
+Bukti terakhir (2026-11-27): **252 tes unit lulus** (termasuk Robolectric yang menjalankan
 `Application`+`MainActivity`, alur repository terhadap MockWebServer, uji aksesibilitas
 yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata untuk `data:` URI, dan uji yang
 menolak teks UI hardcoded). ktlint bersih, detekt bersih terhadap baseline, cakupan baris
@@ -124,6 +124,9 @@ dicatat, bukan mematikan proses. Bukti: 242 tes unit (0 gagal), ktlint/detekt be
 baris 82,57% / cabang 52,35%, lint 0 error/56 warning, APK release ter-sign v2 + zipalign.
 Regresi terbukti: tes host malformed gagal pada implementasi lama (ImageUrls 2, SessionSocket 1),
 lalu hijau setelah patch.
+
+Setelah 0.5.5 (belum dirilis): OPEN-01/03 (kursor per halaman/burst + reset backoff socket) dan
+OPEN-11 (validasi id percakapan dari intent) sudah di-merge; APK 0.5.5 belum memuat perbaikan ini.
 
 **0.5.4** — daftar tugas agen (`task_tracker`) tampil sebagai kartu dengan status dan progres;
 satu event yang membawa jawaban sekaligus penalaran kini menampilkan keduanya, bukan membuang
