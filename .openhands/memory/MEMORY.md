@@ -5,15 +5,27 @@
   *End-to-End Enterprise-Grade Software Engineering* (riset, analisis, arsitektur, implementasi
   produksi, keamanan, tes, performa, CI/CD, audit infra/DB, deploy+monitoring). Jangan berhenti
   di prototipe. Teks lengkap + checklist: `enterprise-engineering.md`.
+- **Aturan tim subagent** (permintaan pemilik 2026-11-27): agen utama = kepala tim.
+  Roster tetap T1–T7 berdasarkan tugas, worktree/branch terisolasi, subagent tidak merge.
+  Teks lengkap: `subagent-team.md`.
 - **Tautan download hanya GitHub Releases** (keputusan pemilik 2026-11-26). Jangan pakai
   mirror `work-1`/`work-2` untuk APK. Repo privat, jadi tautan meminta login.
-- **End-to-End Enterprise-Grade Software Engineering** — teks lengkap di
-  `~/.openhands/memory/enterprise-grade-software-engineering.md` (file terpisah dari memori
-  agen default). Berlaku untuk setiap tugas di repo ini.
 - **2026-11-26: hardening 6 butir selesai** (`chore/production-hardening`, PR #1, CI hijau,
   161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
+## Status terbaru (2026-11-27, rilis 0.5.3)
+- **0.5.3 / versionCode 27 dirilis**: tag `agentic-ai-v0.5.3`, release
+  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.5.3`, APK
+  `agentic-ai-0.5.3.apk`. Perubahan: B-007 data URI + markdown image, B-008 Thinking
+  collapsible, B-009 attachment composer + upload, B-010 cuplikan aktivitas.
+- **Gate**: 224 unit test (0 gagal), lint 0 error/51 warning, kover baris 81,6% / cabang
+  51,0%, ktlint/detekt/kover/SBOM OK, APK release v2 + zipalign + baseline profile.
+  APK 1.822.570 B, sha256 `ea8ba6c20d761b2d456cdd1683a3dddf95e5e69d68d4666c4a88deb681297d8a`.
+- **Verifikasi**: aset release diunduh ulang lewat `gh release download`; checksum sama.
+  CI remote `45936122981` dipantau sampai selesai.
+- **Belum**: uji manual di perangkat fisik untuk data URI/attachment.
+
 ## Status terbaru (2026-11-26, rilis 0.5.2)
 - **0.5.2 / versionCode 26 dirilis** (PR #14 merged `6758167`, tag `agentic-ai-v0.5.2`).
   Perbaikan utama: percakapan baru mengirim `conversation_id: null` (id acak membuat server
