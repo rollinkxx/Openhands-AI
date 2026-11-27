@@ -16,6 +16,7 @@ import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
 import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -119,8 +120,8 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     var taskListJson: String? = null
 
     /** Request log, so tests can assert ordering instead of guessing at timings. */
-    val requestLog: MutableList<String> = Collections.synchronizedList(mutableListOf())
-    val sendBodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val requestLog: MutableList<String> = CopyOnWriteArrayList()
+    val sendBodies: MutableList<String> = CopyOnWriteArrayList()
 
     @Volatile
     var memoryEnabled: Boolean = true
@@ -135,7 +136,7 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var settingsDelayMs: Long = 0
 
-    val settingsBodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val settingsBodies: MutableList<String> = CopyOnWriteArrayList()
 
     private val sendFailures = ArrayDeque<Int>()
 
@@ -160,8 +161,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     var unauthorizedOnceOnEvents: Boolean = false
     private val startIds = AtomicInteger(0)
 
-    val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
-    val startBodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    // Read while MockWebServer appends from its dispatcher thread; CopyOnWrite makes
+    // iteration (filter/count/toString in assertions) safe without external locking.
+    val calls: MutableList<String> = CopyOnWriteArrayList()
+    val startBodies: MutableList<String> = CopyOnWriteArrayList()
     val sent: MutableMap<String, MutableList<String>> = Collections.synchronizedMap(mutableMapOf())
 
     /** Conversation id -> socket session key; only listed conversations open a socket. */
@@ -180,7 +183,7 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
 
     /** Adds an event that the next sync will see as brand new. */
     fun addServerMessage(conversationId: String, text: String) {
-        sent.getOrPut(conversationId) { Collections.synchronizedList(mutableListOf()) }.add(text)
+        sent.getOrPut(conversationId) { CopyOnWriteArrayList() }.add(text)
     }
 
     /** Echoes a just-sent message back with the agent label the real server sometimes uses. */
@@ -291,7 +294,7 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                             .jsonObject["text"]!!.jsonPrimitive.contentOrNull
                     }.getOrNull()?.let { text ->
                         if (!suppressSendEcho) {
-                            sent.getOrPut(conversationId) { Collections.synchronizedList(mutableListOf()) }
+                            sent.getOrPut(conversationId) { CopyOnWriteArrayList() }
                                 .add(text)
                         }
                         if (echoAsAgent) addAgentEcho(conversationId, text)
