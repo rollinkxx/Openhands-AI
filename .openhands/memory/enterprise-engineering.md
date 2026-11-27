@@ -1,7 +1,31 @@
 # Aturan eksekusi: End-to-End Enterprise-Grade Software Engineering
 
 Diminta pemilik pada 2026-11-24. Berlaku untuk seluruh pekerjaan di proyek ini.
-Disimpan terpisah dari `MEMORY.md` agar aturan lengkap tidak membanjiri indeks.
+Disimpan terpisah dari `MEMORY.md` agar aturan lengkap tidak membanjiri indeks, dan
+terpisah dari memori agen default (`~/.openhands/memory/`): ini memori proyek.
+
+## Teks asli pemilik (verbatim)
+
+```text
+Execute this project using
+End-to-End Enterprise-Grade Software Engineering.
+
+Requirements:
+1. Deep Technical Research
+2. Comprehensive Codebase Analysis
+3. Advanced System Architecture
+4. Production-Grade Implementation
+5. Enterprise-Level Security
+6. Comprehensive Testing & Debugging
+7. Performance & Scalability Optimization
+8. Full CI/CD Integration
+9. Infrastructure & Database Auditing
+10. Production Deployment & Monitoring
+
+Do not settle for prototype-level solutions.
+Prioritize security, reliability, maintainability,
+scalability, and long-term sustainability.
+```
 
 ## MANDAT
 
