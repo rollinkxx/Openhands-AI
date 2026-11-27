@@ -5,11 +5,10 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
 - Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.5.6** (versionCode 30)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.5.6:** menyusul setelah rilis — artefak 0.5.6 belum dibangun, jadi tautan,
-  ukuran, dan SHA-256 diisi begitu build rilis tersedia.
-- Rilis terakhir yang bisa diunduh: **0.5.5** —
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.5/app-release.apk
-  (repo privat → perlu login GitHub; 1,78 MiB / 1.861.717 byte)
+- **Unduhan APK 0.5.6 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.5.6/app-release.apk
+  (repo privat → perlu login GitHub)
+- Ukuran: **1,78 MiB** (1.861.929 byte)
 
 ## Pasang
 
@@ -89,14 +88,14 @@ Bukti terakhir (gerbang 2026-11-27, `main` setelah T2/T3/T5 di-merge): **294 tes
 terhadap MockWebServer, uji aksesibilitas yang menyusuri pohon semantik, uji `ImageLoader` Coil
 nyata untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Cakupan baris **82,56%** dan
 cabang **52,35%** (gerbang 75%); lint **0 error / 56 warning**; ktlint, detekt (terhadap
-baseline), dan `koverVerifyDebug` hijau. APK release 0.5.6 belum dibangun; artefak 0.5.5
-terakhir ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
+baseline), dan `koverVerifyDebug` hijau. APK release 0.5.6 ter-sign v2 & zipalign dan memuat
+`assets/dexopt/baseline.prof`.
 
 Semua teks yang dilihat pengguna ada di `app/src/main/res/values/strings.xml`; uji
 `HardcodedStringTest` gagal bila ada `text = "..."` baru yang lolos.
 
+SHA-256 `app-release.apk` (0.5.6): `e0ca49cd8e5c68831b894663ba03a7cd372436c36bf1596f5679be8802e2117a`.
 SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
-SHA-256 0.5.6: **menyusul** (diisi setelah build rilis).
 
 ## Batasan yang diketahui
 
@@ -144,7 +143,8 @@ SHA-256 0.5.6: **menyusul** (diisi setelah build rilis).
 Batasan 0.5.6: auto-load bisa berhenti bila blok berikutnya kosong atau duplikat; fallback
 `SyncWorker` belum ber-tes (butuh `work-testing`); belum ada uji di perangkat fisik.
 Bukti: 294 tes unit (0 gagal), cakupan baris 82,56% / cabang 52,35%, lint 0 error/56 warning,
-ktlint+detekt+kover hijau (gerbang 2026-11-27). APK 0.5.6: menyusul.
+ktlint+detekt+kover hijau (gerbang 2026-11-27). APK 0.5.6 ter-sign v2, zipalign, dan
+memuat baseline profile (SHA-256 di atas).
 
 **0.5.5** — memperbaiki force close `java.lang.IllegalArgumentException: unexpected host` di
 `okhttp3.HttpUrl$Builder.host` yang muncul saat OkHttp 4.12 memvalidasi ulang host di thread
