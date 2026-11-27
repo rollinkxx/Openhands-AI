@@ -1,6 +1,10 @@
 # Project memory (rollink-chat)
 
 ## MANDAT (permanen)
+- **Aturan eksekusi enterprise** (permintaan pemilik 2026-11-24): jalankan proyek dengan
+  *End-to-End Enterprise-Grade Software Engineering* (riset, analisis, arsitektur, implementasi
+  produksi, keamanan, tes, performa, CI/CD, audit infra/DB, deploy+monitoring). Jangan berhenti
+  di prototipe. Teks lengkap + checklist: `enterprise-engineering.md`.
 - **Tautan download hanya GitHub Releases** (keputusan pemilik 2026-11-26). Jangan pakai
   mirror `work-1`/`work-2` untuk APK. Repo privat, jadi tautan meminta login.
 - **End-to-End Enterprise-Grade Software Engineering** — teks lengkap di

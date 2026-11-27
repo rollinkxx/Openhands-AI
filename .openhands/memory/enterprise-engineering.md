@@ -1,0 +1,59 @@
+# Aturan eksekusi: End-to-End Enterprise-Grade Software Engineering
+
+Diminta pemilik pada 2026-11-24. Berlaku untuk seluruh pekerjaan di proyek ini.
+Disimpan terpisah dari `MEMORY.md` agar aturan lengkap tidak membanjiri indeks.
+
+## MANDAT
+
+Jalankan proyek dengan **End-to-End Enterprise-Grade Software Engineering**.
+Jangan berhenti pada solusi tingkat prototipe. Prioritaskan keamanan, keandalan,
+kemampuan pemeliharaan, skalabilitas, dan keberlanjutan jangka panjang.
+
+## Sepuluh tahap wajib
+
+1. **Riset teknis mendalam** — baca sumber primer (kode, API, dokumentasi resmi,
+   log, data), bukan asumsi. Catat versi dan batasan.
+2. **Analisis codebase menyeluruh** — pahami alur, kontrak, dependensi, dan
+   konvensi sebelum mengubah kode.
+3. **Arsitektur sistem tingkat lanjut** — pilih batas modul, arah dependensi,
+   dan jalur data yang jelas; jelaskan trade-off.
+4. **Implementasi kelas produksi** — perubahan minimal, idiomatik, tanpa kode
+   mati atau komentar naratif.
+5. **Keamanan tingkat enterprise** — least privilege, validasi input, sanitasi
+   nama berkas, batas ukuran, rahasia hanya lewat HTTPS/localhost, redaksi data
+   sensitif, dan tidak menulis kredensial ke repo.
+6. **Pengujian & debugging menyeluruh** — tes unit/integrasi/Compose yang
+   menembus jalur nyata, bukan mock yang menghindari masalah. Reproduksi dulu,
+   lalu perbaiki akar masalah.
+7. **Optimasi performa & skalabilitas** — ukur; hindari pekerjaan berat di main
+   thread, batasi memori, dan jaga idempotensi/retry.
+8. **Integrasi CI/CD penuh** — `testDebugUnitTest`, `lintDebug`, `ktlintCheck`,
+   `detekt`, `koverVerifyDebug`, `cyclonedxBom`, `assembleDebug` harus hijau.
+9. **Audit infrastruktur & database** — periksa migrasi, indeks, invarian,
+   retensi, dan jalur rollback; jangan apply SQL manual ke produksi.
+10. **Deploy & monitoring produksi** — verifikasi build, pantau CI, catat bukti
+    primer, dan siapkan langkah rollback.
+
+## Aturan operasional
+
+- **Bukti sebelum klaim.** Jangan sebut "selesai", "hijau", atau "aman" tanpa
+  keluaran perintah yang mendukung.
+- **Presisi subjek.** Ukur hal yang benar-benar dimaksud; jangan puas dengan
+  status hijau yang tidak menguji perilaku yang diminta.
+- **Uji regresi.** Setiap bug fix harus punya tes yang gagal tanpa perbaikan.
+- **Keamanan data.** Jangan pernah menaruh token, kunci, atau data pribadi di
+  kode, log, tes, commit, atau pesan keluar.
+- **Dokumentasi keputusan.** Catat akar masalah, trade-off, dan batasan yang
+  mahal ditemukan ulang di memori/log harian.
+- **Serahkan utuh.** Kalau satu berkas rahasia tidak boleh disalin, kerjakan
+  sisanya dan laporkan pengecualiannya; itu penyelesaian lengkap, bukan separuh.
+
+## Checklist sebelum menyatakan selesai
+
+- [ ] Akar masalah/requirement dijelaskan dengan bukti primer.
+- [ ] Kode mengikuti konvensi repo; tidak ada import/kode mati.
+- [ ] Tes baru mencakup jalur sukses, gagal, dan batas.
+- [ ] Seluruh gerbang CI lokal hijau dan hasilnya dicatat.
+- [ ] Keamanan, privasi, dan batas sumber daya ditinjau.
+- [ ] CI remote hijau setelah push/merge.
+- [ ] Memori/log harian diperbarui dengan fakta yang mahal ditemukan ulang.
