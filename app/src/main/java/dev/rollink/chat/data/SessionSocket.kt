@@ -18,44 +18,57 @@ import okhttp3.WebSocketListener
  */
 class SessionSocket(private val client: OkHttpClient, private val json: Json) {
 
-    suspend fun run(url: String, sessionKey: String, onFrame: (JsonObject) -> Unit): Int =
-        suspendCancellableCoroutine { continuation ->
-            val request = Request.Builder().url(url).build()
-            val socket = client.newWebSocket(
-                request,
-                object : WebSocketListener() {
-                    override fun onOpen(webSocket: WebSocket, response: Response) {
-                        webSocket.send(
-                            json.encodeToString(
-                                JsonObject.serializer(),
-                                buildJsonObject {
-                                    put("type", "auth")
-                                    put("session_api_key", sessionKey)
-                                },
-                            ),
-                        )
-                    }
+    suspend fun run(
+        url: String,
+        sessionKey: String,
+        onConnected: () -> Unit = {},
+        onFrame: (JsonObject) -> Unit,
+    ): Int = suspendCancellableCoroutine { continuation ->
+        val request = Request.Builder().url(url).build()
+        val socket = client.newWebSocket(
+            request,
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    webSocket.send(
+                        json.encodeToString(
+                            JsonObject.serializer(),
+                            buildJsonObject {
+                                put("type", "auth")
+                                put("session_api_key", sessionKey)
+                            },
+                        ),
+                    )
+                    onConnected()
+                }
 
-                    override fun onMessage(webSocket: WebSocket, text: String) {
-                        val frame = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
-                        if (frame != null) onFrame(frame)
-                    }
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val frame = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                    if (frame != null) onFrame(frame)
+                }
 
-                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                        if (continuation.isActive) continuation.resumeWith(Result.success(code))
-                    }
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    // Complete the closing handshake so onClosed fires and the reconnect
+                    // loop is not left waiting on a half-closed socket.
+                    webSocket.close(NORMAL_CLOSURE, null)
+                }
 
-                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                        if (continuation.isActive) {
-                            continuation.resumeWith(Result.success(response?.code?.let { -it } ?: -1))
-                        }
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    if (continuation.isActive) continuation.resumeWith(Result.success(code))
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (continuation.isActive) {
+                        continuation.resumeWith(Result.success(response?.code?.let { -it } ?: -1))
                     }
-                },
-            )
-            continuation.invokeOnCancellation { socket.close(1000, "client cancelled") }
-        }
+                }
+            },
+        )
+        continuation.invokeOnCancellation { socket.close(1000, "client cancelled") }
+    }
 
     companion object {
+        private const val NORMAL_CLOSURE = 1000
+
         /**
          * conversation_url looks like https://host[/prefix]/api/conversations/{id}.
          * The socket lives at the same prefix: https://host[/prefix]/sockets/session/{id}.
