@@ -43,6 +43,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -66,6 +67,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     /** Mirrors the server: a 409 means the sandbox needs a resume before the retry. */
     @Volatile
     var paused = false
+
+    /** The /users/me probe answers 401, so a 401 really is a dead session. */
+    @Volatile
+    var meUnauthorized = false
 
     /** Conversations the account already owns, as the search endpoint would return them. */
     @Volatile
@@ -194,7 +199,11 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
         calls.add("${request.method} $path")
         return when {
             path.startsWith("/api/v1/users/me") ->
-                json("""{"id":"u-1","email":"p@example.com"}""")
+                if (meUnauthorized) {
+                    MockResponse().setResponseCode(401).setBody("""{"detail":"nope"}""")
+                } else {
+                    json("""{"id":"u-1","email":"p@example.com"}""")
+                }
 
             request.method == "POST" && path == "/api/v1/app-conversations" -> {
                 startBodies.add(request.body.readUtf8())
@@ -1151,6 +1160,40 @@ class ConversationRepositoryTest {
             repo.state.value.messages.any { it.text == "pesan yang hilang" && it.state == SendState.FAILED }
         }
         assertTrue(repo.state.value.banner?.contains("sesi baru") == true)
+        // B-7: the screen reads a field, not the banner text, so a wording change cannot
+        // silently disable the "start a new session" action.
+        assertTrue("a gone conversation must be flagged", repo.state.value.conversationGone)
+    }
+
+    @Test
+    fun `a 401 asks the server once before it is trusted`() {
+        api.unauthorizedOnceOnEvents = true
+        val probesBefore = api.calls.count { it.contains("/users/me") }
+
+        runBlocking { repo.syncNow() }
+
+        await("the session is kept") {
+            repo.state.value.banner?.contains("menolak sesi sementara") == true
+        }
+        assertEquals(
+            "exactly one /users/me probe must confirm the 401; calls=${api.calls}",
+            1,
+            api.calls.count { it.contains("/users/me") } - probesBefore,
+        )
+        assertEquals("a hiccup must not sign the user out", Phase.CHAT, repo.state.value.phase)
+        assertTrue("the session must still be usable", repo.isSignedIn())
+    }
+
+    @Test
+    fun `a 401 confirmed by the probe signs the user out and clears the token`() {
+        api.unauthorizedOnceOnEvents = true
+        api.meUnauthorized = true
+
+        runBlocking { repo.syncNow() }
+
+        await("signed out after the second 401") { repo.state.value.phase == Phase.AUTH }
+        assertFalse("a dead session must not stay usable", repo.isSignedIn())
+        assertNull("the token must not survive a confirmed 401", tokens.load())
     }
 
     private fun sentCount(): Int = repo.state.value.messages.count { it.mine && it.state == SendState.SENT }

@@ -78,6 +78,21 @@ class NotificationsTest {
     }
 
     @Test
+    fun `the tap intent is immutable and carries only the conversation id`() {
+        val notifications = Notifications(context)
+
+        val pending = notifications.openApp("c-1")
+
+        assertTrue("a mutable pending intent could be hijacked", shadowOf(pending).isImmutable)
+        val intent = shadowOf(pending).savedIntent
+        assertEquals(
+            "the tap must carry nothing but the conversation id",
+            setOf(Notifications.EXTRA_CONVERSATION_ID),
+            intent.extras?.keySet(),
+        )
+    }
+
+    @Test
     fun `opening the app removes the reply and monitoring notifications`() {
         val notifications = Notifications(context)
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
