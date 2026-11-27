@@ -200,7 +200,7 @@ class ChatScreenRenderTest {
         }
         compose.onNodeWithText("Ketik pesan").assertIsDisplayed()
         val root = compose.onRoot().fetchSemanticsNode()
-        val mic = compose.onNodeWithContentDescription("Lampirkan").fetchSemanticsNode()
+        val mic = compose.onNodeWithContentDescription("Lampirkan berkas").fetchSemanticsNode()
         val gap = root.size.height - mic.boundsInRoot.bottom
         assertTrue(
             "composer must stay inside the screen: mic=${mic.boundsInRoot} root=${root.size}",
@@ -236,17 +236,19 @@ class ChatScreenRenderTest {
 
         compose.onNodeWithText("catatan.txt").assertIsDisplayed()
         compose.onNodeWithTag("attach-button").assertIsDisplayed()
+        compose.onNodeWithTag("attach-image-button").assertIsDisplayed()
         compose.onNodeWithTag("attachment-remove").performClick()
         assertEquals(0, removed)
     }
 
     @Test
-    fun `agent reasoning is visible and can be collapsed`() {
+    fun `agent reasoning is a chip that opens the full text in a sheet`() {
+        val full = "Saya perlu membaca berkas.\nLalu menjalankan tes.\nTerakhir menulis laporan."
         val state = chatState().copy(
             messages = listOf(
                 ChatMessage(
                     id = "t1",
-                    text = "Saya perlu membaca berkas.\nLalu menjalankan tes.\nTerakhir menulis laporan.",
+                    text = full,
                     mine = false,
                     timestampMs = now,
                     kind = MessageKind.THINKING,
@@ -269,13 +271,122 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText("Penalaran agen").assertIsDisplayed()
-        val full = "Saya perlu membaca berkas.\nLalu menjalankan tes.\nTerakhir menulis laporan."
-        compose.onNodeWithText(full).assertIsDisplayed()
-        compose.onNodeWithText("Sembunyikan").performClick()
+        // The transcript only carries a compact trigger; the reasoning never takes up rows.
+        compose.onNodeWithTag("thinking-chip").assertIsDisplayed()
         compose.onNodeWithText(full).assertDoesNotExist()
-        compose.onNodeWithText("Tampilkan").assertIsDisplayed()
-        shoot("chat-thinking-collapsed")
+        compose.onNodeWithTag("thinking-dialog").assertDoesNotExist()
+
+        compose.onNodeWithTag("thinking-chip").performClick()
+        compose.onNodeWithTag("thinking-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("thinking-body").assertIsDisplayed()
+        compose.onNodeWithText(full).assertIsDisplayed()
+        shoot("chat-thinking-sheet")
+
+        compose.onNodeWithText("Tutup").performClick()
+        compose.onNodeWithTag("thinking-dialog").assertDoesNotExist()
+        compose.onNodeWithText(full).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the reasoning sheet copies the redacted text`() {
+        val full = "Periksa token ghp_abcdefgh12345678 lalu lanjutkan."
+        val state = chatState().copy(
+            messages = listOf(
+                ChatMessage("t1", full, mine = false, timestampMs = now, kind = MessageKind.THINKING),
+                ChatMessage("r1", "Selesai.", mine = false, timestampMs = now + 1_000),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("thinking-chip").performClick()
+        compose.onNodeWithText("Salin").performClick()
+        assertEquals(
+            "Periksa token [redacted-key] lalu lanjutkan.",
+            clipboardText(),
+        )
+        compose.onNodeWithText("Penalaran disalin").assertIsDisplayed()
+    }
+
+    @Test
+    fun `reasoning stays closed while the agent streams`() {
+        val reasoning = "Saya perlu memeriksa dua berkas dulu."
+        val state = chatState().copy(
+            streamingText = "Jawaban sedang mengalir",
+            streamingActive = true,
+            sending = false,
+            messages = listOf(
+                ChatMessage("m1", "kerjakan", mine = true, timestampMs = now),
+                ChatMessage(
+                    "t1",
+                    reasoning,
+                    mine = false,
+                    timestampMs = now + 60_000,
+                    kind = MessageKind.THINKING,
+                ),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("thinking-chip").assertIsDisplayed()
+        compose.onNodeWithTag("thinking-dialog").assertDoesNotExist()
+        compose.onNodeWithText(reasoning).assertDoesNotExist()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the streaming bubble has no caret pointer`() {
+        val state = chatState().copy(
+            streamingText = "Jawaban sedang mengalir",
+            streamingActive = true,
+            sending = false,
+            messages = listOf(
+                ChatMessage("m1", "kerjakan", mine = true, timestampMs = now),
+            ),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Jawaban sedang mengalir").assertIsDisplayed()
+        compose.onNodeWithText("Jawaban sedang mengalir\u258D").assertDoesNotExist()
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -802,8 +913,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText("Penalaran agen").assertIsDisplayed()
-        compose.onNodeWithText(reasoning, substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("thinking-chip").assertIsDisplayed()
+        compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
 
         // One chip summarises the run, and it names the newest action. Its detail is shown
         // directly below the chip, before the user opens the full list.
@@ -893,8 +1004,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithText("Penalaran agen").assertIsDisplayed()
-        compose.onNodeWithText(reasoning, substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("thinking-chip").assertIsDisplayed()
+        compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
         compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertIsDisplayed()
     }
 

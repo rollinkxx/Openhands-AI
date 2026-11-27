@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
+import dev.rollink.chat.domain.AttachmentRules
 import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.ui.LocalPalette
 
@@ -63,6 +64,7 @@ fun ChatComposer(
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
     onAttach: () -> Unit = {},
+    onAttachImages: () -> Unit = {},
     onRemoveAttachment: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -94,7 +96,23 @@ fun ChatComposer(
             )
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            AttachButton(enabled = !sending && !attachmentBusy, onClick = onAttach)
+            // Two explicit buttons: picking an image must open the gallery directly instead
+            // of asking the user to choose a file type inside a document picker.
+            ComposerIconButton(
+                drawableRes = R.drawable.ic_image,
+                contentDescription = stringResource(R.string.cd_attach_image),
+                tag = "attach-image-button",
+                enabled = !sending && !attachmentBusy,
+                onClick = onAttachImages,
+            )
+            Spacer(Modifier.width(4.dp))
+            ComposerIconButton(
+                drawableRes = R.drawable.ic_attach,
+                contentDescription = stringResource(R.string.cd_attach),
+                tag = "attach-button",
+                enabled = !sending && !attachmentBusy,
+                onClick = onAttach,
+            )
             Spacer(Modifier.width(8.dp))
             Row(
                 modifier = Modifier
@@ -167,7 +185,7 @@ private fun AttachmentStrip(attachments: List<OutgoingAttachment>, onRemove: (In
                     .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (attachment.isImage) {
+                if (AttachmentRules.isImage(attachment.mimeType)) {
                     val thumb = remember(attachment) { thumbnail(attachment.bytes) }
                     if (thumb != null) {
                         Image(
@@ -232,19 +250,25 @@ private fun thumbnail(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitma
 }
 
 @Composable
-private fun AttachButton(enabled: Boolean, onClick: () -> Unit) {
+private fun ComposerIconButton(
+    drawableRes: Int,
+    contentDescription: String,
+    tag: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     val palette = LocalPalette.current
     Box(
         modifier = Modifier
             .size(48.dp)
             .background(palette.composer, CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .testTag("attach-button"),
+            .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
         TintedIcon(
-            painter = painterResource(R.drawable.ic_attach),
-            contentDescription = stringResource(R.string.cd_attach),
+            painter = painterResource(drawableRes),
+            contentDescription = contentDescription,
             tint = if (enabled) palette.textSecondary else palette.icon.copy(alpha = 0.25f),
             modifier = Modifier.size(22.dp),
         )

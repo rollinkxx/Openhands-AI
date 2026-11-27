@@ -157,6 +157,37 @@ class ChatTranscriptUxTest {
     }
 
     @Test
+    fun `scrolling away and back keeps the newest bubble rendered`() {
+        val listState = LazyListState()
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = longTranscript(40),
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                    listState = listState,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        kotlinx.coroutines.runBlocking { listState.scrollToItem(0) }
+        compose.waitForIdle()
+        compose.onNodeWithText("pesan 1").assertIsDisplayed()
+
+        kotlinx.coroutines.runBlocking {
+            listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("pesan 40").assertIsDisplayed()
+    }
+
+    @Test
     fun `scrolling away from the top allows the next page`() {
         val listState = LazyListState()
         var calls = 0

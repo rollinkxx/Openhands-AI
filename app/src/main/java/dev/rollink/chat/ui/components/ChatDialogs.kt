@@ -1,5 +1,6 @@
 package dev.rollink.chat.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,10 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +42,72 @@ import dev.rollink.chat.data.ImageUrls
 import dev.rollink.chat.domain.contextPercent
 import dev.rollink.chat.domain.formatTokenCount
 import dev.rollink.chat.ui.LocalPalette
+import dev.rollink.chat.util.Redact
+
+private const val MAX_REASONING_DISPLAY = 4_000
+
+/**
+ * Full agent reasoning, opened only from the transcript chip. The text is redacted and capped
+ * before it is drawn, and it scrolls inside the sheet instead of pushing the transcript.
+ */
+@Composable
+fun ThinkingDialog(text: String, onCopy: (String) -> Unit, onDismiss: () -> Unit) {
+    val palette = LocalPalette.current
+    val display = Redact.text(text).take(MAX_REASONING_DISPLAY).ifBlank { "…" }
+    BackHandler(onBack = onDismiss)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.scrim)
+                .clickable(onClick = onDismiss),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(palette.bubbleIn, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp)
+                .testTag("thinking-dialog"),
+        ) {
+            BasicText(
+                text = stringResource(R.string.thinking_title),
+                style = TextStyle(
+                    color = palette.textPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .heightIn(max = 360.dp)
+                    .background(palette.background, RoundedCornerShape(12.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(12.dp)
+                    .testTag("thinking-body"),
+            ) {
+                BasicText(
+                    text = display,
+                    style = TextStyle(color = palette.textPrimary, fontSize = 14.sp, lineHeight = 20.sp),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextAction(label = stringResource(R.string.action_copy), onClick = { onCopy(display) })
+                TextAction(
+                    label = stringResource(R.string.action_close),
+                    onClick = onDismiss,
+                    color = palette.textSecondary,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun ContextWindowDialog(contextWindow: Int, perTurnToken: Int, onDismiss: () -> Unit) {
