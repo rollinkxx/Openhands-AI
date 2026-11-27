@@ -23,11 +23,20 @@
   `HttpDispatchers.logging` di Coil & ApiClient. PR #16 merge (`acd6369`), tag
   `agentic-ai-v0.5.5`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.5.5`.
-- **Gate**: 242 unit test (0 gagal), lint 0 error/57 warning, kover baris 82,57% / cabang 52,35%,
+- **Gate**: 242 unit test (0 gagal), lint 0 error/56 warning, kover baris 82,57% / cabang 52,35%,
   ktlint/detekt/kover/SBOM/assembleDebug hijau. CI PR `45963766070`; CI main `45964698260`.
   APK 1.861.717 B, sha256 `7d36c1246f6c6436eb55766e11979babe87286042770172773846ed2ac716756`.
 - **Tautan rilis privat**: URL `releases/download/...` mengembalikan 404 tanpa sesi GitHub;
   verifikasi aset lewat API `releases/assets/{id}` dengan header octet-stream.
+
+## Gelombang tim 1 (2026-11-27, pasca-0.5.5)
+- Tiga tim paralel dengan worktree/branch terpisah: T3 `c28e8bf` (OPEN-01/03 kursor+backoff),
+  T5 `86afdad` (OPEN-11 validasi intent), T6 `11023a8`+`7875549` (dokumen 0.5.5).
+- Merge lokal berurutan `6a9f4a4`, `2039c83`, `5b5c79c`; **belum di-push**. Konflik hanya di
+  `ConversationRepositoryTest.kt`, diselesaikan kepala tim.
+- Gerbang main: **252 unit test 0 gagal**, kover LINE 82,57% / BRANCH 52,35%, lint 0 error/56
+  warning, ktlint+detekt+kover+SBOM hijau. Perbaikan ini **belum ada di APK 0.5.5**.
+- Catatan tim: `.openhands/memory/teams/T3.md`, `T5.md`, `T6.md`.
 
 ## Status sebelumnya (2026-11-27, rilis 0.5.4)
 - **0.5.4 / versionCode 28 dirilis**: PR #15 squash-merged (`ef53e3e`), tag
