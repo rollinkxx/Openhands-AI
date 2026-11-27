@@ -14,17 +14,21 @@
   161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
-## Status terbaru (2026-11-27, rilis 0.5.3)
-- **0.5.3 / versionCode 27 dirilis**: tag `agentic-ai-v0.5.3`, release
-  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.5.3`, APK
-  `agentic-ai-0.5.3.apk`. Perubahan: B-007 data URI + markdown image, B-008 Thinking
-  collapsible, B-009 attachment composer + upload, B-010 cuplikan aktivitas.
-- **Gate**: 224 unit test (0 gagal), lint 0 error/51 warning, kover baris 81,6% / cabang
-  51,0%, ktlint/detekt/kover/SBOM OK, APK release v2 + zipalign + baseline profile.
-  APK 1.822.570 B, sha256 `ea8ba6c20d761b2d456cdd1683a3dddf95e5e69d68d4666c4a88deb681297d8a`.
-- **Verifikasi**: aset release diunduh ulang lewat `gh release download`; checksum sama.
-  CI remote `45936122981` dipantau sampai selesai.
-- **Belum**: uji manual di perangkat fisik untuk data URI/attachment.
+## Status terbaru (2026-11-27, rilis 0.5.4)
+- **0.5.4 / versionCode 28 dirilis**: PR #15 squash-merged (`ef53e3e`), tag
+  `agentic-ai-v0.5.4`, release
+  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.5.4`.
+  Perubahan: kartu `task_tracker`, Thinking + jawaban dari event yang sama, daftar percakapan
+  membaca semua halaman server dan hanya memangkas baris `serverSeen`, detail aktivitas kartu,
+  gambar kecil intrinsik, bold/kode inline, pull-to-refresh + waktu sinkron.
+- **Gate**: 236 unit test (0 gagal), lint 0 error/56 warning, kover baris 82,2% / cabang 52,1%,
+  ktlint/detekt/kover/SBOM/assembleDebug hijau. CI `45943721524`.
+  APK 1.861.721 B, sha256 `e24c5a0ce197353743ba2b25f31bb6d0949998f239c6ae8cd511f02f86894c68`,
+  v2 + zipalign + baseline profile.
+- **Verifikasi**: aset release diunduh ulang lewat `gh release download`; byte-identik.
+- **Belum**: uji manual di perangkat fisik untuk 0.5.4.
+- **0.5.3 / versionCode 27** (sebelumnya): B-007 data URI, B-008 Thinking, B-009 lampiran,
+  B-010 cuplikan aktivitas; 224 tes, APK sha256 `ea8ba6c2…7d8a`.
 
 ## Status terbaru (2026-11-26, rilis 0.5.2)
 - **0.5.2 / versionCode 26 dirilis** (PR #14 merged `6758167`, tag `agentic-ai-v0.5.2`).
