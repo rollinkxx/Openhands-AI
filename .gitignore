@@ -17,3 +17,6 @@ keystore.properties
 # Release artifacts (rebuilt, not source)
 dist/*.apk
 dist/font-preview/
+
+# Local release artifact
+/app-release.apk
