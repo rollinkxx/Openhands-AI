@@ -10,8 +10,12 @@ import kotlinx.serialization.encodeToString
  * Everything needed to resume the same conversation, sealed with a key that never
  * leaves the Android keystore. Backups are disabled, so this blob cannot leak off-device.
  */
-class TokenStore(context: Context, private val secretBox: SecretBox = Crypto) {
-    private val prefs = context.applicationContext.getSharedPreferences("rollink.profile", Context.MODE_PRIVATE)
+class TokenStore(
+    context: Context,
+    private val secretBox: SecretBox = Crypto,
+    prefsName: String = DEFAULT_PREFS,
+) {
+    private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
     private val json = ApiClient.defaultJson()
 
     @Serializable
@@ -70,6 +74,7 @@ class TokenStore(context: Context, private val secretBox: SecretBox = Crypto) {
 
     companion object {
         const val CURSOR_VERSION = 2
+        private const val DEFAULT_PREFS = "rollink.profile"
         private const val KEY = "profile.v1"
     }
 }

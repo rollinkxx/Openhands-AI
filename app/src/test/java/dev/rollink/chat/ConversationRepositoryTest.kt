@@ -16,6 +16,8 @@ import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +33,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -149,6 +154,17 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
     val startBodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
     val sent: MutableMap<String, MutableList<String>> = Collections.synchronizedMap(mutableMapOf())
+
+    /** Conversation id -> socket session key; only listed conversations open a socket. */
+    @Volatile
+    var socketKeys: Map<String, String> = emptyMap()
+
+    /** Drives the fake socket: the test sends frames or closes it from here. */
+    @Volatile
+    var onSocket: ((WebSocket, String) -> Unit)? = null
+
+    /** WebSocket upgrades accepted, so a test can measure the reconnect cadence. */
+    val socketConnects = AtomicInteger(0)
 
     private fun isoSecond(epochSecond: Long): String =
         java.time.LocalDateTime.ofEpochSecond(epochSecond, 0, java.time.ZoneOffset.UTC).toString() + "Z"
@@ -287,6 +303,17 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 json(eventsJson(conversationId, pageId, incremental))
             }
 
+            path.startsWith("/sockets/session/") -> {
+                socketConnects.incrementAndGet()
+                MockResponse().withWebSocketUpgrade(
+                    object : WebSocketListener() {
+                        override fun onOpen(webSocket: WebSocket, response: Response) {
+                            onSocket?.invoke(webSocket, path)
+                        }
+                    },
+                )
+            }
+
             else -> MockResponse().setResponseCode(404).setBody("{}")
         }
     }
@@ -406,10 +433,12 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
         const val HISTORY_BASE = 1_700_000_000L
     }
 
-    private fun conversationJson(id: String): String =
-        """[{"id":"$id","sandbox_id":"s-1","sandbox_status":"${if (paused) "PAUSED" else "RUNNING"}",""" +
+    private fun conversationJson(id: String): String {
+        val key = socketKeys[id]?.let { "\"$it\"" } ?: "null"
+        return """[{"id":"$id","sandbox_id":"s-1","sandbox_status":"${if (paused) "PAUSED" else "RUNNING"}",""" +
             """"execution_status":"finished","conversation_url":"$baseUrl/api/conversations/$id",""" +
-            """"session_api_key":null}]"""
+            """"session_api_key":$key}]"""
+    }
 
     private fun json(body: String): MockResponse = MockResponse()
         .setResponseCode(200)
@@ -1351,6 +1380,137 @@ class ConversationRepositoryTest {
         val firstC2 = api.requestLog.indexOfFirst { it == "events:c-2" }
         val c3PagesBefore = api.requestLog.take(firstC2).count { it == "events:c-3" }
         assertTrue("c-2 waited behind $c3PagesBefore pages of c-3", c3PagesBefore <= 3)
+    }
+
+    // OPEN-01: a reconnected socket can replay a backlog back-to-back. The cursor must be
+    // sealed once for the burst, not once per durable frame, and must still reach disk.
+    @Test
+    fun `a socket burst persists the cursor once, not once per durable frame`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val seals = AtomicInteger(0)
+        val box = object : SecretBox {
+            override fun seal(plain: String): String {
+                seals.incrementAndGet()
+                return "sealed:$plain"
+            }
+            override fun open(sealed: String): String? =
+                sealed.removePrefix("sealed:").takeIf { sealed.startsWith("sealed:") }
+        }
+        val id = "open01-conv"
+        val store = TokenStore(context, box, prefsName = "test.open01")
+        runBlocking { EventStore(context, id).clear() }
+        store.save(
+            TokenStore.Profile(
+                token = "token-123",
+                userId = "u-1",
+                conversations = listOf(ConversationMeta(id = id, title = "Socket")),
+                activeConversationId = id,
+                cursorVersion = 2,
+            ),
+        )
+
+        val frames = 40
+        // Newer than the fake's fixed 2026 status events, so every frame advances the cursor.
+        val baseTs = 1_800_000_000L
+        val release = CountDownLatch(1)
+        api.socketKeys = mapOf(id to "sk-1")
+        api.onSocket = { ws, _ ->
+            release.await(10, TimeUnit.SECONDS)
+            for (i in 1..frames) {
+                ws.send(durableFrame("sock-$id-$i", "socket pesan $i", baseTs + i, seq = i))
+            }
+        }
+
+        val fresh = ConversationRepository(
+            context = context,
+            api = ApiClient(baseUrl = server.url("/").toString()),
+            tokens = store,
+            socket = SessionSocket(ApiClient.defaultClient(), ApiClient.defaultJson()),
+            isAppForeground = { true },
+            clock = System::currentTimeMillis,
+        )
+        fresh.start()
+        awaitSocketConnects(1)
+        seals.set(0)
+        release.countDown()
+        awaitMessages(fresh, frames)
+
+        // Let the meta debounce settle so every pending write has happened.
+        Thread.sleep(1_500)
+        val writes = seals.get()
+        assertTrue("profile sealed $writes times for $frames durable frames", writes <= 10)
+        val persisted = store.load()
+        val cursor = persisted?.conversations?.firstOrNull { it.id == id }?.lastEventTs ?: 0
+        assertTrue("cursor was not persisted: $cursor", cursor >= (baseTs + frames) * 1_000)
+    }
+
+    // OPEN-03: an idle session that connects but sends no frame still proves the server is
+    // reachable. The reconnect backoff must return to one second instead of growing forever.
+    @Test
+    fun `socket backoff returns to one second after a connection without frames`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val id = "open03-conv"
+        val store = TokenStore(context, MemorySecretBox(), prefsName = "test.open03")
+        runBlocking { EventStore(context, id).clear() }
+        store.save(
+            TokenStore.Profile(
+                token = "token-123",
+                userId = "u-1",
+                conversations = listOf(ConversationMeta(id = id, title = "Socket")),
+                activeConversationId = id,
+                cursorVersion = 2,
+            ),
+        )
+        api.socketKeys = mapOf(id to "sk-1")
+        api.onSocket = { ws, _ ->
+            Thread.sleep(50)
+            ws.close(1000, "idle")
+        }
+
+        val fresh = ConversationRepository(
+            context = context,
+            api = ApiClient(baseUrl = server.url("/").toString()),
+            tokens = store,
+            socket = SessionSocket(ApiClient.defaultClient(), ApiClient.defaultJson()),
+            isAppForeground = { true },
+            clock = System::currentTimeMillis,
+        )
+        fresh.start()
+        awaitSocketConnects(1)
+        val baseline = api.socketConnects.get()
+        Thread.sleep(6_000)
+        val reconnects = api.socketConnects.get() - baseline
+        assertTrue(
+            "only $reconnects reconnects in 6 s: the backoff never returned to 1 s",
+            reconnects >= 3,
+        )
+    }
+
+    private fun isoAt(epochSecond: Long): String =
+        java.time.LocalDateTime.ofEpochSecond(epochSecond, 0, java.time.ZoneOffset.UTC).toString() + "Z"
+
+    private fun durableFrame(eventId: String, text: String, epochSecond: Long, seq: Int): String =
+        """{"type":"durable","seq":$seq,"event":{"id":"$eventId","kind":"MessageEvent",""" +
+            """"source":"agent","timestamp":"${isoAt(epochSecond)}",""" +
+            """"llm_message":{"role":"assistant","content":[{"type":"text","text":"$text"}]}}}"""
+
+    private fun awaitSocketConnects(count: Int, timeoutMs: Long = 15_000) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline && api.socketConnects.get() < count) {
+            Thread.sleep(25)
+        }
+        assertTrue("socket did not connect", api.socketConnects.get() >= count)
+    }
+
+    private fun awaitMessages(repo: ConversationRepository, count: Int, timeoutMs: Long = 30_000) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline && repo.state.value.messages.size < count) {
+            Thread.sleep(25)
+        }
+        assertTrue(
+            "only ${repo.state.value.messages.size} of $count socket messages arrived",
+            repo.state.value.messages.size >= count,
+        )
     }
 
     private fun await(reason: String, timeoutMs: Long = 20_000, condition: () -> Boolean) {

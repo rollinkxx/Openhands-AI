@@ -869,13 +869,25 @@ class ConversationRepository(
     private fun launchFrameConsumer() {
         if (consumerStarted.trySend(Unit).isSuccess) {
             scope.launch {
-                for (item in inbound) {
-                    // A frame queued before the user switched belongs to the old conversation.
-                    if (!isCurrent(item.conversationId)) continue
-                    runCatching { processFrame(item.frame) }
+                while (isActive) {
+                    handleInbound(inbound.receive())
+                    // A reconnected socket can replay a whole backlog back-to-back. Drain
+                    // everything already queued and persist the cursor once for the burst
+                    // instead of sealing the profile once per durable frame.
+                    while (true) {
+                        val next = inbound.tryReceive().getOrNull() ?: break
+                        handleInbound(next)
+                    }
+                    flushCursor()
                 }
             }
         }
+    }
+
+    private suspend fun handleInbound(item: Inbound) {
+        // A frame queued before the user switched belongs to the old conversation.
+        if (!isCurrent(item.conversationId)) return
+        runCatching { processFrame(item.frame) }
     }
 
     /**
@@ -911,6 +923,9 @@ class ConversationRepository(
         open: Boolean,
     ): TokenStore.Profile {
         flushPendingDraft()
+        // A burst may have left the old conversation's cursor pending; write it before the
+        // active meta changes so it lands on the right row.
+        flushCursor()
         // The caller's copy was read before the flush above, so its draft may already be stale.
         val freshMeta = profile?.conversations?.firstOrNull { it.id == meta.id } ?: meta
         socketJob?.cancel()
@@ -1311,7 +1326,9 @@ class ConversationRepository(
         // The same message can arrive twice with different event ids (socket plus
         // REST catch-up). Text, author and server timestamp identify it exactly.
         if (!seenMessages.add(fingerprint(message))) return out
-        if (advanceCursor) advanceServerCursor(mapped.timestampMs)
+        // Mark the cursor pending here; the page/burst flushes it once instead of sealing
+        // the whole profile per event.
+        if (advanceCursor) advanceServerCursor(mapped.timestampMs, persist = false)
         if (!store.upsert(message)) return out
         if (notify && !mapped.mine) agentReplies.tryEmit(message)
         out += message
@@ -1325,7 +1342,7 @@ class ConversationRepository(
         advanceCursor: Boolean,
     ): List<ChatMessage> {
         if (!isCurrent(convId)) return emptyList()
-        if (advanceCursor) advanceServerCursor(message.timestampMs)
+        if (advanceCursor) advanceServerCursor(message.timestampMs, persist = false)
         return if (store.upsert(message)) listOf(message) else emptyList()
     }
 
@@ -1338,7 +1355,8 @@ class ConversationRepository(
     ): Int {
         val fresh = ArrayList<ChatMessage>(events.size)
         try {
-            events.forEach { fresh += ingest(it, store, convId, notify, advanceCursor = false) }
+            // Advance the cursor as events are read; the finally block seals it once per page.
+            events.forEach { fresh += ingest(it, store, convId, notify, advanceCursor) }
         } finally {
             // A page that dies halfway still moved the cursor; leaving it unsaved would refetch
             // the same events forever on the next start.
@@ -1712,8 +1730,9 @@ class ConversationRepository(
                     continue
                 }
                 _state.update { it.copy(connection = Connection.CONNECTING) }
+                var connected = false
                 var live = false
-                val code = socket.run(url, sessionKey) { frame ->
+                val code = socket.run(url, sessionKey, onConnected = { connected = true }) { frame ->
                     if (!live) {
                         live = true
                         socketLive = true
@@ -1722,9 +1741,12 @@ class ConversationRepository(
                     inbound.trySend(Inbound(conv.id, frame))
                 }
                 socketLive = false
-                // A session that did deliver frames proves the server is fine: the next
-                // reconnect must not wait out the old backoff.
-                if (live) backoffMs = 1_000L
+                // An established session proves the server is reachable even when it stayed
+                // idle and delivered no frame: the next reconnect must not wait out the old
+                // backoff.
+                if (connected || live) backoffMs = 1_000L
+                // Persist a cursor left pending by the last drained burst before sleeping.
+                flushCursor()
                 _state.update {
                     it.copy(connection = if (isAppForeground()) Connection.POLLING else Connection.OFFLINE)
                 }
@@ -1764,6 +1786,7 @@ class ConversationRepository(
                 }
                 val store = eventStore ?: return
                 val convId = activeMeta?.id ?: return
+                // Mark the cursor pending; the consumer flushes it once per drained burst.
                 ingest(event, store, convId, notify = true).forEach { message ->
                     publish(message)
                     touchMeta(message)
