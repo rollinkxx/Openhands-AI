@@ -1353,6 +1353,41 @@ class ConversationRepositoryTest {
         assertTrue("c-2 waited behind $c3PagesBefore pages of c-3", c3PagesBefore <= 3)
     }
 
+    @Test
+    fun `an intent id this account does not own never opens a conversation`() {
+        await("first conversation active") { repo.state.value.activeConversationId == "c-1" }
+        repo.showList()
+        await("list on screen") { repo.state.value.screen == Screen.LIST }
+        val before = api.calls.size
+
+        repo.openConversation("c-evil")
+
+        assertEquals("a foreign id must not leave the list", Screen.LIST, repo.state.value.screen)
+        assertEquals("c-1", repo.state.value.activeConversationId)
+        assertEquals("c-1", repo.state.value.conversationId)
+        Thread.sleep(150)
+        assertTrue(
+            "a foreign id must never reach the server: ${api.calls.drop(before)}",
+            api.calls.drop(before).none { it.contains("c-evil") },
+        )
+    }
+
+    @Test
+    fun `an owned conversation id still opens the conversation`() {
+        repo.newConversation()
+        await("second conversation active") { repo.state.value.activeConversationId == "c-2" }
+        repo.showList()
+        await("list on screen") { repo.state.value.screen == Screen.LIST }
+
+        repo.openConversation("c-1")
+
+        await("first conversation opened") {
+            repo.state.value.screen == Screen.CHAT &&
+                repo.state.value.conversationId == "c-1" &&
+                !repo.state.value.loadingHistory
+        }
+    }
+
     private fun await(reason: String, timeoutMs: Long = 20_000, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {

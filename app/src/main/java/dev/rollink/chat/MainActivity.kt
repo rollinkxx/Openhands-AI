@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.rollink.chat.domain.ConversationAccess
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.service.Notifications
@@ -79,8 +80,19 @@ class MainActivity : ComponentActivity() {
         conversationFrom(intent)?.let { pendingConversation.value = it }
     }
 
-    internal fun conversationFrom(intent: Intent?): String? =
-        intent?.getStringExtra(Notifications.EXTRA_CONVERSATION_ID)?.takeIf { it.isNotBlank() }
+    /**
+     * The activity is exported, so the id in the intent is untrusted input: another app can
+     * send any string. Drop it here when this account provably does not own it; while the
+     * profile is still loading the id is kept and checked again once the session is ready.
+     */
+    internal fun conversationFrom(intent: Intent?): String? {
+        val session = (application as App).container.repo.state.value
+        return ConversationAccess.resolve(
+            requested = intent?.getStringExtra(Notifications.EXTRA_CONVERSATION_ID),
+            ownedIds = session.conversations.map { it.id },
+            sessionReady = session.phase == Phase.CHAT,
+        )
+    }
 }
 
 @Composable
@@ -93,12 +105,15 @@ private fun Root(pendingConversation: MutableState<String?> = mutableStateOf(nul
     LaunchedEffect(pendingConversation.value, state.phase) {
         val target = pendingConversation.value ?: return@LaunchedEffect
         if (state.phase == Phase.CHAT) {
-            // The activity is exported, so the id in the intent is untrusted input: only a
-            // conversation this account really owns may be opened.
-            val known = state.conversations.isEmpty() ||
-                state.conversations.any { it.id == target }
+            // Checked again here because an id kept while the profile was loading belongs to
+            // whichever account signs in next, not to the one that was asked for.
+            val accepted = ConversationAccess.resolve(
+                requested = target,
+                ownedIds = state.conversations.map { it.id },
+                sessionReady = true,
+            )
             pendingConversation.value = null
-            if (known) vm.openConversation(target)
+            accepted?.let(vm::openConversation)
         }
     }
 
