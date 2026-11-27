@@ -16,7 +16,23 @@
   161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
-## Status terbaru (2026-11-27, rilis 0.5.5)
+## Status terkini (2026-11-27)
+- **0.5.6 / versionCode 30 dirilis**: tag `agentic-ai-v0.5.6` di `f451f26`, release
+  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.5.6`.
+  APK 1.861.929 B, sha256 `ddc822a4e8e94aa3669a125b16376f6c347d3459f65d6f0d8e0be996b248d8f5`,
+  v2 + zipalign + baseline.prof; aset diunduh ulang byte-identik. `main` terakhir `af5b033`.
+- **0.5.7 sedang dikerjakan** oleh dua workstream sementara (bukan roster baru):
+  `content` (EventMapper: sanitasi HTML/XML + ekstraksi gambar + fallback jawaban agen)
+  dan `chat-ui` (hapus caret streaming, popup penalaran, flicker scroll, galeri langsung).
+  Belum ada merge, bump versi, APK, atau rilis 0.5.7.
+- **Roster resmi tetap T1–T7** (lihat `subagent-team.md`). Tidak ada agen A–M dan tidak ada
+  `DETAIL.md` di proyek ini; penyebutan lama berasal dari arsip proyek lain yang sudah dihapus.
+- **Arsip basi dihapus** 2026-11-27: `/workspace/project/.archive` (termasuk memori
+  `indodax-quant` dan tar.gz) tidak ada lagi. Jangan membuat ulang arsip memori lintas proyek.
+- **Aturan enterprise** disimpan di `.openhands/memory/enterprise-engineering.md` (satu file;
+  duplikat `ENTERPRISE-ENGINEERING.md` dihapus).
+
+## Status 0.5.5 (2026-11-27, sejarah)
 - **0.5.5 / versionCode 29 dirilis**: perbaikan force close `unexpected host` dari 0.5.4.
   Akar masalah: OkHttp async `Address` menolak host yang lolos `HttpUrl.Builder` lalu melempar
   ulang di dispatcher thread. Perbaikan: validasi URL gambar/WebSocket + placeholder +
@@ -385,9 +401,3 @@ terakhir; **B-002** draft pesan hilang saat kembali ke daftar. Jangan kerjakan t
 - **Quirk:** memasang APK rilis lalu menjalankan `connectedDebugAndroidTest` gagal dengan
   `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (tanda tangan rilis ≠ debug). `adb uninstall` bisa
   balas `DELETE_FAILED_INTERNAL_ERROR` di TCG; ulangi atau pakai `pm uninstall`.
-
-## ATURAN: End-to-End Enterprise-Grade Software Engineering (2026-11-27)
-Semua sesi proyek ini wajib mengikuti `.openhands/memory/ENTERPRISE-ENGINEERING.md`:
-riset mendalam, analisis kode, arsitektur, implementasi produksi, keamanan enterprise,
-tes/debug menyeluruh, performa/skala, CI/CD penuh, audit infra/database, deploy/monitor.
-Tidak ada solusi prototipe; utamakan keamanan, keandalan, maintainability, skalabilitas.
