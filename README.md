@@ -3,13 +3,13 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.0** (versionCode 32)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.1** (versionCode 33)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.6.0 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.0/app-release.apk
+- **Unduhan APK 0.6.1 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.1/app-release.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,83 MiB** (1.914.649 byte) · SHA-256
-  `7251f83634969a6295d88cb0f18cf778bf5e43d834ca15da48ed0bb1ceacd276`
+- Ukuran: **1,88 MiB** (1.970.317 byte) · SHA-256
+  `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`
 
 ## Pasang
 
@@ -85,7 +85,7 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (gerbang 0.6.0, 2026-11-27): **326 tes unit lulus, 0 gagal** (termasuk
+Bukti terakhir (gerbang 0.6.1, 2026-11-28): **392 tes unit lulus, 0 gagal** (termasuk
 Robolectric yang menjalankan `Application`+`MainActivity`, alur repository terhadap
 MockWebServer, uji aksesibilitas yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata
 untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Jumlah itu juga terhitung dari
@@ -93,12 +93,13 @@ untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Jumlah itu juga terh
 sesi dokumentasi ini karena JDK/Android SDK tidak tersedia di sandbox. Cakupan terakhir
 terukur (0.5.7): baris **82,57%** dan cabang **52,35%** (gerbang 75%); lint **0 error /
 56 warning**; ktlint, detekt (terhadap baseline), dan `koverVerifyDebug` hijau. APK release
-0.6.0 ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
+0.6.1 ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
 
 Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedStringTest`
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
+SHA-256 `app-release.apk` (0.6.1): `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`.
 SHA-256 `app-release.apk` (0.5.7): `7e6b63ab83d5cf3808fa6b8e8ef3badcf3149823886d29a2798a33390b4b262d`.
 APK rilis dibangun dari commit `69fd2c1` (tag `agentic-ai-v0.5.7`); metadata VCS di dalam
 APK membuat build dari commit lain menghasilkan hash berbeda.
@@ -126,6 +127,22 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.6.1** — gelombang UI/UX, privasi, dan aksesibilitas (belum diuji di perangkat fisik):
+- **Setelan lengkap.** Sakelar layar aman dan pratinjau notifikasi, pilihan tema
+  (sistem/terang/gelap), skala teks, info endpoint server, ukuran cache, dan tombol
+  bersihkan cache. Perubahan tema/skala menerapkan ulang activity agar konsisten.
+- **Tata letak tablet/foldable.** Dua panel (daftar + chat) pada lebar >= 840dp; panel
+  kanan menampilkan ajakan memilih percakapan saat belum ada yang dibuka.
+- **Pin & arsip.** Geser baris untuk pin/arsip, filter Aktif/Arsip, indikator pin, dan
+  aksi yang sama di menu tekan-lama.
+- **Status agen & antrean.** Panel progres agen, progres unggah dengan batal, batas kuota,
+  dan jumlah pesan outbox yang menunggu koneksi.
+- **Aksi pesan.** Hapus pesan lokal yang belum terkirim dari bottom sheet pesan.
+- **Aksesibilitas & lokalisasi.** Label klik/tekan-lama, pemisah tanggal dari resource,
+  dan format tanggal mengikuti locale perangkat.
+- **Kualitas.** 392 tes unit hijau, ktlint + detekt + Android lint + R8 release hijau.
+  APK v2-signed, zipalign, versionCode 33.
+
 **0.6.0** — gelombang pengalaman chat & keandalan (belum diuji di perangkat fisik):
 - **Judul percakapan tersinkron ke web.** Rename kini optimistis di perangkat lalu
   `PATCH /api/v1/app-conversations/{id}`; kegagalan jaringan menampilkan banner dan
