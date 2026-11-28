@@ -3,13 +3,13 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.4** (versionCode 36)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.5** (versionCode 37)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.6.4 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.4/agentic-ai-0.6.4.apk
+- **Unduhan APK 0.6.5 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.5/agentic-ai-0.6.5.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,86 MiB** (1.954.449 byte) · SHA-256
-  `9fa30a00d0aabc9f67b21a34e92a07a369c89b7af677219833aa5bc52ceb1e9f`
+- Ukuran: **1,88 MiB** (1.966.381 byte) · SHA-256
+  `bd3c2576f6cfbedeee4b2a2632affb8d2ad47566459662e45e1f7d04b3e9bc2c`
 
 ## Pasang
 
@@ -39,8 +39,10 @@ persisten), kredensial di `keystore.properties`. Keduanya masuk `.gitignore`.
 
 Mode latar memakai **foreground service** dengan channel `IMPORTANCE_MIN`:
 notifikasi senyap, tanpa suara/getar, dan **boleh di-swipe** dari panel notifikasi
-selama service tetap hidup (Android 13+). Ini yang membuat balasan masuk dalam
-hitungan detik tanpa server perantara. Matikan lewat Pengaturan bila tidak ingin
+selama service tetap hidup (Android 13+). Notifikasi balasan memakai kanal
+`replies_v3` dengan nada `notification.mp3` yang sama seperti klien web OpenHands.
+Ini yang membuat balasan masuk dalam hitungan detik tanpa server perantara.
+Matikan lewat Pengaturan bila tidak ingin
 notifikasi permanen; pesan tetap tersinkron saat app dibuka (dan WorkManager
 catch-up tiap 15 menit sebagai jaring pengaman).
 
@@ -127,6 +129,16 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.6.5** — nada notifikasi balasan sama dengan versi web:
+- **Nada mengikuti klien web.** `notification.mp3` dari OpenHands dibundel sebagai
+  `res/raw/web_notification.mp3` dan dipasang pada kanal `replies_v3` dengan
+  `AudioAttributes` notifikasi; kanal lama `replies`/`replies_v2` dihapus agar tidak
+  ada dua kanal balasan di Setelan.
+- **Kanal baru memaksa nada berlaku.** Android membekukan nada kanal setelah dibuat,
+  jadi `replies_v3` diperlukan agar perubahan ini terdengar pada instalasi lama.
+- **Kualitas.** 411 tes unit hijau, ktlint + detekt + Android lint + R8 release hijau.
+  APK v2-signed, versionCode 37. Atribusi nada ada di `NOTICE`.
+
 **0.6.4** — notifikasi balasan agen saat aplikasi di latar (belum diuji di perangkat fisik):
 - **Notifikasi tidak lagi kosong saat aplikasi ditinggalkan.** Layanan koneksi latar
   dimulai dari `onPause`, bukan `onStop`; Android 12+ menolak start dari `onStop`.

@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import dev.rollink.chat.MainActivity
@@ -35,11 +36,26 @@ class Notifications(private val context: Context) {
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = context.getString(R.string.notif_channel_replies_desc)
+            // Match the web client's notification.mp3 instead of the device default.
+            setSound(
+                webNotificationSound(),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            enableVibration(true)
         }
 
         manager.createNotificationChannel(service)
         manager.createNotificationChannel(replies)
+        // Android freezes a channel's sound after creation; drop the older silent ids.
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_REPLIES)
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_REPLIES_V2)
     }
+
+    private fun webNotificationSound(): Uri =
+        Uri.parse("android.resource://${context.packageName}/${R.raw.web_notification}")
 
     fun serviceNotification(): Notification = NotificationCompat.Builder(context, CHANNEL_SERVICE)
         .setSmallIcon(R.drawable.ic_notification)
@@ -145,9 +161,11 @@ class Notifications(private val context: Context) {
         const val EXTRA_CONVERSATION_ID = "dev.rollink.chat.CONVERSATION_ID"
         const val CHANNEL_SERVICE = "service"
 
-        // Android 8+ freezes a channel's sound after creation. The old "replies" channel was
-        // created silent, so a new id is the only way to make existing installs audible.
-        const val CHANNEL_REPLIES = "replies_v2"
+        // Android 8+ freezes a channel's sound after creation. Each sound change needs a new
+        // id; the old ids are deleted in ensureChannels so Settings shows one reply channel.
+        const val CHANNEL_REPLIES = "replies_v3"
+        private const val LEGACY_CHANNEL_REPLIES = "replies"
+        private const val LEGACY_CHANNEL_REPLIES_V2 = "replies_v2"
         const val SERVICE_ID = 1001
         const val REPLY_ID = 2001
     }

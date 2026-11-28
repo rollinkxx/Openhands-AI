@@ -1,6 +1,7 @@
 package dev.rollink.chat
 
 import android.content.Intent
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.SendState
@@ -35,7 +36,12 @@ class NotificationsTest {
         val channel = manager.getNotificationChannel(Notifications.CHANNEL_REPLIES)
 
         assertNotNull("reply channel must exist", channel)
-        assertNotNull("a silent reply channel defeats the notification", channel.sound)
+        assertEquals(
+            "the reply must use the same sound as the web client",
+            Uri.parse("android.resource://${context.packageName}/${R.raw.web_notification}"),
+            channel.sound,
+        )
+        assertNull("the old silent channel must not linger", manager.getNotificationChannel("replies_v2"))
     }
 
     @Test

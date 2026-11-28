@@ -1,7 +1,21 @@
-# Sisa pekerjaan (per 2026-11-24, setelah 0.6.4)
+# Sisa pekerjaan (per 2026-11-24, setelah 0.6.5)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti
 commit/tes. Angka atau klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
+
+## 0.6.5 (2026-11-24) — nada notifikasi sama dengan versi web
+
+Rilis 0.6.5 / versionCode 37 memakai `notification.mp3` dari klien web OpenHands
+sebagai nada kanal balasan. Bukti rilis: `docs/QA-RELEASE-0.6.5.md`.
+
+| Pekerjaan | Bukti | Status |
+|---|---|---|
+| Nada web dibundel sebagai `res/raw/web_notification.mp3` | hash `c6d83b3e…` di APK | ✅ |
+| Kanal `replies_v3` memakai nada tersebut | `NotificationsTest` URI kanal | ✅ |
+| Kanal lama `replies`/`replies_v2` dihapus | `NotificationsTest` kanal lama null | ✅ |
+| Atribusi lisensi nada | `NOTICE` | ✅ |
+| Rilis 0.6.5 | tag `agentic-ai-v0.6.5`, APK ter-sign | ✅ |
+| Uji dengar di perangkat | belum ada perangkat | ⏳ |
 
 ## 0.6.4 (2026-11-24) — notifikasi balasan di latar
 
