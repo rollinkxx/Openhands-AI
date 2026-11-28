@@ -1,31 +1,37 @@
-# Sisa pekerjaan (per 2026-11-28, selama 0.7.0)
+# Sisa pekerjaan (per 2026-11-28, setelah 0.6.1)
 
-Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti.
+Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti
+commit/tes. Angka atau klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
 
-## 0.7.0 (dalam pengerjaan, per 2026-11-28)
+## 0.6.1 (2026-11-28) — gelombang 0.7.0 yang sudah di-merge
 
-Belum ada pekerjaan 0.7.0 yang di-merge ke `main`. Semua baris di bawah adalah
-pekerjaan branch/PR dan sengaja tetap ⏳ sampai ada bukti merge + tes.
+Rilis 0.6.1 / versionCode 33 memuat seluruh pekerjaan 0.7.0 yang sudah di-merge ke
+`main` sampai tag `agentic-ai-v0.6.1` (`9f47d27`). Bukti rilis:
+`docs/QA-RELEASE-0.6.1.md`.
 
-| Pekerjaan | Branch / PR | Bukti yang ada | Status |
+| Pekerjaan | PR / commit | Bukti | Status |
 |---|---|---|---|
-| Branding: splash Android 12 + ikon notifikasi robot | `team/T2/branding-070` (`616440d`), PR #18 | `values-v31/themes.xml`, `ic_notification.xml`; PR terbuka | ⏳ belum merge |
-| Aksesibilitas: kontras `textSecondary` ≥ 4,5:1 + tes regresi | `team/T5/a11y-070` (`08ea3df`), PR #19 | `Palette.kt`, `PaletteTest.kt`; PR terbuka | ⏳ belum merge |
-| Keandalan (T3) | `team/T3/reliability-070` | belum ada commit di atas `ddc7b58` | ⏳ belum mulai |
-| UI 0.7.0 (T2) | `team/T2/ui-070` | belum ada commit di atas `ddc7b58` | ⏳ belum mulai |
-| Dokumentasi & memori (T6) | `team/T6/docs-070` | commit dokumen ini | ⏳ menunggu review |
+| Branding: splash Android 12 + ikon notifikasi robot | PR #18 (`84bd3e7`) | `values-v31/themes.xml`, `ic_notification.xml` | ✅ |
+| Aksesibilitas: kontras `textSecondary` ≥ 4,5:1 + tes regresi | PR #19 (`ab344b9`) | `Palette.kt`, `PaletteTest.kt` | ✅ |
+| Dokumentasi & memori 0.7.0 | PR #20 (`a328b43`) | `docs/DOC-CONSISTENCY.md`, README, SECURITY | ✅ |
+| Layar aman + pratinjau notifikasi teredaksi | PR #21 (`a502087`) | `PrivacyPrefs`, `FLAG_SECURE`, tes | ✅ |
+| Keandalan: outbox, reconnect, unggah, kuota, status agen | PR #22 (`ff86e76`) | `OutboxStore`, `RateLimitParser`, tes | ✅ |
+| Pin/arsip data lokal | PR #23 (`dda7160`) | `ConversationRepositoryTest` | ✅ |
+| UI 0.7.0: arah panah, pencarian, setelan, pratinjau, pemisah | PR #24 (`a2232fe`) | tes UI | ✅ |
+| T2 Wave 2: setelan, layout dua panel, pin/arsip UI, panel progres, hapus pesan, a11y | PR #25 (`e30d76f`) | 392 tes, ktlint/detekt/lint/R8 | ✅ |
+| Rilis 0.6.1 | PR #26 (`93c7495`) | tag `agentic-ai-v0.6.1`, APK ter-sign | ✅ |
 
-### Daftar 33 tugas 0.7.0
+### Sisa 0.7.0 yang belum selesai
 
-Lead tim memakai daftar 33 butir untuk gelombang 0.7.0. Daftar itu belum disimpan
-di repo ini, jadi butirnya belum bisa dipetakan satu per satu ke baris di atas.
-Yang bisa dilacak dari repo hanyalah tabel pekerjaan di atas; sisa butir masih
-tersebar di bagian bawah dokumen ini (kandidat fitur 0.7.0, OPEN-08/10, utang
-mutu, cakupan tes, dan aksesibilitas). Saat daftar 33 butir tersedia, tempelkan
-sebagai tabel di bagian ini dan hubungkan tiap butir ke commit/PR-nya.
-
-**Aturan status:** ⏳ = belum selesai; ✅ = ada bukti commit/tes. Angka atau
-klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
+- ⏳ **Daftar 33 tugas 0.7.0 belum ada di repo.** Butirnya tidak bisa dipetakan
+  satu per satu; yang bisa diverifikasi hanya tabel pekerjaan di atas.
+- ⏳ **OPEN-08** — `awaitStartTask` 240 dtk / `resumeSandbox` 30 dtk: guard generasi
+  ada, tetapi guard `resumeSandbox` belum punya tes black-box.
+- ⏳ **OPEN-10** — `EventStore.load()` tetap dibatasi 1.500 pesan per blok; auto-load
+  bisa berhenti bila blok berikutnya kosong/duplikat.
+- ⏳ **Uji perangkat fisik** untuk 0.6.1 belum dilakukan.
+- ⏳ **Pengukuran cakupan 0.6.1** (kover) belum dijalankan; angka terakhir yang
+  tercatat masih 0.5.7 (baris 82,57% / cabang 52,35%).
 
 ## 0.6.0 (2026-11-27) — pengalaman chat & keandalan
 
@@ -40,14 +46,14 @@ klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
 - ✅ Hapus semua percakapan lewat tekan lama + konfirmasi.
 - ✅ Logo mark di header, versi aplikasi di setelan.
 
-**Belum dikerjakan (kandidat 0.7.0)**
-- ⏳ Pin/arsip percakapan dan filter arsip.
-- ⏳ Tata letak tablet/foldable dua panel.
-- ⏳ Indikator kuota/rate-limit dari server.
-- ⏳ Tema terang/gelap dan ukuran font sebagai preferensi eksplisit.
-- ⏳ Layar privasi saat app di background (FLAG_SECURE sebagai opsi).
-- ⏳ Hapus pesan lokal per pesan (bukan hanya salin/kutip/bagikan).
-- ⏳ Outbox otomatis saat koneksi kembali (retry manual + backoff sudah ada).
+**Kandidat 0.7.0 — semuanya selesai di 0.6.1**
+- ✅ Pin/arsip percakapan dan filter arsip — PR #23 + #25.
+- ✅ Tata letak tablet/foldable dua panel — PR #25.
+- ✅ Indikator kuota/rate-limit dari server — PR #22 + #25.
+- ✅ Tema terang/gelap dan ukuran font sebagai preferensi eksplisit — PR #25.
+- ✅ Layar privasi saat app di background (`FLAG_SECURE` sebagai opsi) — PR #21.
+- ✅ Hapus pesan lokal per pesan — PR #25.
+- ✅ Outbox otomatis saat koneksi kembali — PR #22 + #25.
 
 ## 0.5.7 (2026-11-27) — umpan balik uji perangkat
 
