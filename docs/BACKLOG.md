@@ -15,6 +15,7 @@ ditinggalkan. Bukti rilis: `docs/QA-RELEASE-0.6.4.md`.
 | Fallback bila start dari `onPause` ditolak | `AppContainer.keepServiceRunning` | ✅ |
 | Izin notifikasi ditolak dilaporkan | banner + status di Tentang | ✅ |
 | Rilis 0.6.4 | tag `agentic-ai-v0.6.4`, APK ter-sign | ✅ |
+| Uji perangkat: notifikasi saat layar mati / app di latar | belum ada perangkat | ⏳ |
 
 ## 0.6.3 (2026-11-24) — reliabilitas, keamanan, status jujur
 
