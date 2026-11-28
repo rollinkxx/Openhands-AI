@@ -1,7 +1,18 @@
-# Sisa pekerjaan (per 2026-11-28, setelah 0.6.1)
+# Sisa pekerjaan (per 2026-11-28, setelah 0.6.2)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti
 commit/tes. Angka atau klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
+
+## 0.6.2 (2026-11-28) — transkrip bersih & gesture daftar
+
+Rilis 0.6.2 / versionCode 34 memuat perbaikan transkrip dan gesture daftar. Bukti rilis:
+`docs/QA-RELEASE-0.6.2.md`.
+
+| Pekerjaan | PR / commit | Bukti | Status |
+|---|---|---|---|
+| Output tool tidak menjadi bubble chat | PR #28 (`b6a7a52`) | `EventMapperTest` +3 | ✅ |
+| Pin/arsip lewat tekan lama, swipe dihapus | PR #28 (`b6a7a52`) | `ConversationListLiveTest` +1 | ✅ |
+| Rilis 0.6.2 | PR rilis | tag `agentic-ai-v0.6.2`, APK ter-sign | ✅ |
 
 ## 0.6.1 (2026-11-28) — gelombang 0.7.0 yang sudah di-merge
 

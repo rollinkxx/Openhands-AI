@@ -3,13 +3,13 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.1** (versionCode 33)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.2** (versionCode 34)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.6.1 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.1/app-release.apk
+- **Unduhan APK 0.6.2 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.2/app-release.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,88 MiB** (1.970.317 byte) · SHA-256
-  `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`
+- Ukuran: **1,86 MiB** (1.953.341 byte) · SHA-256
+  `6a9da9940cc0699a8c33347c02940b6d884a4576af7e27dad2832ff8dccc83e0`
 
 ## Pasang
 
@@ -127,6 +127,15 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.6.2** — transkrip bersih dan gesture daftar yang aman (belum diuji di perangkat fisik):
+- **Output tool tidak lagi menjadi bubble.** `ObservationEvent` hanya menampilkan image
+  part eksplisit; teks terminal, body PR, dan badge Markdown di dalam log tidak masuk
+  transkrip. Detail mentah tetap tersedia lewat aktivitas.
+- **Pin/arsip lewat tekan lama.** Swipe dihapus agar tidak bentrok dengan scroll; tekan
+  lama membuka action sheet, dengan haptic feedback dan custom action TalkBack.
+- **Kualitas.** 395 tes unit hijau, ktlint + detekt + Android lint + R8 release hijau.
+  APK v2-signed, zipalign, versionCode 34.
+
 **0.6.1** — gelombang UI/UX, privasi, dan aksesibilitas (belum diuji di perangkat fisik):
 - **Setelan lengkap.** Sakelar layar aman dan pratinjau notifikasi, pilihan tema
   (sistem/terang/gelap), skala teks, info endpoint server, ukuran cache, dan tombol
