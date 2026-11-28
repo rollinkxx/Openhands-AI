@@ -8,16 +8,22 @@ export PATH="$JAVA_HOME/bin:$ANDROID_HOME/build-tools/35.0.0:$ANDROID_HOME/platf
 
 cd "$(dirname "$0")/.."
 
-echo "== 1/4 unit + Robolectric tests =="
+echo "== 1/6 unit + Robolectric tests =="
 ./gradlew --no-daemon testDebugUnitTest
 
-echo "== 2/4 lint (debug, fatal on error) =="
+echo "== 2/6 style (ktlint + detekt) =="
+./gradlew --no-daemon ktlintCheck detekt
+
+echo "== 3/6 lint (debug, fatal on error) =="
 ./gradlew --no-daemon lintDebug
 
-echo "== 3/4 builds =="
+echo "== 4/6 coverage + SBOM =="
+./gradlew --no-daemon koverXmlReportDebug koverVerifyDebug cyclonedxBom
+
+echo "== 5/6 builds =="
 ./gradlew --no-daemon assembleDebug assembleRelease
 
-echo "== 4/4 artefak =="
+echo "== 6/6 artefak =="
 DEBUG_APK=app/build/outputs/apk/debug/app-debug.apk
 RELEASE_APK=app/build/outputs/apk/release/app-release.apk
 for apk in "$DEBUG_APK" "$RELEASE_APK"; do

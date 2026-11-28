@@ -3,13 +3,13 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.2** (versionCode 34)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.3** (versionCode 35)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.6.2 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.2/app-release.apk
+- **Unduhan APK 0.6.3 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.3/agentic-ai-0.6.3.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,86 MiB** (1.953.341 byte) · SHA-256
-  `6a9da9940cc0699a8c33347c02940b6d884a4576af7e27dad2832ff8dccc83e0`
+- Ukuran: **1,86 MiB** (1.954.113 byte) · SHA-256
+  `0bceb3acb377ba717e21abf50926bf067e9647c30fb09a90d0f35dbcdf309391`
 
 ## Pasang
 
@@ -127,6 +127,21 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.6.3** — reliabilitas, keamanan, dan status yang jujur (belum diuji di perangkat fisik):
+- **Header tidak lagi bilang "ada masalah" saat agen bekerja.** Status eksekusi lama
+  (`error`) dibersihkan oleh event tool berikutnya; header dan panel progres kini
+  membaca fakta yang sama.
+- **Riwayat tidak macet.** `EventStore.count()` hanya menghitung baris yang tampil, dan
+  pemuatan pesan lama berhenti bila tidak ada pesan baru, sehingga tombol "muat pesan
+  lama" tidak berputar tanpa hasil.
+- **Sinkronisasi tahan proses mati.** `SyncWorker` mengulang kegagalan sementara dan
+  diuji untuk sukses/gagal; resume berhenti polling setelah pengguna membuka percakapan lain.
+- **Keamanan.** `PendingIntent` notifikasi memakai data URI unik per percakapan; CI
+  menjalankan gerbang rahasia deterministik.
+- **Performa.** Pencocokan echo di transkrip 1.500 pesan berubah dari O(n²) menjadi O(n).
+- **Kualitas.** 408 tes unit hijau, ktlint + detekt + Android lint + R8 release hijau.
+  APK v2-signed, zipalign, versionCode 35.
+
 **0.6.2** — transkrip bersih dan gesture daftar yang aman (belum diuji di perangkat fisik):
 - **Output tool tidak lagi menjadi bubble.** `ObservationEvent` hanya menampilkan image
   part eksplisit; teks terminal, body PR, dan badge Markdown di dalam log tidak masuk

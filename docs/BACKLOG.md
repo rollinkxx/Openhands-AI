@@ -1,7 +1,24 @@
-# Sisa pekerjaan (per 2026-11-28, setelah 0.6.2)
+# Sisa pekerjaan (per 2026-11-24, setelah 0.6.3)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti
 commit/tes. Angka atau klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
+
+## 0.6.3 (2026-11-24) — reliabilitas, keamanan, status jujur
+
+Rilis 0.6.3 / versionCode 35 memuat penutupan OPEN-08/10/12, hardening notifikasi,
+performa echo, dan perbaikan header "ada masalah". Bukti rilis:
+`docs/QA-RELEASE-0.6.3.md`.
+
+| Pekerjaan | Commit | Bukti | Status |
+|---|---|---|---|
+| OPEN-08 pembatalan start/resume | `4232af3` | `ConversationRepositoryTest` resume-pindah | ✅ |
+| OPEN-10 auto-load riwayat berhenti tanpa progres | `4232af3` | `EventStoreTest` count echoed | ✅ |
+| OPEN-12 fallback `SyncWorker` | `4232af3` | `SyncWorkerTest` sukses/gagal | ✅ |
+| Header tidak "ada masalah" saat agen bekerja | `6b3cf7d` | `ConversationRepositoryTest` error→tool | ✅ |
+| PendingIntent unik per percakapan | `345a8ee` | `NotificationsTest` data URI | ✅ |
+| Gerbang rahasia CI | `345a8ee` | `scripts/check-secrets.sh` | ✅ |
+| Echo O(n) | `f63c537` | `EchoRulesTest` | ✅ |
+| Rilis 0.6.3 | commit rilis | tag `agentic-ai-v0.6.3`, APK ter-sign | ✅ |
 
 ## 0.6.2 (2026-11-28) — transkrip bersih & gesture daftar
 
@@ -36,10 +53,10 @@ Rilis 0.6.1 / versionCode 33 memuat seluruh pekerjaan 0.7.0 yang sudah di-merge 
 
 - ⏳ **Daftar 33 tugas 0.7.0 belum ada di repo.** Butirnya tidak bisa dipetakan
   satu per satu; yang bisa diverifikasi hanya tabel pekerjaan di atas.
-- ⏳ **OPEN-08** — `awaitStartTask` 240 dtk / `resumeSandbox` 30 dtk: guard generasi
-  ada, tetapi guard `resumeSandbox` belum punya tes black-box.
-- ⏳ **OPEN-10** — `EventStore.load()` tetap dibatasi 1.500 pesan per blok; auto-load
-  bisa berhenti bila blok berikutnya kosong/duplikat.
+- ✅ **OPEN-08** — ditutup 0.6.3 (`4232af3`): resume berhenti setelah pindah percakapan,
+  diuji black-box.
+- ✅ **OPEN-10** — ditutup 0.6.3 (`4232af3`): `count()` mengabaikan echo optimistis dan
+  auto-load berhenti bila tidak ada pesan baru.
 - ⏳ **Uji perangkat fisik** untuk 0.6.1 belum dilakukan.
 - ⏳ **Pengukuran cakupan 0.6.1** (kover) belum dijalankan; angka terakhir yang
   tercatat masih 0.5.7 (baris 82,57% / cabang 52,35%).
@@ -101,10 +118,8 @@ Status per temuan ada di `docs/AUDIT-2026-11-25.md` §B dan bukti/uji balik di �
 - ✅ OPEN-12 (B-12) — kegagalan start FGS menghasilkan banner.
 
 **Sisa yang belum dikerjakan**
-- ⏳ OPEN-08 — `awaitStartTask` 240 dtk / `resumeSandbox` 30 dtk: guard generasi ada, tetapi
-  guard `resumeSandbox` belum punya tes black-box.
-- ⏳ OPEN-10 — `EventStore.load()` tetap dibatasi 1.500 pesan per blok; auto-load bisa berhenti
-  bila blok berikutnya kosong/duplikat.
+- ✅ OPEN-08 — ditutup 0.6.3 (`4232af3`).
+- ✅ OPEN-10 — ditutup 0.6.3 (`4232af3`).
 
 ## Bug terkonfirmasi
 
