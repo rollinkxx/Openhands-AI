@@ -145,4 +145,27 @@ class NotificationsTest {
 
         assertEquals("c-9", activity.pendingConversation.value)
     }
+
+    @Test
+    fun `hidden preview redacts the message and hides it from the lock screen`() {
+        val prefs = dev.rollink.chat.data.PrivacyPrefs(context)
+        prefs.hideNotificationPreview = true
+        try {
+            val notifications = Notifications(context)
+            val message = ChatMessage("m1", "rahasia proyek", mine = false, timestampMs = 1L, state = SendState.SENT)
+
+            notifications.notifyReply(message, "Riset kopi", "c-42")
+
+            val manager = context.getSystemService(android.app.NotificationManager::class.java)
+            val posted = shadowOf(manager).getNotification(notifications.replyId("c-42"))
+            assertNotNull(posted)
+            assertEquals(
+                context.getString(R.string.notif_preview_hidden),
+                posted.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString(),
+            )
+            assertEquals(android.app.Notification.VISIBILITY_SECRET, posted.visibility)
+        } finally {
+            prefs.hideNotificationPreview = false
+        }
+    }
 }

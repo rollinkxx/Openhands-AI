@@ -9,6 +9,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import dev.rollink.chat.MainActivity
 import dev.rollink.chat.R
+import dev.rollink.chat.data.PrivacyPrefs
 import dev.rollink.chat.domain.ChatMessage
 
 class Notifications(private val context: Context) {
@@ -54,7 +55,12 @@ class Notifications(private val context: Context) {
         .build()
 
     fun replyNotification(message: ChatMessage, title: String, conversationId: String?): Notification {
-        val preview = message.text.replace('\n', ' ').take(240)
+        val hidePreview = PrivacyPrefs(context).hideNotificationPreview
+        val preview = if (hidePreview) {
+            context.getString(R.string.notif_preview_hidden)
+        } else {
+            message.text.replace('\n', ' ').take(240)
+        }
         return NotificationCompat.Builder(context, CHANNEL_REPLIES)
             .setSmallIcon(R.drawable.ic_notification)
             // A tapped reply is read: the notification must not stay in the status bar.
@@ -66,6 +72,9 @@ class Notifications(private val context: Context) {
             .setOnlyAlertOnce(false)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(
+                if (hidePreview) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE,
+            )
             .setContentIntent(openApp(conversationId))
             .build()
     }
