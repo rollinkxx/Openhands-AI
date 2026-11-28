@@ -81,6 +81,10 @@ data class ConversationMeta(
     val activityCount: Int = 0,
     /** True once a server conversation list contained this id; absence then means deleted. */
     val serverSeen: Boolean = false,
+    /** Pinned rows stay above the recency order and survive a server refresh. */
+    val pinned: Boolean = false,
+    /** Archived rows are hidden from the default list but kept on disk. */
+    val archived: Boolean = false,
 )
 
 enum class Screen { LIST, CHAT }
