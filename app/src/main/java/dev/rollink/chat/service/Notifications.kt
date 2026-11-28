@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import dev.rollink.chat.MainActivity
 import dev.rollink.chat.R
@@ -118,8 +119,12 @@ class Notifications(private val context: Context) {
      * notification cannot overwrite the pending intent of another one.
      */
     fun openApp(conversationId: String?): PendingIntent {
+        val identity = conversationId ?: "none"
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            // PendingIntent identity includes the data URI, so two ids with the same hash
+            // still get separate intents instead of one overwriting the other.
+            .setData(Uri.parse("rollink://conversation/${Uri.encode(identity)}"))
         if (conversationId != null) intent.putExtra(EXTRA_CONVERSATION_ID, conversationId)
         return PendingIntent.getActivity(
             context,
