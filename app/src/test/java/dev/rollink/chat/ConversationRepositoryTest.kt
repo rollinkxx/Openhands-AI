@@ -1021,6 +1021,35 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun `pinned conversations sort first and survive a server refresh`() {
+        await("first conversation ready") { repo.state.value.activeConversationId == "c-1" }
+        repo.newConversation()
+        await("second conversation ready") { repo.state.value.activeConversationId == "c-2" }
+
+        repo.setPinned("c-1", true)
+
+        assertEquals("c-1", repo.state.value.conversations.first().id)
+        assertTrue(repo.state.value.conversations.first().pinned)
+
+        api.serverConversations = listOf("c-1", "c-2")
+        repo.showList()
+        await("refresh keeps the pin") {
+            repo.state.value.conversations.firstOrNull()?.let { it.id == "c-1" && it.pinned } == true
+        }
+    }
+
+    @Test
+    fun `archived conversations stay stored and can be restored`() {
+        await("first conversation ready") { repo.state.value.activeConversationId == "c-1" }
+
+        repo.setArchived("c-1", true)
+        assertTrue(repo.state.value.conversations.first { it.id == "c-1" }.archived)
+
+        repo.setArchived("c-1", false)
+        assertFalse(repo.state.value.conversations.first { it.id == "c-1" }.archived)
+    }
+
+    @Test
     fun `drafts are kept per conversation`() {
         await("first conversation ready") { repo.state.value.activeConversationId == "c-1" }
         repo.setDraft("untuk c-1")
