@@ -36,7 +36,7 @@ val LightPalette = Palette(
     bubbleIn = Color(0xFFFFFFFF),
     bubbleOut = Color(0xFFD9FDD3),
     textPrimary = Color(0xFF111B21),
-    textSecondary = Color(0xFF667781),
+    textSecondary = Color(0xFF5A6972),
     composer = Color(0xFFFFFFFF),
     icon = Color(0xFF54656F),
     // #E9EDEF is invisible on the beige list background (#EFEAE2): it must be darker.
@@ -55,7 +55,7 @@ val DarkPalette = Palette(
     bubbleIn = Color(0xFF202C33),
     bubbleOut = Color(0xFF005C4B),
     textPrimary = Color(0xFFE9EDEF),
-    textSecondary = Color(0xFF8696A0),
+    textSecondary = Color(0xFFB5CAD8),
     composer = Color(0xFF1F2C34),
     icon = Color(0xFF8696A0),
     divider = Color(0xFF2A3942),
