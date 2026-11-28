@@ -23,6 +23,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resend(messageId: String) = container.repo.resend(messageId)
 
+    fun editFailedMessage(messageId: String, text: String) = container.repo.editFailedMessage(messageId, text)
+
+    fun deleteMessage(messageId: String) = container.repo.deleteMessage(messageId)
+
+    fun cancelUpload() = container.repo.cancelUpload()
+
     fun pauseAgent() = container.repo.pauseAgent()
 
     fun resumeAgent() = container.repo.resumeAgent()

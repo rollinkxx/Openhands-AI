@@ -24,6 +24,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 @Suppress("TooManyFunctions")
 class ApiClient(
@@ -103,13 +104,18 @@ class ApiClient(
         token: String,
         conversationId: String,
         content: List<ContentPart>,
+        idempotencyKey: String? = null,
     ): ApiResult<SendMessageResponse> {
         val body = SendMessageRequest(content = content)
+        val headers = idempotencyKey?.takeIf { it.isNotBlank() }
+            ?.let { mapOf(IDEMPOTENCY_HEADER to it) }
+            .orEmpty()
         return request(
             post(
                 "/api/v1/app-conversations/$conversationId/send-message",
                 token,
                 json.encodeToString(body),
+                headers,
             ),
         ) { json.decodeFromString<SendMessageResponse>(it) }
     }
@@ -144,6 +150,8 @@ class ApiClient(
         fileName: String,
         mimeType: String,
         bytes: ByteArray,
+        onProgress: ((sent: Long, total: Long) -> Unit)? = null,
+        isCancelled: () -> Boolean = { false },
     ): ApiResult<Unit> {
         val trimmed = conversationUrl.trimEnd('/')
         val marker = trimmed.indexOf("/api/conversations")
@@ -156,7 +164,11 @@ class ApiClient(
         if (!isSecureAgentUrl(target)) return insecureAgentUrl()
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
-            .addFormDataPart("file", fileName, bytes.toRequestBody(mimeType.toMediaTypeOrNull()))
+            .addFormDataPart(
+                "file",
+                fileName,
+                ProgressRequestBody(bytes, mimeType.toMediaTypeOrNull(), onProgress, isCancelled),
+            )
             .build()
         return request(
             {
@@ -226,7 +238,16 @@ class ApiClient(
                             "path" to request.url.encodedPath,
                             "status" to response.code,
                         )
-                        Attempt.Done(ApiResult.Http(response.code, response.body.take(400)))
+                        Attempt.Done(
+                            ApiResult.Http(
+                                code = response.code,
+                                body = response.body.take(400),
+                                retryAfter = response.retryAfter,
+                                rateLimitRemaining = response.rateLimitRemaining,
+                                rateLimitResetMs = response.rateLimitResetMs,
+                                rateLimitLimit = response.rateLimitLimit,
+                            ),
+                        )
                     }
                 }
             }
@@ -261,6 +282,9 @@ class ApiClient(
                             retryAfter = response.header("Retry-After"),
                             successful = response.isSuccessful,
                             notModified = response.code == HTTP_NOT_MODIFIED,
+                            rateLimitRemaining = rateLimitInt(response, "Remaining"),
+                            rateLimitResetMs = rateLimitReset(response),
+                            rateLimitLimit = rateLimitInt(response, "Limit"),
                         ),
                     )
                 }
@@ -292,6 +316,9 @@ class ApiClient(
         val retryAfter: String?,
         val successful: Boolean,
         val notModified: Boolean,
+        val rateLimitRemaining: Int? = null,
+        val rateLimitResetMs: Long? = null,
+        val rateLimitLimit: Int? = null,
     )
 
     suspend fun sandboxes(token: String, sandboxId: String): ApiResult<List<Sandbox?>> =
@@ -353,14 +380,18 @@ class ApiClient(
         execute(Request.Builder().url(url(path)).auth(token).delete().build())
     }
 
-    private fun post(path: String, token: String, body: String): suspend () -> ApiResult<String> = {
-        execute(
-            Request.Builder()
-                .url(url(path))
-                .auth(token)
-                .post(body.toRequestBody(JSON_MEDIA))
-                .build(),
-        )
+    private fun post(
+        path: String,
+        token: String,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+    ): suspend () -> ApiResult<String> = {
+        val builder = Request.Builder()
+            .url(url(path))
+            .auth(token)
+            .post(body.toRequestBody(JSON_MEDIA))
+        headers.forEach { (name, value) -> builder.header(name, value) }
+        execute(builder.build())
     }
 
     private fun patch(path: String, token: String, body: String): suspend () -> ApiResult<String> = {
@@ -400,7 +431,14 @@ class ApiClient(
                             "path" to request.url.encodedPath,
                             "status" to response.code,
                         )
-                        ApiResult.Http(response.code, body.take(400))
+                        ApiResult.Http(
+                            code = response.code,
+                            body = body.take(400),
+                            retryAfter = response.header("Retry-After"),
+                            rateLimitRemaining = rateLimitInt(response, "Remaining"),
+                            rateLimitResetMs = rateLimitReset(response),
+                            rateLimitLimit = rateLimitInt(response, "Limit"),
+                        )
                     }
                 }
             }
@@ -422,6 +460,23 @@ class ApiClient(
     private fun isSecureAgentUrl(url: HttpUrl): Boolean =
         url.isHttps || url.host == "localhost" || url.host == "127.0.0.1"
 
+    /** Reads either the IETF `RateLimit-*` header or the older `X-RateLimit-*` spelling. */
+    private fun rateLimitInt(response: Response, suffix: String): Int? =
+        (response.header("RateLimit-$suffix") ?: response.header("X-RateLimit-$suffix"))
+            ?.trim()
+            ?.toIntOrNull()
+
+    /** Reset is either epoch seconds or delta seconds; both become an absolute epoch millis. */
+    private fun rateLimitReset(response: Response): Long? {
+        val raw = response.header("RateLimit-Reset") ?: response.header("X-RateLimit-Reset")
+        val value = raw?.trim()?.toLongOrNull() ?: return null
+        return if (value >= EPOCH_SECONDS_THRESHOLD) {
+            value * MILLIS_PER_SECOND
+        } else {
+            System.currentTimeMillis() + value * MILLIS_PER_SECOND
+        }
+    }
+
     private fun invalidAgentUrl(): ApiResult<Nothing> =
         ApiResult.Network(IllegalArgumentException("URL agen tidak valid"))
 
@@ -441,7 +496,9 @@ class ApiClient(
         private const val DEFAULT_RETRY_DELAY_MS = 1_000L
         private const val MAX_RETRY_DELAY_MS = 30_000L
         private const val MILLIS_PER_SECOND = 1_000L
+        private const val EPOCH_SECONDS_THRESHOLD = 1_000_000_000L
         private const val ETAG_CACHE_LIMIT = 256
+        private const val IDEMPOTENCY_HEADER = "Idempotency-Key"
 
         /**
          * `Retry-After` is either delta-seconds or an HTTP-date. Clamped to

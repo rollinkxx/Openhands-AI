@@ -358,4 +358,53 @@ class ApiClientTest {
         assertEquals("/api/v1/sandboxes/s-1/resume", request.path)
         assertEquals("Bearer t", request.getHeader("Authorization"))
     }
+
+    @Test
+    fun `a 429 response exposes rate limit headers`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(429)
+                .addHeader("Retry-After", "3")
+                .addHeader("X-RateLimit-Remaining", "0")
+                .addHeader("X-RateLimit-Reset", "1700000000")
+                .addHeader("X-RateLimit-Limit", "100")
+                .setBody("""{"detail":"slow down"}"""),
+        )
+
+        val result = api.me("t") as ApiResult.Http
+
+        assertEquals(429, result.code)
+        assertEquals("3", result.retryAfter)
+        assertEquals(0, result.rateLimitRemaining)
+        assertEquals(100, result.rateLimitLimit)
+        assertEquals(1_700_000_000_000L, result.rateLimitResetMs)
+    }
+
+    @Test
+    fun `send message carries an idempotency key when supplied`() = runTest {
+        enqueue(200, """{"success":true}""")
+
+        api.sendMessage("t", "c-1", listOf(TextPart("halo")), idempotencyKey = "client-42")
+
+        assertEquals("client-42", server.takeRequest().getHeader("Idempotency-Key"))
+    }
+
+    @Test
+    fun `upload reports how many bytes left the device`() = runTest {
+        enqueue(200, """{}""")
+        val progress = mutableListOf<Long>()
+
+        val result = api.uploadFile(
+            conversationUrl = server.url("/api/conversations/c-1").toString(),
+            sessionKey = "sk",
+            path = "/workspace/a.bin",
+            fileName = "a.bin",
+            mimeType = "application/octet-stream",
+            bytes = ByteArray(20_000),
+            onProgress = { sent, _ -> progress += sent },
+        )
+
+        assertTrue(result is ApiResult.Ok)
+        assertEquals(20_000L, progress.last())
+        assertEquals("sk", server.takeRequest().getHeader("X-Session-API-Key"))
+    }
 }

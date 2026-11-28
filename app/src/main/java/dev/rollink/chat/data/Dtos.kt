@@ -106,7 +106,20 @@ data class EventPage(
 sealed interface ApiResult<out T> {
     data class Ok<T>(val value: T) : ApiResult<T>
     data object Unauthorized : ApiResult<Nothing>
-    data class Http(val code: Int, val body: String) : ApiResult<Nothing>
+
+    /**
+     * A non-2xx answer. Rate-limit metadata is kept when the server sent it, so the caller can
+     * show a reset time instead of a bare "HTTP 429".
+     */
+    data class Http(
+        val code: Int,
+        val body: String,
+        val retryAfter: String? = null,
+        val rateLimitRemaining: Int? = null,
+        val rateLimitResetMs: Long? = null,
+        val rateLimitLimit: Int? = null,
+    ) : ApiResult<Nothing>
+
     data class Network(val cause: Throwable) : ApiResult<Nothing>
     data class Decode(val cause: Throwable) : ApiResult<Nothing>
 }
