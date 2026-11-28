@@ -16,7 +16,7 @@ class TranscriptDateTest {
 
     private val today: LocalDate = LocalDate.of(2026, 11, 27)
     private val zone: ZoneId = ZoneId.systemDefault()
-    private val dayFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("id", "ID"))
+    private val dayFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())
 
     private fun at(day: LocalDate, hour: Int = 12): Long = day.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
 
@@ -31,6 +31,15 @@ class TranscriptDateTest {
     @Test
     fun `yesterday is labelled yesterday`() {
         assertEquals("KEMARIN", dayLabel(today.minusDays(1), today))
+    }
+
+    @Test
+    fun `day labels can come from resources`() {
+        assertEquals("TODAY", dayLabel(today, today, todayLabel = "TODAY", yesterdayLabel = "YESTERDAY"))
+        assertEquals(
+            "YESTERDAY",
+            dayLabel(today.minusDays(1), today, todayLabel = "TODAY", yesterdayLabel = "YESTERDAY"),
+        )
     }
 
     @Test

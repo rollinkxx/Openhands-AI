@@ -25,7 +25,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun editFailedMessage(messageId: String, text: String) = container.repo.editFailedMessage(messageId, text)
 
-    fun deleteMessage(messageId: String) = container.repo.deleteMessage(messageId)
+    fun deleteMessage(messageId: String): Boolean = container.repo.deleteMessage(messageId)
 
     fun cancelUpload() = container.repo.cancelUpload()
 
@@ -62,6 +62,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteConversations(ids: Set<String>) = container.repo.deleteConversations(ids)
 
     fun renameConversation(id: String, title: String) = container.repo.renameConversation(id, title)
+
+    fun setPinned(id: String, pinned: Boolean) = container.repo.setPinned(id, pinned)
+
+    fun setArchived(id: String, archived: Boolean) = container.repo.setArchived(id, archived)
 
     fun clearBanner() = container.repo.clearBanner()
 

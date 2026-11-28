@@ -12,14 +12,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,11 +34,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.rollink.chat.data.AppPrefs
 import dev.rollink.chat.data.PrivacyPrefs
 import dev.rollink.chat.domain.ConversationAccess
 import dev.rollink.chat.domain.Phase
@@ -68,13 +76,25 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
+        val prefs = AppPrefs(this)
+        val dark = when (prefs.themeMode) {
+            AppPrefs.ThemeMode.SYSTEM -> night
+            AppPrefs.ThemeMode.LIGHT -> false
+            AppPrefs.ThemeMode.DARK -> true
+        }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             // App bar is dark teal in both themes, so status bar icons stay light.
             isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = !night
+            isAppearanceLightNavigationBars = !dark
         }
         setContent {
-            RollinkTheme {
+            val appearance = remember { AppPrefs(this@MainActivity) }
+            val darkTheme = when (appearance.themeMode) {
+                AppPrefs.ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                AppPrefs.ThemeMode.LIGHT -> false
+                AppPrefs.ThemeMode.DARK -> true
+            }
+            RollinkTheme(darkTheme = darkTheme, fontScale = appearance.fontScale) {
                 Root(pendingConversation = pendingConversation, pendingShareText = pendingShareText)
             }
         }
@@ -249,8 +269,8 @@ private fun Root(
         Phase.AUTH -> AuthScreen(state = state, onLogin = vm::login)
         Phase.CHAT -> {
             RequestNotificationsPermission()
-            when (state.screen) {
-                Screen.LIST -> ConversationListScreen(
+            val listPane: @Composable (Modifier) -> Unit = { modifier ->
+                ConversationListScreen(
                     state = state,
                     onOpen = vm::openConversation,
                     onNew = vm::newConversation,
@@ -259,8 +279,13 @@ private fun Root(
                     onRename = vm::renameConversation,
                     onOpenSettings = { settingsOpen = true },
                     onRefresh = vm::refreshConversations,
+                    onSetPinned = vm::setPinned,
+                    onSetArchived = vm::setArchived,
+                    modifier = modifier,
                 )
-                Screen.CHAT -> ChatScreen(
+            }
+            val chatPane: @Composable (Modifier) -> Unit = { modifier ->
+                ChatScreen(
                     state = state,
                     onSend = vm::send,
                     onSendAttachments = vm::sendWithAttachments,
@@ -273,7 +298,29 @@ private fun Root(
                     onLoadOlder = vm::loadOlder,
                     onPauseAgent = vm::pauseAgent,
                     onResumeAgent = vm::resumeAgent,
+                    onDeleteMessage = vm::deleteMessage,
+                    onCancelUpload = vm::cancelUpload,
+                    modifier = modifier,
                 )
+            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (maxWidth >= 840.dp) {
+                    Row(Modifier.fillMaxSize()) {
+                        listPane(Modifier.width(360.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (state.screen == Screen.CHAT) {
+                                chatPane(Modifier.fillMaxSize())
+                            } else {
+                                ChatPanePlaceholder()
+                            }
+                        }
+                    }
+                } else {
+                    when (state.screen) {
+                        Screen.LIST -> listPane(Modifier.fillMaxSize())
+                        Screen.CHAT -> chatPane(Modifier.fillMaxSize())
+                    }
+                }
             }
             if (settingsOpen) {
                 SettingsDialog(
@@ -293,6 +340,20 @@ private fun Root(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ChatPanePlaceholder() {
+    val palette = LocalPalette.current
+    Box(
+        modifier = Modifier.fillMaxSize().background(palette.background).padding(32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = stringResource(R.string.chat_pick_conversation),
+            style = TextStyle(color = palette.textSecondary, fontSize = 14.sp),
+        )
     }
 }
 

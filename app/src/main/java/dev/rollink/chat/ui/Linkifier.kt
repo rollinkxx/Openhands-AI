@@ -76,5 +76,22 @@ fun linkify(text: String, linkColor: Color, codeBackground: Color = Color.Transp
         if (cursor < text.length) append(text.substring(cursor))
     }
 
+/**
+ * Marks every occurrence of [needle] without disturbing the styles already applied to the
+ * text, so a search hit stays bold/linked exactly as it was.
+ */
+fun highlightOccurrences(text: AnnotatedString, needle: String, background: Color): AnnotatedString {
+    if (needle.isBlank()) return text
+    val builder = AnnotatedString.Builder(text)
+    var from = 0
+    while (from <= text.text.length - needle.length) {
+        val at = text.text.indexOf(needle, from, ignoreCase = true)
+        if (at < 0) break
+        builder.addStyle(SpanStyle(background = background), at, at + needle.length)
+        from = at + needle.length
+    }
+    return builder.toAnnotatedString()
+}
+
 /** Kept for callers that only need URL detection. */
 internal fun hasUrl(text: String): Boolean = UrlPattern.containsMatchIn(text)
