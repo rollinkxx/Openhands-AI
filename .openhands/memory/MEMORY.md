@@ -17,6 +17,11 @@
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
 ## Status terkini (2026-11-28)
+- **0.6.2 / versionCode 34 dirilis**: tag `agentic-ai-v0.6.2` di `2faf617`, release
+  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.2`.
+  APK 1.953.341 B, sha256 `6a9da9940cc0699a8c33347c02940b6d884a4576af7e27dad2832ff8dccc83e0`,
+  v2 + zipalign; aset diunduh ulang byte-identik. PR #28 (transkrip bersih + long-press)
+  dan PR #29 (bump rilis). Gate 395 tes, ktlint/detekt/lint/R8 hijau.
 - **PR #28 merged (`b6a7a52`)**: output tool tidak lagi jadi bubble chat. `ObservationEvent`
   hanya memetakan image part eksplisit (`type:image`); Markdown/HTML image di dalam log
   (mis. badge Dependabot di body `gh pr view`) diabaikan. Pin/arsip tidak lagi lewat swipe:
