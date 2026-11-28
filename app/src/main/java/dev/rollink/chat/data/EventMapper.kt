@@ -154,13 +154,14 @@ object EventMapper {
                 }
             }
             "ObservationEvent" -> {
-                // Tool observations can carry screenshots. They are not chat messages, but
-                // an image-only observation must still be visible instead of disappearing.
-                val images = imageUrls(event)
+                // Tool output is activity detail, never chat prose. Only explicit image parts
+                // are attachments; a Markdown image inside a log (for example a Dependabot
+                // badge) must not turn the whole log into a message bubble.
+                val images = contentArrays(event).flatMap { imageParts(it) }.filter { it.isNotBlank() }.distinct()
                 if (images.isEmpty()) {
                     Mapped.Ignored
                 } else {
-                    Mapped.Message(id, contentText(event), mine = false, timestampMs = timestamp, images = images)
+                    Mapped.Message(id, text = "", mine = false, timestampMs = timestamp, images = images)
                 }
             }
             "ActionEvent" -> {

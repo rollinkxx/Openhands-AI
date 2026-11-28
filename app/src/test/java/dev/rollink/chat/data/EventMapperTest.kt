@@ -317,7 +317,39 @@ class EventMapperTest {
             ),
         ) as EventMapper.Mapped.Message
         assertEquals(listOf("https://example.com/shot.png"), mapped.images)
+        assertEquals("", mapped.text)
         assertEquals(false, mapped.mine)
+    }
+
+    @Test
+    fun `observation text with a markdown image is not a chat message`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"obs2","kind":"ObservationEvent","source":"environment",
+                 "observation":{"content":[{"type":"text","text":
+                   "===== PR #6\n[![badge](https://example.com/badge.svg)]\nBUILD FAILED"}]}}
+                """.trimIndent(),
+            ),
+        )
+        assertEquals(EventMapper.Mapped.Ignored, mapped)
+    }
+
+    @Test
+    fun `observation text and image part keeps only the image`() {
+        val mapped = EventMapper.map(
+            event(
+                """
+                {"id":"obs3","kind":"ObservationEvent","source":"environment",
+                 "observation":{"content":[
+                   {"type":"text","text":"terminal output that must stay out of the transcript"},
+                   {"type":"image","image_urls":["https://example.com/shot.png"]}
+                 ]}}
+                """.trimIndent(),
+            ),
+        ) as EventMapper.Mapped.Message
+        assertEquals("", mapped.text)
+        assertEquals(listOf("https://example.com/shot.png"), mapped.images)
     }
 
     @Test

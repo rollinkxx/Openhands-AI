@@ -3,14 +3,18 @@ package dev.rollink.chat
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.ui.ConversationListScreen
 import dev.rollink.chat.ui.RollinkTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +36,11 @@ class ConversationListLiveTest {
 
     private val now = System.currentTimeMillis()
 
-    private fun show(meta: ConversationMeta) {
+    private fun show(
+        meta: ConversationMeta,
+        onSetPinned: (String, Boolean) -> Unit = { _, _ -> },
+        onSetArchived: (String, Boolean) -> Unit = { _, _ -> },
+    ) {
         compose.setContent {
             RollinkTheme {
                 ConversationListScreen(
@@ -48,6 +56,8 @@ class ConversationListLiveTest {
                     onDeleteMany = {},
                     onRename = { _, _ -> },
                     onOpenSettings = {},
+                    onSetPinned = onSetPinned,
+                    onSetArchived = onSetArchived,
                 )
             }
         }
@@ -118,5 +128,25 @@ class ConversationListLiveTest {
 
         compose.onNodeWithText("Menunggu balasan…").assertIsDisplayed()
         compose.onNodeWithText("pesan lama").assertDoesNotExist()
+    }
+
+    @Test
+    fun `long press opens pin and archive actions`() {
+        var pinned: Boolean? = null
+        var archived: Boolean? = null
+        show(
+            meta(),
+            onSetPinned = { _, value -> pinned = value },
+            onSetArchived = { _, value -> archived = value },
+        )
+
+        compose.onNodeWithTag("conversation-row-c-1").performTouchInput { longClick() }
+        compose.onNodeWithText("Sematkan").assertIsDisplayed()
+        compose.onNodeWithText("Arsipkan").assertIsDisplayed()
+
+        compose.onNodeWithText("Sematkan").performClick()
+        assertEquals(true, pinned)
+        compose.onNodeWithText("Arsipkan").assertDoesNotExist()
+        assertEquals(null, archived)
     }
 }
