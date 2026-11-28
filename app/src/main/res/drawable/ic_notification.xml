@@ -3,7 +3,9 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Monochrome robot mark; eyes are even-odd cutouts so Android can tint it. -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M4,3h16a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2H9l-5,4v-4H4a2,2 0 0 1 -2,-2V5a2,2 0 0 1 2,-2z" />
+        android:fillType="evenOdd"
+        android:pathData="M12,2a2,2 0,0 1,2 2v1h2a4,4 0,0 1,4 4v7a4,4 0,0 1,-4 4H8a4,4 0,0 1,-4 -4V9a4,4 0,0 1,4 -4h2V4a2,2 0,0 1,2 -2zM8,9.5a1.5,1.5 0,1 0,0 3a1.5,1.5 0,1 0,0 -3zM16,9.5a1.5,1.5 0,1 0,0 3a1.5,1.5 0,1 0,0 -3z" />
 </vector>
