@@ -9,7 +9,9 @@
 ## Verdict: **GO** (lokal)
 
 Gerbang lokal hijau, APK rilis ter-sign v2, zipalign, dan metadata versi benar. CI remote
-harus diverifikasi pada commit rilis sebelum tag dibuat.
+`46155036749` sukses pada commit rilis `71a812a`; tag `agentic-ai-v0.6.3` dan release
+`https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.3` dibuat setelahnya.
+Aset diunduh ulang dan byte-identik dengan APK lokal.
 
 ## 1) APK
 
