@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.rollink.chat.App
+import dev.rollink.chat.BackgroundStart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -61,8 +62,34 @@ class BackgroundServiceTest {
     fun `nothing is started in the background while signed out`() {
         assertFalse(app.container.repo.isSignedIn())
 
-        app.container.onForegroundChanged(false)
+        app.container.onActivityPaused()
 
         assertNull("no service may start without a session", shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun `pausing the app starts the socket service while still foreground`() {
+        val result = app.container.startBackgroundServiceIfAllowed(
+            isSignedIn = true,
+            backgroundEnabled = true,
+        )
+
+        assertEquals(BackgroundStart.STARTED, result)
+        assertEquals(
+            "onPause must start the service before Android treats the app as background",
+            ChatService::class.java.name,
+            shadowOf(app).nextStartedService?.component?.className,
+        )
+    }
+
+    @Test
+    fun `pausing does not start the service when background is disabled`() {
+        val result = app.container.startBackgroundServiceIfAllowed(
+            isSignedIn = true,
+            backgroundEnabled = false,
+        )
+
+        assertEquals(BackgroundStart.NOT_ALLOWED, result)
+        assertNull("the user turned background connection off", shadowOf(app).nextStartedService)
     }
 }

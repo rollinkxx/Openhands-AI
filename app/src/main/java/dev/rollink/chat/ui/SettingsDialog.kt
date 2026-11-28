@@ -1,8 +1,11 @@
 package dev.rollink.chat.ui
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.app.NotificationManagerCompat
 import dev.rollink.chat.BuildConfig
 import dev.rollink.chat.R
 import dev.rollink.chat.data.ApiClient
@@ -47,6 +51,7 @@ import dev.rollink.chat.data.AppPrefs
 import dev.rollink.chat.data.PrivacyPrefs
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
+import dev.rollink.chat.service.Notifications
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.TintedIcon
 import dev.rollink.chat.ui.components.ToggleRow
@@ -82,6 +87,14 @@ fun SettingsDialog(
     var hidePreview by remember { mutableStateOf(privacy.hideNotificationPreview) }
     var cacheBytes by remember { mutableStateOf(CacheInfo.sizeBytes(context)) }
     val activity = remember(context) { context.findActivity() }
+    val notificationsEnabled = remember(context) {
+        NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+    val repliesChannelBlocked = remember(context) {
+        NotificationManagerCompat.from(context)
+            .getNotificationChannel(Notifications.CHANNEL_REPLIES)
+            ?.importance == NotificationManager.IMPORTANCE_NONE
+    }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -245,6 +258,23 @@ fun SettingsDialog(
                     stringResource(R.string.settings_connection),
                     connectionLabel(state.connection, state.restHealthy),
                 )
+                InfoRow(
+                    stringResource(R.string.settings_notifications_label),
+                    stringResource(
+                        if (notificationsEnabled && !repliesChannelBlocked) {
+                            R.string.settings_notifications_allowed
+                        } else {
+                            R.string.settings_notifications_blocked
+                        },
+                    ),
+                )
+                if (!notificationsEnabled || repliesChannelBlocked) {
+                    TextAction(
+                        label = stringResource(R.string.settings_notifications_open),
+                        onClick = { openNotificationSettings(context) },
+                        color = palette.brand,
+                    )
+                }
                 InfoRow(stringResource(R.string.settings_sandbox), state.sandboxStatus ?: "—")
                 InfoRow(
                     stringResource(R.string.settings_conversation),
@@ -334,6 +364,13 @@ private fun <T> ChoiceRow(label: String, options: List<Pair<T, String>>, selecte
             }
         }
     }
+}
+
+private fun openNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

@@ -1065,7 +1065,14 @@ class ConversationRepository(
     /** The OS refused the background stream; polling through WorkManager still runs. */
     fun noteBackgroundUnavailable() {
         _state.update {
-            it.copy(banner = "Koneksi latar tidak diizinkan sistem. Balasan tetap masuk saat aplikasi dibuka.")
+            it.copy(banner = "Koneksi latar dibatasi sistem. Notifikasi tetap dipertahankan agar balasan masuk.")
+        }
+    }
+
+    /** Without POST_NOTIFICATIONS the reply is stored but the shade stays empty. */
+    fun noteNotificationsBlocked() {
+        _state.update {
+            it.copy(banner = "Notifikasi diblokir. Aktifkan di Setelan > Aplikasi > Agentic AI > Notifikasi.")
         }
     }
 

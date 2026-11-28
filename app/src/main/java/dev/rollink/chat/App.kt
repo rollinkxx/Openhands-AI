@@ -19,13 +19,19 @@ import dev.rollink.chat.util.HttpDispatchers
 import dev.rollink.chat.util.Logx
 import okhttp3.OkHttpClient
 
+internal enum class BackgroundStart { STARTED, NOT_ALLOWED, REFUSED }
+
 class App : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
-    private var startedActivities = 0
+    private var resumedActivities = 0
 
-    val isForeground: Boolean get() = startedActivities > 0
+    /**
+     * Resumed, not started: a screen-off or covered activity is paused but may still be
+     * "started", and treating that as foreground suppressed the reply notification.
+     */
+    val isForeground: Boolean get() = resumedActivities > 0
 
     override fun onCreate() {
         super.onCreate()
@@ -35,19 +41,26 @@ class App : Application(), ImageLoaderFactory {
         }.install()
         container = AppContainer(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: Activity) {
-                startedActivities++
-                container.onForegroundChanged(true)
-            }
+            override fun onActivityStarted(activity: Activity) = Unit
 
-            override fun onActivityStopped(activity: Activity) {
-                startedActivities = (startedActivities - 1).coerceAtLeast(0)
-                if (startedActivities == 0) container.onForegroundChanged(false)
-            }
+            override fun onActivityStopped(activity: Activity) = Unit
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-            override fun onActivityResumed(activity: Activity) = Unit
-            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) {
+                resumedActivities++
+                container.onActivityResumed()
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                resumedActivities = (resumedActivities - 1).coerceAtLeast(0)
+                if (resumedActivities == 0) {
+                    // Android 12+ refuses a foreground service started from onStop (the app
+                    // is already background). onPause still counts as foreground, so the
+                    // socket service must be started here or background replies never arrive.
+                    container.onActivityPaused()
+                }
+            }
+
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
@@ -88,14 +101,41 @@ class AppContainer(private val context: android.content.Context) {
         notifications.ensureChannels()
     }
 
-    fun onForegroundChanged(foreground: Boolean) {
+    /** Set when the platform refuses the pause-time start; the service then stays up. */
+    private var keepServiceRunning = false
+
+    /**
+     * Called from `onPause`, while the activity is still foreground. Starting the service
+     * from `onStop` is refused on Android 12+, which silently disabled background replies.
+     */
+    fun onActivityPaused() {
+        val result = startBackgroundServiceIfAllowed(
+            isSignedIn = repo.isSignedIn(),
+            backgroundEnabled = repo.state.value.backgroundEnabled,
+        )
+        if (result == BackgroundStart.REFUSED) {
+            // Some OEM builds still refuse a pause-time start. Keeping the service alive
+            // from the next resume is the only way left to deliver replies in the background.
+            keepServiceRunning = true
+            repo.noteBackgroundUnavailable()
+        }
+    }
+
+    internal fun startBackgroundServiceIfAllowed(isSignedIn: Boolean, backgroundEnabled: Boolean): BackgroundStart {
+        if (!isSignedIn || !backgroundEnabled) return BackgroundStart.NOT_ALLOWED
+        return if (ChatService.start(context.applicationContext as App)) {
+            BackgroundStart.STARTED
+        } else {
+            BackgroundStart.REFUSED
+        }
+    }
+
+    fun onActivityResumed() {
         val app = context.applicationContext as App
-        if (foreground) {
+        if (keepServiceRunning && repo.isSignedIn() && repo.state.value.backgroundEnabled) {
+            ChatService.start(app)
+        } else {
             ChatService.stop(app)
-        } else if (repo.isSignedIn() && repo.state.value.backgroundEnabled) {
-            // Android 12+ can refuse a foreground service started from the background. That
-            // is a real limitation, so it is reported instead of disappearing silently.
-            if (!ChatService.start(app)) repo.noteBackgroundUnavailable()
         }
     }
 }

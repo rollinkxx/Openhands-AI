@@ -40,12 +40,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBackgroundEnabled(enabled: Boolean) {
         container.repo.setBackgroundEnabled(enabled)
-        if (enabled) {
-            ChatService.start(getApplication())
-        } else {
-            ChatService.stop(getApplication())
-        }
+        // Starting while the app is open would leave a persistent notification on screen.
+        // onActivityPaused starts it at the moment the app actually goes to the background.
+        if (!enabled) ChatService.stop(getApplication())
     }
+
+    fun noteNotificationsBlocked() = container.repo.noteNotificationsBlocked()
 
     fun startFreshConversation() = container.repo.startFreshConversation()
 

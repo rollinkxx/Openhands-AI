@@ -55,6 +55,10 @@
     <string name="cd_connection_offline">Status koneksi: tidak terhubung</string>
     <string name="settings_background_label">Tetap terhubung di latar</string>
     <string name="settings_background_desc">Notifikasi kecil senyap menjaga koneksi agar balasan masuk saat aplikasi ditutup. Bisa di-swipe dari panel notifikasi.</string>
+    <string name="settings_notifications_label">Notifikasi</string>
+    <string name="settings_notifications_allowed">diizinkan</string>
+    <string name="settings_notifications_blocked">diblokir</string>
+    <string name="settings_notifications_open">Buka setelan notifikasi</string>
     <string name="settings_memory_label">Memori bersama</string>
     <string name="settings_memory_desc">Memori yang ditulis agen di sandbox-nya (MEMORY.md) disimpan ke akun dan disuntikkan ke percakapan baru. Hanya agen yang dapat memperbarui isinya.</string>
     <string name="settings_memory_chars">Isi memori · %1$d karakter</string>

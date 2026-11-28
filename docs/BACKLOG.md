@@ -1,7 +1,20 @@
-# Sisa pekerjaan (per 2026-11-24, setelah 0.6.3)
+# Sisa pekerjaan (per 2026-11-24, setelah 0.6.4)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti
 commit/tes. Angka atau klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
+
+## 0.6.4 (2026-11-24) — notifikasi balasan di latar
+
+Rilis 0.6.4 / versionCode 36 memperbaiki notifikasi yang tidak muncul saat aplikasi
+ditinggalkan. Bukti rilis: `docs/QA-RELEASE-0.6.4.md`.
+
+| Pekerjaan | Bukti | Status |
+|---|---|---|
+| Layanan latar dimulai dari `onPause`, bukan `onStop` | `BackgroundServiceTest` start-on-pause | ✅ |
+| Foreground dihitung dari `onResume`/`onPause` | `AppLaunchTest` paused-not-foreground | ✅ |
+| Fallback bila start dari `onPause` ditolak | `AppContainer.keepServiceRunning` | ✅ |
+| Izin notifikasi ditolak dilaporkan | banner + status di Tentang | ✅ |
+| Rilis 0.6.4 | tag `agentic-ai-v0.6.4`, APK ter-sign | ✅ |
 
 ## 0.6.3 (2026-11-24) — reliabilitas, keamanan, status jujur
 

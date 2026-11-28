@@ -3,13 +3,13 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.3** (versionCode 35)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.4** (versionCode 36)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.6.3 (satu-satunya tautan):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.3/agentic-ai-0.6.3.apk
+- **Unduhan APK 0.6.4 (satu-satunya tautan):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.4/agentic-ai-0.6.4.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,86 MiB** (1.954.113 byte) · SHA-256
-  `0bceb3acb377ba717e21abf50926bf067e9647c30fb09a90d0f35dbcdf309391`
+- Ukuran: **1,86 MiB** (1.954.449 byte) · SHA-256
+  `9fa30a00d0aabc9f67b21a34e92a07a369c89b7af677219833aa5bc52ceb1e9f`
 
 ## Pasang
 
@@ -127,6 +127,17 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.6.4** — notifikasi balasan agen saat aplikasi di latar (belum diuji di perangkat fisik):
+- **Notifikasi tidak lagi kosong saat aplikasi ditinggalkan.** Layanan koneksi latar
+  dimulai dari `onPause`, bukan `onStop`; Android 12+ menolak start dari `onStop`.
+  Bila pabrikan tetap menolak, layanan dipertahankan dari `onResume` sebagai fallback.
+- **Status "foreground" memakai `onResume`/`onPause`.** Layar mati atau tertutup
+  dianggap latar, sehingga balasan tidak lagi dianggap sudah dibaca.
+- **Izin notifikasi yang ditolak dilaporkan.** Banner menunjuk ke Setelan; status izin
+  dan kanal balasan terlihat di Pengaturan → Tentang.
+- **Kualitas.** 411 tes unit hijau, ktlint + detekt + Android lint + R8 release hijau.
+  APK v2-signed, versionCode 36.
+
 **0.6.3** — reliabilitas, keamanan, dan status yang jujur (belum diuji di perangkat fisik):
 - **Header tidak lagi bilang "ada masalah" saat agen bekerja.** Status eksekusi lama
   (`error`) dibersihkan oleh event tool berikutnya; header dan panel progres kini

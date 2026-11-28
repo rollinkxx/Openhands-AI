@@ -268,7 +268,7 @@ private fun Root(
         Phase.LOADING -> Splash()
         Phase.AUTH -> AuthScreen(state = state, onLogin = vm::login)
         Phase.CHAT -> {
-            RequestNotificationsPermission()
+            RequestNotificationsPermission(onDenied = vm::noteNotificationsBlocked)
             val listPane: @Composable (Modifier) -> Unit = { modifier ->
                 ConversationListScreen(
                     state = state,
@@ -376,10 +376,12 @@ private fun Splash() {
 }
 
 @Composable
-private fun RequestNotificationsPermission() {
+private fun RequestNotificationsPermission(onDenied: () -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) onDenied()
+    }
     LaunchedEffect(Unit) {
         val granted = ContextCompat.checkSelfPermission(
             context,

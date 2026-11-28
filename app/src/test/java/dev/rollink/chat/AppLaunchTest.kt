@@ -4,6 +4,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.rollink.chat.domain.Phase
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,5 +35,16 @@ class AppLaunchTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertNotNull(controller.get())
         assertTrue(controller.get().isFinishing.not())
+    }
+
+    @Test
+    fun `a paused activity is not foreground even before it stops`() {
+        val app = ApplicationProvider.getApplicationContext<App>()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertTrue(app.isForeground)
+
+        controller.pause()
+
+        assertFalse("a paused screen must not suppress the reply notification", app.isForeground)
     }
 }
