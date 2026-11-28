@@ -449,6 +449,8 @@ class ConversationRepository(
                 lastActivityAt = known?.lastActivityAt ?: 0L,
                 activityCount = known?.activityCount ?: 0,
                 serverSeen = true,
+                pinned = known?.pinned ?: false,
+                archived = known?.archived ?: false,
             )
         }
         val known = merged.map { it.id }.toSet()
@@ -457,8 +459,12 @@ class ConversationRepository(
         val onlyLocal = local.filter { meta ->
             meta.id !in known && (!pruneMissing || !meta.serverSeen)
         }
-        return (merged + onlyLocal).sortedByDescending { it.updatedAt }
+        return sortConversations(merged + onlyLocal)
     }
+
+    /** Pinned rows first, then recency. Every list mutation goes through this order. */
+    private fun sortConversations(items: List<ConversationMeta>): List<ConversationMeta> =
+        items.sortedWith(compareByDescending<ConversationMeta> { it.pinned }.thenByDescending { it.updatedAt })
 
     private fun parseIso(value: String?): Long? = runCatching {
         value?.let { java.time.Instant.parse(it).toEpochMilli() }
@@ -519,6 +525,38 @@ class ConversationRepository(
                     if (it.id == id) it.copy(title = title, customTitle = title) else it
                 },
                 listSyncError = null,
+            )
+        }
+    }
+
+    /** Pins or unpins a row locally; pinning is a device preference, not server state. */
+    fun setPinned(id: String, pinned: Boolean) {
+        updateConversationFlag(id) { it.copy(pinned = pinned) }
+    }
+
+    /** Archives or restores a row locally; archived rows stay searchable and deletable. */
+    fun setArchived(id: String, archived: Boolean) {
+        updateConversationFlag(id) { it.copy(archived = archived) }
+    }
+
+    private fun updateConversationFlag(id: String, transform: (ConversationMeta) -> ConversationMeta) {
+        updateProfile { current ->
+            current.copy(
+                conversations = sortConversations(
+                    current.conversations.map {
+                        if (it.id == id) transform(it) else it
+                    },
+                ),
+            )
+        }
+        if (activeMeta?.id == id) activeMeta = activeMeta?.let(transform)
+        _state.update { state ->
+            state.copy(
+                conversations = sortConversations(
+                    state.conversations.map {
+                        if (it.id == id) transform(it) else it
+                    },
+                ),
             )
         }
     }
@@ -1697,7 +1735,11 @@ class ConversationRepository(
         if (updatedMeta == meta) return
         activeMeta = updatedMeta
         _state.update { state ->
-            state.copy(conversations = state.conversations.map { if (it.id == updatedMeta.id) updatedMeta else it })
+            state.copy(
+                conversations = sortConversations(
+                    state.conversations.map { if (it.id == updatedMeta.id) updatedMeta else it },
+                ),
+            )
         }
         // The list row must feel instant, but a backfill would otherwise write the whole
         // encrypted profile once per message.
@@ -2541,17 +2583,19 @@ class ConversationRepository(
         cursorPersistPending = false
         updateProfile { current ->
             current.copy(
-                conversations = current.conversations.map { stored ->
-                    if (stored.id != meta.id) {
-                        stored
-                    } else if (row) {
-                        stored.mergeRow(
-                            meta,
-                        )
-                    } else {
-                        stored.copy(lastEventTs = maxOf(stored.lastEventTs, meta.lastEventTs))
-                    }
-                },
+                conversations = sortConversations(
+                    current.conversations.map { stored ->
+                        if (stored.id != meta.id) {
+                            stored
+                        } else if (row) {
+                            stored.mergeRow(
+                                meta,
+                            )
+                        } else {
+                            stored.copy(lastEventTs = maxOf(stored.lastEventTs, meta.lastEventTs))
+                        }
+                    },
+                ),
             )
         }
     }
