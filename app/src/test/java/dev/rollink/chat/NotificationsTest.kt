@@ -85,6 +85,10 @@ class NotificationsTest {
             "each conversation needs its own request code",
             shadowOf(first).requestCode != shadowOf(second).requestCode,
         )
+        assertTrue(
+            "the data URI must also keep the intents distinct",
+            shadowOf(first).savedIntent.data != shadowOf(second).savedIntent.data,
+        )
         assertEquals("c-1", shadowOf(first).savedIntent.getStringExtra(Notifications.EXTRA_CONVERSATION_ID))
         assertEquals("c-2", shadowOf(second).savedIntent.getStringExtra(Notifications.EXTRA_CONVERSATION_ID))
     }
