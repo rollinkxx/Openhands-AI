@@ -1047,12 +1047,16 @@ class ConversationRepository(
             // Merge, never replace: a bubble that is still only in memory (sending, failed,
             // or just streamed) is not on disk yet and would vanish from the screen.
             _state.update { state ->
+                val existing = state.messages.mapTo(HashSet(state.messages.size)) { it.id }
+                val added = loaded.count { it.id !in existing }
                 val byId = LinkedHashMap<String, ChatMessage>(loaded.size + state.messages.size)
                 loaded.forEach { byId[it.id] = it }
                 state.messages.forEach { byId.putIfAbsent(it.id, it) }
                 state.copy(
                     messages = byId.values.sortedBy { it.timestampMs },
-                    moreHistoryAvailable = storedCount > loaded.size,
+                    // A load that adds nothing means the store has nothing older to show.
+                    // Keeping the offer alive would trap the auto-loader on an empty block.
+                    moreHistoryAvailable = storedCount > loaded.size && added > 0,
                 )
             }
         }

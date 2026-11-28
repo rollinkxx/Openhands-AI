@@ -64,6 +64,9 @@ class EventStore(context: Context, private val conversationId: String) {
 
     suspend fun count(): Int = mutex.withLock {
         ensureLoaded()
+        // Count what the screen can actually show. A stale optimistic row is dropped by
+        // load(), so counting it here would keep "more history" true forever.
+        dropEchoedOptimistic()
         ordered.size
     }
 
