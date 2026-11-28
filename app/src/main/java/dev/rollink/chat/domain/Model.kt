@@ -2,8 +2,14 @@ package dev.rollink.chat.domain
 
 import kotlinx.serialization.Serializable
 
+/**
+ * Delivery lifecycle of a message this device originated.
+ *
+ * PENDING is written to the durable outbox before any network call, so a process death
+ * leaves the message recoverable instead of losing it between the tap and the request.
+ */
 @Serializable
-enum class SendState { SENDING, SENT, FAILED }
+enum class SendState { PENDING, SENDING, SENT, FAILED }
 
 @Serializable
 enum class MessageKind { TEXT, ACTIVITY, SYSTEM, THINKING, TASKS }
@@ -44,6 +50,13 @@ data class ChatMessage(
     val images: List<String> = emptyList(),
     /** Snapshot of the agent's task_tracker plan; only used by MessageKind.TASKS. */
     val tasks: List<AgentTask> = emptyList(),
+    /**
+     * Idempotency key for a message this device originated. It is stable across retries and
+     * process restarts, so the same tap can never be delivered twice.
+     */
+    val clientId: String? = null,
+    /** Human-readable reason a message is in [SendState.FAILED]; empty otherwise. */
+    val failure: String = "",
 )
 
 /** One OpenHands conversation; its memory is isolated from every other conversation. */
@@ -77,6 +90,99 @@ enum class RefreshSource { AUTO, MANUAL }
 enum class Connection { CONNECTING, LIVE, POLLING, OFFLINE }
 
 enum class Phase { LOADING, AUTH, CHAT }
+
+/** Coarse phase of the agent's current run, enough to render an Agent Run cockpit. */
+@Serializable
+enum class AgentRunPhase { THINKING, TOOL, WRITING, WAITING, DONE, FAILED }
+
+/**
+ * Snapshot of the agent's run. The UI can show a phase, the current activity and how long
+ * the run has been going without parsing events itself.
+ */
+@Serializable
+data class AgentProgress(
+    val phase: AgentRunPhase,
+    /** Humanised current activity, e.g. "Menjalankan perintah". */
+    val activity: String = "",
+    /** Raw tool name behind [activity], when the server supplied one. */
+    val tool: String = "",
+    val startedAtMs: Long = 0,
+    val updatedAtMs: Long = 0,
+    /** Elapsed time frozen at the last transition, so it is stable in state. */
+    val elapsedMs: Long = 0,
+    /** Number of tool activities observed in this run. */
+    val steps: Int = 0,
+    /** Set only when [phase] is FAILED. */
+    val failure: String = "",
+) {
+    val active: Boolean get() = phase != AgentRunPhase.DONE && phase != AgentRunPhase.FAILED
+}
+
+/** Humanises tool names and maps server execution statuses onto [AgentRunPhase]. */
+object AgentRun {
+    private val TOOL_LABELS = mapOf(
+        "terminal" to "Menjalankan perintah",
+        "bash" to "Menjalankan perintah",
+        "file_editor" to "Mengubah berkas",
+        "str_replace_editor" to "Mengubah berkas",
+        "browser" to "Membuka browser",
+        "web_browse" to "Membuka browser",
+        "task_tracker" to "Memperbarui rencana",
+        "think" to "Berpikir",
+        "delegate" to "Mendelegasikan tugas",
+    )
+
+    /** A tool with no known label keeps the server's own summary, never an empty string. */
+    fun humanizeActivity(tool: String?, label: String): String {
+        val fallback = label.trim().ifBlank { "Bekerja" }
+        val known = TOOL_LABELS[tool?.trim()?.lowercase()]
+        return known ?: fallback
+    }
+
+    fun phaseForStatus(status: String?): AgentRunPhase? = when (status?.trim()?.lowercase()) {
+        "running", "working", "in_progress", "started" -> AgentRunPhase.THINKING
+        "finished", "done", "completed", "idle", "stopped" -> AgentRunPhase.DONE
+        "error", "failed", "crashed" -> AgentRunPhase.FAILED
+        "paused", "waiting", "awaiting_user" -> AgentRunPhase.WAITING
+        else -> null
+    }
+}
+
+/** Why the server refused a request with a quota or rate-limit error. */
+@Serializable
+enum class RateLimitKind { RATE_LIMITED, QUOTA_EXCEEDED, UNKNOWN }
+
+/**
+ * Typed quota/rate-limit information. [retryAfterMs] and [resetAtMs] are only set when the
+ * server actually supplied them; a plain 429 without headers still produces a clear error.
+ */
+@Serializable
+data class RateLimitState(
+    val kind: RateLimitKind = RateLimitKind.UNKNOWN,
+    val message: String = "",
+    val httpCode: Int = 429,
+    val retryAfterMs: Long? = null,
+    val resetAtMs: Long? = null,
+    val remaining: Int? = null,
+    val limit: Int? = null,
+    val atMs: Long = 0,
+)
+
+/** Progress of the file attachments of one outgoing message. */
+data class UploadProgress(
+    val fileName: String,
+    val fileIndex: Int,
+    val fileCount: Int,
+    val bytesSent: Long = 0,
+    val bytesTotal: Long = 0,
+    /** True once the user asked to cancel; the upload stops at the next chunk. */
+    val cancelling: Boolean = false,
+) {
+    val fraction: Float get() = if (bytesTotal <= 0) 0f else (bytesSent.toFloat() / bytesTotal).coerceIn(0f, 1f)
+    val percent: Int get() = (fraction * PERCENT_SCALE).toInt()
+}
+
+private const val PERCENT_SCALE = 100
 
 data class ChatUiState(
     val phase: Phase = Phase.LOADING,
@@ -133,4 +239,12 @@ data class ChatUiState(
     val lastSyncAt: Long = 0,
     /** Refresh failure shown on the list without hiding a chat banner. */
     val listSyncError: String? = null,
+    /** Typed snapshot of the agent's run; null when no run is known yet. */
+    val agentProgress: AgentProgress? = null,
+    /** Non-null while a file attachment of the current send is uploading. */
+    val upload: UploadProgress? = null,
+    /** Set when the server refused a request for quota or rate-limit reasons. */
+    val rateLimit: RateLimitState? = null,
+    /** Outgoing messages still waiting in the durable outbox. */
+    val outboxPending: Int = 0,
 )
