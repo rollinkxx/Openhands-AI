@@ -17,6 +17,16 @@
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
 ## Status terkini (2026-11-24)
+- **0.6.4 / versionCode 36 dirilis**: tag `agentic-ai-v0.6.4` di `14cbaf3`, release
+  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.4`.
+  APK 1.954.449 B, sha256 `9fa30a00d0aabc9f67b21a34e92a07a369c89b7af677219833aa5bc52ceb1e9f`,
+  v2-signed; aset byte-identik. CI remote `46159831857` sukses. Gate 411 tes,
+  ktlint/detekt/lint/R8 hijau. Isi: notifikasi balasan saat aplikasi di latar.
+  **Akar**: `ChatService` hanya start dari `onStop` (ditolak Android 12+), dan
+  `isForeground` memakai `onStart`/`onStop` sehingga `onPause` (layar mati) masih
+  dianggap foreground. **Fix**: start dari `onPause`, foreground dari
+  `onResume`/`onPause`, fallback `keepServiceRunning` bila start ditolak, banner izin
+  notifikasi. Bukti: `docs/QA-RELEASE-0.6.4.md`.
 - **0.6.3 / versionCode 35 dirilis**: tag `agentic-ai-v0.6.3` di `71a812a`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.3`.
   APK 1.954.113 B, sha256 `0bceb3acb377ba717e21abf50926bf067e9647c30fb09a90d0f35dbcdf309391`,
