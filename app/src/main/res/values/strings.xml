@@ -72,9 +72,6 @@
     <string name="chat_load_older">Muat pesan lama</string>
     <string name="chat_scroll_to_bottom">Ke pesan terbaru</string>
     <string name="chat_search_hint">Cari di percakapan</string>
-    <string name="chat_sender_you">Anda</string>
-    <string name="chat_sender_agent">Agen</string>
-    <string name="chat_search_empty">Tidak ada pesan yang cocok.</string>
     <string name="cd_search_chat">Cari pesan</string>
     <string name="chat_scroll_to_bottom_unread">Ke pesan terbaru, %1$d pesan baru</string>
     <string name="share_draft_saved">Teks dibagikan disiapkan sebagai draft.</string>
@@ -98,8 +95,6 @@
     <string name="list_delete_body">&quot;%1$s&quot; akan dihapus dari perangkat dan dari server. Tindakan ini tidak bisa dibatalkan.</string>
     <string name="list_select">Pilih</string>
     <string name="list_select_prompt">Pilih percakapan</string>
-    <string name="list_select_all">Pilih semua</string>
-    <string name="list_clear_selection">Batal semua</string>
     <string name="list_delete_selected">Hapus</string>
     <string name="list_delete_many_title">Hapus %1$d percakapan?</string>
     <string name="list_delete_many_body">Percakapan yang dipilih akan dihapus dari perangkat dan dari server. Tindakan ini tidak bisa dibatalkan.</string>
@@ -107,9 +102,6 @@
     <string name="list_delete_failed">Gagal menghapus percakapan di server. Coba lagi.</string>
     <string name="list_delete_many_failed">Gagal menghapus %1$d percakapan di server. Coba lagi.</string>
     <string name="cd_cancel_selection">Batal pilih</string>
-    <string name="cd_select_conversations">Pilih percakapan</string>
-    <string name="cd_select_all">Pilih semua percakapan</string>
-    <string name="cd_clear_selection">Batal pilih semua</string>
     <string name="cd_delete_selected">Hapus percakapan terpilih</string>
     <plurals name="list_selected_count">
         <item quantity="one">%1$d dipilih</item>
@@ -126,7 +118,6 @@
     <string name="activity_fallback">aktivitas</string>
     <string name="activity_dialog_title">Apa yang sedang dilakukan agen</string>
     <string name="activity_dialog_empty">Agen sedang menyiapkan langkah berikutnya.</string>
-    <string name="activity_dialog_entry">%1$s  %2$s</string>
     <string name="cd_open_settings">Buka pengaturan</string>
     <string name="cd_pause_agent">Jeda agen</string>
     <string name="cd_resume_agent">Lanjutkan agen</string>
@@ -159,4 +150,37 @@
     <string name="task_status_in_progress_mark">◐</string>
     <string name="task_status_done_mark">✓</string>
     <string name="cd_task_list">Rencana tugas agen</string>
+    <!-- Settings sections -->
+    <string name="settings_section_account">Akun</string>
+    <string name="settings_section_preferences">Preferensi</string>
+    <string name="settings_section_help">Bantuan &amp; Tentang</string>
+    <string name="settings_about">Tentang</string>
+    <string name="cd_toggle_about">Buka detail tentang aplikasi</string>
+    <!-- Top search bar -->
+    <string name="cd_close_search">Tutup pencarian</string>
+    <string name="cd_search_previous">Hasil sebelumnya</string>
+    <string name="cd_search_next">Hasil berikutnya</string>
+    <string name="cd_search_conversations">Cari percakapan</string>
+    <string name="search_match_position">%1$d/%2$d</string>
+    <string name="search_no_match">Tidak ada hasil</string>
+    <string name="search_result_count">%1$d hasil</string>
+    <!-- Agent activity -->
+    <string name="activity_sheet_copy">Salin aktivitas</string>
+    <string name="activity_sheet_copied">Aktivitas disalin</string>
+    <string name="activity_timeline_title">Linimasa aktivitas</string>
+    <string name="activity_status_command">Menjalankan perintah</string>
+    <string name="activity_status_planning">Menyusun rencana</string>
+    <string name="activity_status_editing">Mengedit</string>
+    <string name="activity_status_reading">Membaca file</string>
+    <string name="activity_status_searching">Mencari berkas</string>
+    <string name="activity_status_finishing">Menyelesaikan</string>
+    <!-- Conversation list live preview -->
+    <string name="list_status_waiting">Menunggu balasan…</string>
+    <string name="list_status_still_working">Masih bekerja… · %1$s</string>
+    <string name="list_status_active">%1$s · %2$s</string>
+    <string name="list_status_just_now">baru saja</string>
+    <string name="list_status_minutes">%1$d mnt</string>
+    <string name="list_status_hours">%1$d j</string>
+    <!-- Transcript -->
+    <string name="chat_unread_divider">Pesan baru</string>
 </resources>

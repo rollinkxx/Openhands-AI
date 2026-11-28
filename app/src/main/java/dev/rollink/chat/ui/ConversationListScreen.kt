@@ -60,6 +60,7 @@ import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.RefreshSource
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.TintedIcon
+import dev.rollink.chat.ui.components.TopSearchBar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -72,6 +73,15 @@ private fun rowTime(timestampMs: Long): String {
     if (timestampMs <= 0) return ""
     val at = Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault())
     return if (at.toLocalDate() == LocalDate.now()) TIME.format(at) else DATE.format(at)
+}
+
+/** The list filter, kept out of the screen so its arity stays readable. */
+internal fun filterConversations(conversations: List<ConversationMeta>, query: String): List<ConversationMeta> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return conversations
+    return conversations.filter {
+        it.title.contains(needle, ignoreCase = true) || it.preview.contains(needle, ignoreCase = true)
+    }
 }
 
 /** WhatsApp-style conversation list. Each row is one server conversation. */
@@ -97,10 +107,17 @@ fun ConversationListScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var query by remember { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
 
     val existingIds = remember(state.conversations) {
         state.conversations.mapTo(linkedSetOf()) { it.id }
     }
+    val visible = remember(state.conversations, query) {
+        filterConversations(state.conversations, query)
+    }
+    // One clock per list update: the row's "12 mnt" is read when the data changes, not on
+    // every recomposition, so an unrelated toggle cannot make the list jump.
+    val nowMs = remember(state.conversations) { System.currentTimeMillis() }
     LaunchedEffect(existingIds, selectionMode) {
         // A background refresh must not silently drop a selection or close the confirmation
         // dialog. Prune only after selection mode ends; the delete call reports stale ids.
@@ -131,7 +148,6 @@ fun ConversationListScreen(
         ) {
             Column(Modifier.fillMaxSize()) {
                 ConversationListHeader(
-                    state = state,
                     selectionMode = selectionMode,
                     selectedIds = selectedIds,
                     onCancelSelection = {
@@ -141,17 +157,31 @@ fun ConversationListScreen(
                     onDeleteSelected = {
                         if (selectedIds.isNotEmpty()) pendingDeleteMany = selectedIds
                     },
-                    onStartSelection = {
-                        selectionMode = true
-                        selectedIds = emptySet()
+                    onToggleSearch = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) query = ""
                     },
                     onOpenSettings = onOpenSettings,
                 )
                 ConversationListBanner(state.error ?: state.banner ?: state.listSyncError)
-                ConversationSearchBar(query = query, onQueryChange = { query = it })
+                if (searchOpen) {
+                    TopSearchBar(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = stringResource(R.string.list_search_hint),
+                        matchCount = visible.size,
+                        currentMatch = visible.size,
+                        onClose = {
+                            searchOpen = false
+                            query = ""
+                        },
+                        tag = "list-search-bar",
+                    )
+                }
                 ConversationListBody(
                     state = state,
-                    query = query,
+                    conversations = visible,
+                    nowMs = nowMs,
                     selectionMode = selectionMode,
                     selectedIds = selectedIds,
                     onOpen = { id ->
@@ -241,12 +271,11 @@ private fun BoxScope.ConversationListFab(enabled: Boolean, onNew: () -> Unit) {
 
 @Composable
 private fun ConversationListHeader(
-    state: ChatUiState,
     selectionMode: Boolean,
     selectedIds: Set<String>,
     onCancelSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
-    onStartSelection: () -> Unit,
+    onToggleSearch: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -288,13 +317,12 @@ private fun ConversationListHeader(
             )
         } else {
             BrandLockup(modifier = Modifier.weight(1f).padding(start = 12.dp))
-            if (state.conversations.isNotEmpty()) {
-                ListIconButton(
-                    drawableRes = R.drawable.ic_check_box,
-                    contentDescription = stringResource(R.string.cd_select_conversations),
-                    onClick = onStartSelection,
-                )
-            }
+            // Multi-select lives on long-press; the header keeps only search and settings.
+            ListIconButton(
+                drawableRes = R.drawable.ic_search,
+                contentDescription = stringResource(R.string.cd_search_conversations),
+                onClick = onToggleSearch,
+            )
             ListIconButton(
                 drawableRes = R.drawable.ic_more_vert,
                 contentDescription = stringResource(R.string.cd_more),
@@ -329,44 +357,18 @@ private fun BrandLockup(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Final message first, then the live status, then the last known preview. A row never shows a
+ * raw command: the detail stays in the activity sheet.
+ */
 @Composable
-private fun ConversationSearchBar(query: String, onQueryChange: (String) -> Unit) {
-    val palette = LocalPalette.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .background(palette.composer, RoundedCornerShape(10.dp))
-            .padding(horizontal = 12.dp, vertical = 2.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        BasicTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
-            singleLine = true,
-            textStyle = TextStyle(color = palette.textPrimary, fontSize = 14.sp),
-            cursorBrush = SolidColor(palette.brand),
-            decorationBox = { inner ->
-                if (query.isEmpty()) {
-                    BasicText(
-                        text = stringResource(R.string.list_search_hint),
-                        style = TextStyle(color = palette.textSecondary, fontSize = 14.sp),
-                    )
-                }
-                inner()
-            },
-        )
-        if (query.isNotEmpty()) {
-            BasicText(
-                text = "×",
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .clickable(role = Role.Button) { onQueryChange("") }
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                style = TextStyle(color = palette.textSecondary, fontSize = 18.sp),
-            )
-        }
+private fun previewLabel(preview: ListPreview): String = when (preview) {
+    is ListPreview.Final -> preview.text.ifBlank { stringResource(R.string.list_preview_empty) }
+    is ListPreview.Waiting -> stringResource(R.string.list_status_waiting)
+    is ListPreview.Active -> if (preview.stale) {
+        stringResource(R.string.list_status_still_working, elapsedLabel(preview.elapsed))
+    } else {
+        stringResource(R.string.list_status_active, activityLabel(preview.raw), elapsedLabel(preview.elapsed))
     }
 }
 
@@ -391,24 +393,14 @@ private fun ConversationListBanner(banner: String?) {
 @Composable
 private fun ColumnScope.ConversationListBody(
     state: ChatUiState,
-    query: String,
+    conversations: List<ConversationMeta>,
+    nowMs: Long,
     selectionMode: Boolean,
     selectedIds: Set<String>,
     onOpen: (String) -> Unit,
     onLongPress: (ConversationMeta) -> Unit,
 ) {
     val palette = LocalPalette.current
-    val conversations = remember(state.conversations, query) {
-        val needle = query.trim()
-        if (needle.isEmpty()) {
-            state.conversations
-        } else {
-            state.conversations.filter {
-                it.title.contains(needle, ignoreCase = true) ||
-                    it.preview.contains(needle, ignoreCase = true)
-            }
-        }
-    }
     if (state.conversations.isEmpty()) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp)) {
             BasicText(
@@ -444,6 +436,7 @@ private fun ColumnScope.ConversationListBody(
             Column {
                 ConversationRow(
                     meta = meta,
+                    nowMs = nowMs,
                     selected = meta.id == state.activeConversationId,
                     checked = meta.id in selectedIds,
                     selectionMode = selectionMode,
@@ -604,6 +597,7 @@ private fun ListIconButton(drawableRes: Int, contentDescription: String, onClick
 @Composable
 private fun ConversationRow(
     meta: ConversationMeta,
+    nowMs: Long,
     selected: Boolean,
     checked: Boolean,
     selectionMode: Boolean,
@@ -611,6 +605,7 @@ private fun ConversationRow(
     onLongClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
+    val preview = remember(meta, nowMs) { listPreview(meta, nowMs) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -646,13 +641,27 @@ private fun ConversationRow(
                     style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
                 )
             }
-            BasicText(
-                text = meta.preview.ifBlank { stringResource(R.string.list_preview_empty) },
-                modifier = Modifier.padding(top = 2.dp),
-                style = TextStyle(color = palette.textSecondary, fontSize = 13.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (preview is ListPreview.Active) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 5.dp)
+                            .size(6.dp)
+                            .background(palette.brand, CircleShape)
+                            .testTag("list-agent-active"),
+                    )
+                }
+                BasicText(
+                    text = previewLabel(preview),
+                    modifier = Modifier.padding(top = 2.dp),
+                    style = TextStyle(
+                        color = if (preview is ListPreview.Active) palette.brand else palette.textSecondary,
+                        fontSize = 13.sp,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (selectionMode) {
             Spacer(Modifier.width(8.dp))

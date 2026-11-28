@@ -26,17 +26,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
 import dev.rollink.chat.ui.LocalPalette
+import dev.rollink.chat.ui.highlightOccurrences
 import dev.rollink.chat.ui.linkify
 
 @Composable
-fun MarkdownMessage(text: String, modifier: Modifier = Modifier) {
+fun MarkdownMessage(text: String, modifier: Modifier = Modifier, highlight: String? = null) {
     val palette = LocalPalette.current
     Column(modifier) {
         parseMarkdownSegments(text).forEach { segment ->
             when (segment) {
                 is MarkdownSegment.Text -> if (segment.text.isNotBlank()) {
                     BasicText(
-                        text = linkify(segment.text, palette.link, palette.dateChip),
+                        text = highlightOccurrences(
+                            linkify(segment.text, palette.link, palette.dateChip),
+                            highlight.orEmpty(),
+                            palette.brand.copy(alpha = 0.28f),
+                        ),
                         style = TextStyle(
                             color = palette.textPrimary,
                             fontSize = 15.sp,

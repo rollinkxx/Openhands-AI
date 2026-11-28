@@ -489,6 +489,71 @@ class ChatScreenRenderTest {
         compose.onNodeWithText(longMemory).assertDoesNotExist()
     }
 
+    @Test
+    fun `settings are grouped and diagnostics stay collapsed`() {
+        compose.setContent {
+            RollinkTheme {
+                SettingsDialog(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        signedInAs = "p@example.com",
+                        connection = Connection.LIVE,
+                        sandboxStatus = "RUNNING",
+                        conversationId = "c-1234567890",
+                    ),
+                    onDismiss = {},
+                    onToggleBackground = {},
+                    onLogout = {},
+                    onStartFresh = {},
+                    onRefresh = {},
+                    onToggleMemory = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Akun").assertExists()
+        compose.onNodeWithText("Preferensi").assertExists()
+        compose.onNodeWithText("Bantuan & Tentang").assertExists()
+        compose.onNodeWithText("Tetap terhubung di latar").assertExists()
+
+        // Diagnostics must not dominate: they are one tap away inside "Tentang".
+        compose.onNodeWithText("Versi").assertDoesNotExist()
+        compose.onNodeWithText("Sandbox").assertDoesNotExist()
+
+        compose.onNodeWithTag("settings-about").performClick()
+
+        compose.onNodeWithText("Versi").assertExists()
+        compose.onNodeWithText("Sandbox").assertExists()
+        compose.onNodeWithText("Koneksi").assertExists()
+        compose.onNodeWithText("Percakapan").assertExists()
+    }
+
+    @Test
+    fun `settings keep the session actions reachable but out of the way`() {
+        var refreshed = 0
+        var fresh = 0
+        compose.setContent {
+            RollinkTheme {
+                SettingsDialog(
+                    state = ChatUiState(phase = Phase.CHAT, signedInAs = "p@example.com"),
+                    onDismiss = {},
+                    onToggleBackground = {},
+                    onLogout = {},
+                    onStartFresh = { fresh++ },
+                    onRefresh = { refreshed++ },
+                    onToggleMemory = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Sinkronkan").performClick()
+        compose.onNodeWithText("Sesi baru").performClick()
+
+        assertEquals(1, refreshed)
+        assertEquals(1, fresh)
+        compose.onNodeWithText("Keluar").assertExists()
+    }
+
     private fun clipboardText(): String {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = context.getSystemService(ClipboardManager::class.java)
@@ -915,22 +980,24 @@ class ChatScreenRenderTest {
         compose.onNodeWithTag("thinking-chip").assertIsDisplayed()
         compose.onNodeWithText(reasoning, substring = true).assertDoesNotExist()
 
-        // One chip summarises the run, and it names the newest action. Its detail is shown
-        // directly below the chip, before the user opens the full list.
+        // One chip summarises the run and names the newest action. No command text is drawn
+        // in the transcript; the timeline only exists inside the sheet.
         compose.onNodeWithText("2 aktivitas", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("./gradlew test").assertIsDisplayed()
+        compose.onNodeWithText("./gradlew test").assertDoesNotExist()
         compose.onNodeWithText("membaca berkas", substring = true).assertDoesNotExist()
 
         compose.onNodeWithTag("activity-chip").assertIsDisplayed().performClick()
 
+        compose.onNodeWithTag("activity-sheet").assertIsDisplayed()
         compose.onNodeWithText("Apa yang sedang dilakukan agen").assertIsDisplayed()
-        compose.onNodeWithText("membaca berkas", substring = true).assertIsDisplayed()
+        // The timeline is humanised; the raw detail stays on its own monospace line.
+        compose.onNodeWithText("Membaca file").assertIsDisplayed()
+        compose.onNodeWithText("Menjalankan perintah").assertIsDisplayed()
         compose.onNodeWithText("src/main/App.kt").assertIsDisplayed()
-        compose.onAllNodesWithText("menjalankan tes", substring = true).assertCountEquals(2)
-        compose.onAllNodesWithText("./gradlew test").assertCountEquals(2)
+        compose.onNodeWithText("./gradlew test").assertIsDisplayed()
 
         compose.onNodeWithText("Tutup").performClick()
-        compose.onNodeWithText("Apa yang sedang dilakukan agen").assertDoesNotExist()
+        compose.onNodeWithTag("activity-sheet").assertDoesNotExist()
         compose.onNodeWithText("membaca berkas", substring = true).assertDoesNotExist()
         compose.onNodeWithText("2 aktivitas", substring = true).assertIsDisplayed()
     }
@@ -1177,9 +1244,11 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Pilih percakapan").performClick()
-        compose.onNodeWithText("Pilih percakapan").assertIsDisplayed()
-        compose.onNodeWithText("Riset kopi").performClick()
+        // #10: the header has no select-all icon any more; long-press is the way in.
+        compose.onNodeWithText("Riset kopi").performTouchInput { longClick() }
+        compose.onNodeWithText("Pilih").performClick()
+        // The row that opened the sheet is already selected, so the header counts it.
+        compose.onNodeWithText("1 dipilih").assertIsDisplayed()
         compose.onNodeWithText("Rencana rilis").performClick()
         compose.onNodeWithText("2 dipilih").assertIsDisplayed()
 
@@ -1218,8 +1287,8 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Pilih percakapan").performClick()
-        compose.onNodeWithText("Riset kopi").performClick()
+        compose.onNodeWithText("Riset kopi").performTouchInput { longClick() }
+        compose.onNodeWithText("Pilih").performClick()
         compose.onNodeWithText("Rencana rilis").performClick()
         compose.onNodeWithText("Hapus").performClick()
         compose.onNodeWithText("Hapus 2 percakapan?").assertIsDisplayed()
@@ -1292,12 +1361,12 @@ class ChatScreenRenderTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Pilih percakapan").performClick()
-        compose.onNodeWithText("Riset kopi").performClick()
+        compose.onNodeWithText("Riset kopi").performTouchInput { longClick() }
+        compose.onNodeWithText("Pilih").performClick()
         compose.onNodeWithText("1 dipilih").assertIsDisplayed()
         compose.onNodeWithContentDescription("Batal pilih").performClick()
 
-        compose.onNodeWithContentDescription("Pilih percakapan").assertIsDisplayed()
+        compose.onNodeWithText("Pilih percakapan").assertDoesNotExist()
         compose.onNodeWithText("1 dipilih").assertDoesNotExist()
     }
 
@@ -1451,7 +1520,7 @@ class ChatScreenRenderTest {
     }
 
     @Test
-    fun `activity detail is shown directly below the activity chip`() {
+    fun `activity detail stays collapsed until the chip opens the sheet`() {
         val state = chatState().copy(
             messages = listOf(
                 ChatMessage(
@@ -1480,9 +1549,21 @@ class ChatScreenRenderTest {
         }
 
         compose.onNodeWithText("1 aktivitas · membaca berkas").assertIsDisplayed()
-        compose.onNodeWithText("terminal · ./gradlew test").assertIsDisplayed()
+        // No raw command card floats under the chip.
+        compose.onNodeWithText("terminal · ./gradlew test").assertDoesNotExist()
+        compose.onNodeWithTag("activity-detail").assertDoesNotExist()
+
+        compose.onNodeWithTag("activity-chip").performClick()
+
+        compose.onNodeWithTag("activity-sheet").assertIsDisplayed()
         compose.onNodeWithTag("activity-detail").assertIsDisplayed()
-        compose.onNodeWithTag("activity-detail-card").assertIsDisplayed()
+        compose.onNodeWithText("terminal · ./gradlew test").assertIsDisplayed()
+
+        compose.onNodeWithText("Salin aktivitas").performClick()
+        assertTrue(
+            "the sheet must copy the timeline: ${clipboardText()}",
+            clipboardText().contains("./gradlew test"),
+        )
     }
 
     @Test

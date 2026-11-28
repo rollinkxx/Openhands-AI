@@ -52,6 +52,7 @@ fun MessageBubble(
     images: List<String> = emptyList(),
     imageAuth: ImageAuth = ImageAuth(),
     actions: MessageBubbleActions = MessageBubbleActions(),
+    search: MessageSearch? = null,
 ) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(
@@ -72,6 +73,9 @@ fun MessageBubble(
                 .shadow(2.dp, shape)
                 .background(if (mine) palette.bubbleOut else palette.bubbleIn, shape)
                 .then(
+                    if (search?.active == true) Modifier.border(2.dp, palette.brand, shape) else Modifier,
+                )
+                .then(
                     if (actions.onClick != null || actions.onLongPress != null) {
                         // A bubble is tappable for selection, so it has to be tall enough to hit.
                         Modifier
@@ -88,7 +92,7 @@ fun MessageBubble(
         ) {
             Column {
                 if (text.isNotBlank()) {
-                    MarkdownMessage(text = text)
+                    MarkdownMessage(text = text, highlight = search?.query)
                 }
                 images.forEach { image ->
                     MessageImage(
@@ -251,7 +255,6 @@ fun ActivityChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     busy: Boolean = false,
-    detail: String = "",
 ) {
     val palette = LocalPalette.current
     val text = pluralStringResource(R.plurals.activity_chip, count, count, label)
@@ -284,28 +287,6 @@ fun ActivityChip(
                     description = stringResource(R.string.cd_agent_working),
                     tint = palette.textSecondary,
                     tag = "activity-typing",
-                )
-            }
-        }
-        if (detail.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)
-                    .background(palette.bubbleIn, RoundedCornerShape(8.dp))
-                    .border(1.dp, palette.divider, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .testTag("activity-detail-card"),
-            ) {
-                BasicText(
-                    text = detail,
-                    modifier = Modifier.testTag("activity-detail"),
-                    style = TextStyle(
-                        color = palette.textSecondary,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

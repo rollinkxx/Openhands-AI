@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,7 +52,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
@@ -66,21 +66,24 @@ import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.domain.statusLine
 import dev.rollink.chat.ui.components.ActivityChip
+import dev.rollink.chat.ui.components.ActivitySheet
 import dev.rollink.chat.ui.components.ChatComposer
 import dev.rollink.chat.ui.components.ChatHeaderState
-import dev.rollink.chat.ui.components.ChatSearchDialog
 import dev.rollink.chat.ui.components.ChatTopBar
 import dev.rollink.chat.ui.components.ContextWindowDialog
 import dev.rollink.chat.ui.components.DateChip
 import dev.rollink.chat.ui.components.ImageViewerDialog
 import dev.rollink.chat.ui.components.MessageBubble
 import dev.rollink.chat.ui.components.MessageBubbleActions
+import dev.rollink.chat.ui.components.MessageSearch
+import dev.rollink.chat.ui.components.SearchNav
 import dev.rollink.chat.ui.components.StreamingBubble
 import dev.rollink.chat.ui.components.TaskListCard
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.ThinkingBubble
 import dev.rollink.chat.ui.components.ThinkingDialog
 import dev.rollink.chat.ui.components.TintedIcon
+import dev.rollink.chat.ui.components.TopSearchBar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -160,6 +163,19 @@ internal fun chatEntries(
         entries += ChatEntry.Row(row)
     }
     return entries
+}
+
+/**
+ * Index of the first row the reader has not seen yet, or -1 while they follow the newest row.
+ * A divider that ignores "mine" would mark the user's own send as new.
+ */
+internal fun unreadDividerIndex(entries: List<ChatEntry>, anchorTs: Long, following: Boolean): Int {
+    if (following || anchorTs <= 0L) return -1
+    return entries.indexOfFirst { entry ->
+        entry is ChatEntry.Row &&
+            !entry.row.chatMessage().mine &&
+            entry.row.chatMessage().timestampMs > anchorTs
+    }
 }
 
 private fun entryKey(entry: ChatEntry): String = when (entry) {
@@ -261,6 +277,8 @@ fun ChatScreen(
     var imageViewer by remember { mutableStateOf<String?>(null) }
     var thinkingText by remember { mutableStateOf<String?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchIndex by remember { mutableIntStateOf(0) }
     var attachments by remember { mutableStateOf<List<OutgoingAttachment>>(emptyList()) }
     var attachmentBusy by remember { mutableStateOf(false) }
     var attachmentError by remember { mutableStateOf<String?>(null) }
@@ -323,6 +341,7 @@ fun ChatScreen(
     val rows = remember(state.messages) { buildRows(state.messages) }
     val entries = remember(rows) { chatEntries(rows) }
     val thinkingCopied = stringResource(R.string.thinking_copied)
+    val activityCopied = stringResource(R.string.activity_sheet_copied)
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
@@ -397,6 +416,40 @@ fun ChatScreen(
         }
     }
 
+    val searchNeedle = searchQuery.trim()
+    val searchMatches = remember(state.messages, searchNeedle) {
+        if (searchNeedle.isEmpty()) {
+            emptyList()
+        } else {
+            state.messages.filter { it.text.contains(searchNeedle, ignoreCase = true) }
+        }
+    }
+
+    // Search reuses the transcript's own entry indices, so a match is scrolled to the exact
+    // row the reader is looking for instead of to a rebuilt copy of the list.
+    fun jumpToMatch(index: Int) {
+        val message = searchMatches.getOrNull(index) ?: return
+        val entryIndex = entries.indexOfFirst {
+            it is ChatEntry.Row && it.row.chatMessage().id == message.id
+        }
+        if (entryIndex < 0) return
+        followNewest = false
+        attachmentScope.launch { listState.scrollToItem(olderOffset + entryIndex) }
+    }
+
+    fun stepMatch(delta: Int) {
+        if (searchMatches.isEmpty()) return
+        val size = searchMatches.size
+        val next = ((searchIndex + delta) % size + size) % size
+        searchIndex = next
+        jumpToMatch(next)
+    }
+
+    LaunchedEffect(searchNeedle) {
+        searchIndex = 0
+        if (searchNeedle.isNotEmpty()) jumpToMatch(0)
+    }
+
     // Reaching the top loads one more page. The request is armed only after the list has been
     // scrolled away from the top and stays disarmed until the page arrives (the message count
     // changes), so a slow page cannot be requested twice by a reader who keeps bouncing.
@@ -440,6 +493,15 @@ fun ChatScreen(
     val agentPaused = state.executionStatus == "paused"
     val agentRunning = !agentPaused && (state.executionStatus == "running" || state.streamingActive)
 
+    // Highlighting only exists while the bar is open: a closed search leaves no trace behind.
+    val activeHighlight = if (searchOpen && searchNeedle.isNotEmpty()) searchNeedle else null
+    val activeMatchId = if (searchOpen) searchMatches.getOrNull(searchIndex)?.id else null
+    // The divider shares the FAB badge's anchor, so the badge count and the divider can never
+    // disagree about what "new" means.
+    val dividerIndex = remember(entries, unreadAnchor, followNewest) {
+        unreadDividerIndex(entries, unreadAnchor, followNewest)
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().background(palette.background)) {
             ChatTopBar(
@@ -459,8 +521,29 @@ fun ChatScreen(
                 onPauseAgent = onPauseAgent,
                 onResumeAgent = onResumeAgent,
                 onContextClick = { contextOpen = true },
-                onSearch = { searchOpen = true },
+                onSearch = {
+                    searchQuery = ""
+                    searchIndex = 0
+                    searchOpen = true
+                },
             )
+
+            if (searchOpen) {
+                TopSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = stringResource(R.string.chat_search_hint),
+                    matchCount = searchMatches.size,
+                    currentMatch = if (searchMatches.isEmpty()) 0 else searchIndex + 1,
+                    onClose = {
+                        searchOpen = false
+                        searchQuery = ""
+                        keyboard?.hide()
+                    },
+                    nav = SearchNav(onPrevious = { stepMatch(-1) }, onNext = { stepMatch(1) }),
+                    tag = "chat-search-bar",
+                )
+            }
 
             val banner = state.error ?: state.banner
             if (banner != null) {
@@ -538,48 +621,56 @@ fun ChatScreen(
                             key = { index -> entryKey(entries[index]) },
                             contentType = { index -> entryContentType(entries[index]) },
                         ) { index ->
-                            when (val entry = entries[index]) {
-                                is ChatEntry.Day -> DateChip(
-                                    text = entry.label,
-                                    modifier = Modifier.testTag("date-separator"),
-                                )
-                                is ChatEntry.Row -> {
-                                    val row = entry.row
-                                    when (row) {
-                                        is ChatRow.Activities -> ActivityChip(
-                                            label = row.messages.lastOrNull()?.text
-                                                ?.takeIf { it.isNotBlank() }
-                                                ?: stringResource(R.string.activity_fallback),
-                                            count = row.messages.size,
-                                            onClick = { activityOpen = true },
-                                            busy = showActivityTyping && index == entries.lastIndex,
-                                            detail = row.messages.lastOrNull { it.detail.isNotBlank() }
-                                                ?.detail.orEmpty(),
-                                        )
-                                        is ChatRow.Thinking -> ThinkingBubble(
-                                            steps = row.messages.size,
-                                            onClick = {
-                                                thinkingText = row.messages.joinToString("\n\n") { it.text }
-                                            },
-                                        )
-                                        is ChatRow.Tasks -> TaskListCard(tasks = row.message.tasks)
-                                        is ChatRow.Bubble -> MessageBubble(
-                                            text = row.message.text,
-                                            time = timeOf(row.message.timestampMs),
-                                            mine = row.message.mine,
-                                            state = if (row.message.mine) row.message.state else null,
-                                            images = row.message.images,
-                                            imageAuth = ImageAuth(state.imageBaseUrl, state.imageSessionKey),
-                                            actions = MessageBubbleActions(
-                                                onClick = if (row.message.state == SendState.FAILED) {
-                                                    { onResend(row.message.id) }
-                                                } else {
-                                                    null
+                            // The divider shares the row's own slot, so the lazy indices that the
+                            // scroll targets and the paging logic rely on stay unchanged.
+                            Column {
+                                if (index == dividerIndex) {
+                                    UnreadDivider(modifier = Modifier.testTag("unread-divider"))
+                                }
+                                when (val entry = entries[index]) {
+                                    is ChatEntry.Day -> DateChip(
+                                        text = entry.label,
+                                        modifier = Modifier.testTag("date-separator"),
+                                    )
+                                    is ChatEntry.Row -> {
+                                        val row = entry.row
+                                        when (row) {
+                                            is ChatRow.Activities -> ActivityChip(
+                                                label = row.messages.lastOrNull()?.text
+                                                    ?.takeIf { it.isNotBlank() }
+                                                    ?: stringResource(R.string.activity_fallback),
+                                                count = row.messages.size,
+                                                onClick = { activityOpen = true },
+                                                busy = showActivityTyping && index == entries.lastIndex,
+                                            )
+                                            is ChatRow.Thinking -> ThinkingBubble(
+                                                steps = row.messages.size,
+                                                onClick = {
+                                                    thinkingText = row.messages.joinToString("\n\n") { it.text }
                                                 },
-                                                onLongPress = { selectedMessage = row.message },
-                                                onImageClick = { imageViewer = it },
-                                            ),
-                                        )
+                                            )
+                                            is ChatRow.Tasks -> TaskListCard(tasks = row.message.tasks)
+                                            is ChatRow.Bubble -> MessageBubble(
+                                                text = row.message.text,
+                                                time = timeOf(row.message.timestampMs),
+                                                mine = row.message.mine,
+                                                state = if (row.message.mine) row.message.state else null,
+                                                images = row.message.images,
+                                                imageAuth = ImageAuth(state.imageBaseUrl, state.imageSessionKey),
+                                                actions = MessageBubbleActions(
+                                                    onClick = if (row.message.state == SendState.FAILED) {
+                                                        { onResend(row.message.id) }
+                                                    } else {
+                                                        null
+                                                    },
+                                                    onLongPress = { selectedMessage = row.message },
+                                                    onImageClick = { imageViewer = it },
+                                                ),
+                                                search = activeHighlight?.let { query ->
+                                                    MessageSearch(query, activeMatchId == row.message.id)
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -652,9 +743,10 @@ fun ChatScreen(
         }
 
         if (activityOpen) {
-            ActivityDialog(
+            ActivitySheet(
                 status = status,
                 activities = rows.filterIsInstance<ChatRow.Activities>().flatMap { it.messages },
+                onCopy = { copy(activityCopied, it) },
                 onDismiss = { activityOpen = false },
             )
         }
@@ -684,23 +776,6 @@ fun ChatScreen(
                     selectedMessage = null
                 },
                 onDismiss = { selectedMessage = null },
-            )
-        }
-
-        if (searchOpen) {
-            ChatSearchDialog(
-                messages = state.messages,
-                onSelect = { message ->
-                    searchOpen = false
-                    val index = entries.indexOfFirst {
-                        it is ChatEntry.Row && it.row.chatMessage().id == message.id
-                    }
-                    if (index >= 0) {
-                        followNewest = false
-                        attachmentScope.launch { listState.scrollToItem(index) }
-                    }
-                },
-                onDismiss = { searchOpen = false },
             )
         }
 
@@ -740,99 +815,39 @@ fun ChatScreen(
     }
 }
 
-/** The recent tool calls, opened by tapping the activity chip. */
+/**
+ * WhatsApp-style "new messages" marker. It is drawn inside the first unread row's slot so the
+ * lazy list keeps stable indices for scroll targets and paging.
+ */
 @Composable
-private fun ActivityDialog(status: String, activities: List<ChatMessage>, onDismiss: () -> Unit) {
+private fun UnreadDivider(modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
-    val recent = activities.takeLast(8).reversed()
-    BackHandler(onBack = onDismiss)
-
-    Box(modifier = Modifier.fillMaxSize()) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(palette.scrim)
-                .clickable(onClick = onDismiss),
+                .weight(1f)
+                .height(1.dp)
+                .background(palette.brand.copy(alpha = 0.45f)),
         )
-        Column(
+        BasicText(
+            text = stringResource(R.string.chat_unread_divider),
             modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .background(palette.bubbleIn, RoundedCornerShape(18.dp))
-                .padding(18.dp),
-        ) {
-            BasicText(
-                text = stringResource(R.string.activity_dialog_title),
-                style = TextStyle(
-                    color = palette.textPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            )
-            BasicText(
-                text = status,
-                modifier = Modifier.padding(top = 4.dp),
-                style = TextStyle(color = palette.brand, fontSize = 13.sp),
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-                    .heightIn(max = 280.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                if (recent.isEmpty()) {
-                    BasicText(
-                        text = stringResource(R.string.activity_dialog_empty),
-                        style = TextStyle(
-                            color = palette.textSecondary,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                        ),
-                    )
-                }
-                recent.forEach { activity ->
-                    Column(Modifier.padding(bottom = 8.dp)) {
-                        BasicText(
-                            text = stringResource(
-                                R.string.activity_dialog_entry,
-                                timeOf(activity.timestampMs),
-                                activity.text,
-                            ),
-                            style = TextStyle(
-                                color = palette.textPrimary,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp,
-                            ),
-                        )
-                        if (activity.detail.isNotBlank()) {
-                            BasicText(
-                                text = activity.detail,
-                                modifier = Modifier.padding(top = 2.dp),
-                                style = TextStyle(
-                                    color = palette.textSecondary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                ),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextAction(
-                    label = stringResource(R.string.action_close),
-                    onClick = onDismiss,
-                    color = palette.textSecondary,
-                )
-            }
-        }
+                .padding(horizontal = 8.dp)
+                .background(palette.dateChip, RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            style = TextStyle(color = palette.brand, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(palette.brand.copy(alpha = 0.45f)),
+        )
     }
 }
 

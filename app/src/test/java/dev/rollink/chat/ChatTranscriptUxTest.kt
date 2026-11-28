@@ -9,7 +9,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
@@ -229,5 +233,60 @@ class ChatTranscriptUxTest {
         kotlinx.coroutines.runBlocking { listState.scrollToItem(0) }
         compose.waitForIdle()
         assertEquals("a new approach to the top loads the next page", 2, calls)
+    }
+
+    @Test
+    fun `messages that arrive while the reader is scrolled up get a divider`() {
+        val listState = LazyListState()
+        var chat by mutableStateOf(longTranscript(30))
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = chat,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                    listState = listState,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("scroll-to-bottom").assertDoesNotExist()
+
+        // Reading up turns following off, which is what makes the next replies "new".
+        compose.onNodeWithText("pesan 30").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("scroll-to-bottom").assertExists()
+
+        compose.runOnIdle {
+            chat = chat.copy(
+                messages = chat.messages + (1..25).map { index ->
+                    ChatMessage(
+                        id = "late-$index",
+                        text = "pesan baru $index",
+                        mine = false,
+                        timestampMs = noon(0) + (30 + index) * 1_000L,
+                    )
+                },
+            )
+        }
+        compose.waitForIdle()
+
+        // The badge counts exactly the messages the divider precedes.
+        compose.onNodeWithContentDescription("Ke pesan terbaru, 25 pesan baru").assertExists()
+
+        // Land on the first new row: still scrollable, so following stays off and the divider
+        // is part of the composed slot.
+        kotlinx.coroutines.runBlocking {
+            listState.scrollToItem(listState.layoutInfo.totalItemsCount - 25)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("scroll-to-bottom").assertExists()
+        compose.onNodeWithTag("unread-divider").assertExists()
+        compose.onNodeWithText("Pesan baru").assertExists()
     }
 }
