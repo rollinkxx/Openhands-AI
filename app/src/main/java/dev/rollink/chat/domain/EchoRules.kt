@@ -41,10 +41,28 @@ object EchoRules {
         }
     }
 
-    /** Every local row that the server already echoed back, so callers can remove them. */
+    /**
+     * Every local row that the server already echoed back, so callers can remove them.
+     * Server rows are indexed by text once; scanning the whole transcript for every local
+     * row made this quadratic on a 1.500-message screen.
+     */
     fun staleLocalCopies(
         messages: List<ChatMessage>,
         windowMs: Long = WINDOW_MS,
         agentWindowMs: Long = AGENT_COPY_WINDOW_MS,
-    ): List<ChatMessage> = messages.filter { isEchoedLocally(it, messages, windowMs, agentWindowMs) }
+    ): List<ChatMessage> {
+        val serverByText = messages
+            .asSequence()
+            .filterNot(::isLocal)
+            .groupBy { it.text.trim() }
+        return messages.filter { local ->
+            if (!isLocal(local) || local.state != SendState.SENT) return@filter false
+            val text = local.text.trim()
+            if (text.isEmpty()) return@filter false
+            serverByText[text]?.any { server ->
+                abs(server.timestampMs - local.timestampMs) <=
+                    (if (server.mine) windowMs else agentWindowMs)
+            } == true
+        }
+    }
 }
