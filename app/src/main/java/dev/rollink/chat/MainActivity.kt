@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.rollink.chat.data.PrivacyPrefs
 import dev.rollink.chat.domain.ConversationAccess
 import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
@@ -58,6 +59,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         pendingConversation.value = conversationFrom(intent)
         pendingShareText.value = sharedTextForCreate(intent, hasSavedState = savedInstanceState != null)
+        if (PrivacyPrefs(this).secureScreen) {
+            window.setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SECURE,
+                android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            )
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
