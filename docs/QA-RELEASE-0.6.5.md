@@ -32,7 +32,7 @@ default perangkat.
 - `./scripts/verify.sh`: 411 tes, 0 gagal, 0 error.
 - ktlint, detekt, Android lint (0 error / 65 warning), kover, SBOM, R8 release hijau.
 - APK release: 1.966.381 byte
-- SHA-256: `bd3c2576f6cfbedeee4b2a2632affb8d2ad47566459662e45e1f7d04b3e9bc2c`
+- SHA-256: `edbd538647cac4693601a7cb0b585342cb84bf126e966d65f016836dece09093`
 - Package: `rollink.agenticai`, versionCode 37, versionName 0.6.5
 - Tanda tangan: APK Signature Scheme v2 = true
 - minSdk 26, targetSdk 35
