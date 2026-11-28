@@ -72,13 +72,13 @@ kemampuan pemeliharaan, skalabilitas, dan keberlanjutan jangka panjang.
 - **Serahkan utuh.** Kalau satu berkas rahasia tidak boleh disalin, kerjakan
   sisanya dan laporkan pengecualiannya; itu penyelesaian lengkap, bukan separuh.
 
-## Bukti penerapan terakhir (0.6.0, 2026-11-27)
+## Bukti penerapan terakhir (0.6.1, 2026-11-28)
 
-Rilis 0.6.0 dijalankan dengan alur lengkap: riset kode/API, perubahan minimal,
-tes Markdown + kontrak PATCH, gerbang lokal (326 tes, ktlint, detekt, lint, kover,
-R8 release), CI remote hijau (`46051408053`), PR #17 merge, tag
-`agentic-ai-v0.6.0`, aset APK diunggah dan diunduh ulang byte-identik
-(sha256 `7251f836...d276`). Sisa pekerjaan dicatat jujur di `docs/BACKLOG.md`.
+Rilis 0.6.1 dijalankan dengan alur lengkap: PR #25 (UI Wave 2) dan PR #26 (bump rilis)
+merge setelah CI remote hijau; gerbang lokal 392 tes unit, ktlint, detekt, lint, dan
+`assembleRelease` hijau; APK v2-signed + zipalign (versionCode 33 / 0.6.1); tag
+`agentic-ai-v0.6.1`; aset diunggah dan diunduh ulang byte-identik
+(sha256 `3e9858ec...10ff`). Bukti: `docs/QA-RELEASE-0.6.1.md`.
 
 ## Checklist sebelum menyatakan selesai
 

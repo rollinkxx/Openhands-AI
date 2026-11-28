@@ -16,7 +16,14 @@
   161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
-## Status terkini (2026-11-27)
+## Status terkini (2026-11-28)
+- **0.6.1 / versionCode 33 dirilis**: tag `agentic-ai-v0.6.1` di `9f47d27`, release
+  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.1`.
+  APK 1.970.317 B, sha256 `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`,
+  v2 + zipalign; aset diunduh ulang byte-identik. PR #25 (UI Wave 2) + PR #26 (bump rilis),
+  CI remote hijau. Gate 392 tes, ktlint/detekt/lint/R8 hijau. Bukti: `docs/QA-RELEASE-0.6.1.md`.
+  Fitur: setelan privasi/tema/skala teks/cache, layout dua panel >=840dp, pin/arsip geser,
+  panel progres agen/unggah/kuota/outbox, hapus pesan lokal, label a11y + tanggal terlokalisasi.
 - **0.6.0 / versionCode 32 dirilis**: tag `agentic-ai-v0.6.0` di `5bd71d4`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.0`.
   APK 1.914.649 B, sha256 `7251f83634969a6295d88cb0f18cf778bf5e43d834ca15da48ed0bb1ceacd276`,
