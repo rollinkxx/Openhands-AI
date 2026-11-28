@@ -37,6 +37,9 @@ default perangkat.
 - Tanda tangan: APK Signature Scheme v2 = true
 - minSdk 26, targetSdk 35
 - Aset nada di APK: `res/sr.mp3`, 11.663 byte, SHA-256 identik dengan sumber.
+- Aset rilis diunduh ulang dari GitHub API: 1.966.381 byte, SHA-256 identik
+  `edbd538647cac4693601a7cb0b585342cb84bf126e966d65f016836dece09093`.
+- Release GitHub: `461688193`, aset `805188251`.
 
 ## Batasan
 
