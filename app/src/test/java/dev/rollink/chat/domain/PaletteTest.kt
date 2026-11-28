@@ -36,4 +36,22 @@ class PaletteTest {
         }
         return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
     }
+
+    @Test
+    fun `secondary text meets WCAG AA on every chat surface`() {
+        val surfaces = listOf(
+            "background" to { p: dev.rollink.chat.ui.Palette -> p.background },
+            "bubbleIn" to { p: dev.rollink.chat.ui.Palette -> p.bubbleIn },
+            "bubbleOut" to { p: dev.rollink.chat.ui.Palette -> p.bubbleOut },
+        )
+        listOf("light" to LightPalette, "dark" to DarkPalette).forEach { (name, palette) ->
+            surfaces.forEach { (surface, color) ->
+                val ratio = contrast(palette.textSecondary, color(palette))
+                assertTrue(
+                    "$name textSecondary on $surface is only %.2f:1".format(ratio),
+                    ratio >= 4.5,
+                )
+            }
+        }
+    }
 }
