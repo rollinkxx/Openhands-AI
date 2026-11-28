@@ -97,7 +97,7 @@ enum class Phase { LOADING, AUTH, CHAT }
 
 /** Coarse phase of the agent's current run, enough to render an Agent Run cockpit. */
 @Serializable
-enum class AgentRunPhase { THINKING, TOOL, WRITING, WAITING, DONE, FAILED }
+enum class AgentRunPhase { THINKING, TOOL, WRITING, WAITING, WAITING_USER, PAUSED, DONE, FAILED }
 
 /**
  * Snapshot of the agent's run. The UI can show a phase, the current activity and how long
@@ -119,7 +119,10 @@ data class AgentProgress(
     /** Set only when [phase] is FAILED. */
     val failure: String = "",
 ) {
-    val active: Boolean get() = phase != AgentRunPhase.DONE && phase != AgentRunPhase.FAILED
+    val active: Boolean
+        get() = phase != AgentRunPhase.DONE &&
+            phase != AgentRunPhase.FAILED &&
+            phase != AgentRunPhase.PAUSED
 }
 
 /** Humanises tool names and maps server execution statuses onto [AgentRunPhase]. */
@@ -147,7 +150,9 @@ object AgentRun {
         "running", "working", "in_progress", "started" -> AgentRunPhase.THINKING
         "finished", "done", "completed", "idle", "stopped" -> AgentRunPhase.DONE
         "error", "failed", "crashed" -> AgentRunPhase.FAILED
-        "paused", "waiting", "awaiting_user" -> AgentRunPhase.WAITING
+        "paused" -> AgentRunPhase.PAUSED
+        "waiting_for_confirmation", "awaiting_user" -> AgentRunPhase.WAITING_USER
+        "waiting" -> AgentRunPhase.WAITING
         else -> null
     }
 }

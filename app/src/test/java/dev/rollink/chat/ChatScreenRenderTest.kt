@@ -33,6 +33,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.rollink.chat.domain.AgentProgress
+import dev.rollink.chat.domain.AgentRunPhase
 import dev.rollink.chat.domain.AgentTask
 import dev.rollink.chat.domain.AgentTaskStatus
 import dev.rollink.chat.domain.ChatMessage
@@ -406,6 +408,124 @@ class ChatScreenRenderTest {
         }
         compose.onNodeWithText("berpikir…").assertIsDisplayed()
         shoot("chat-running")
+    }
+
+    @Test
+    fun `the header dot reports a live connection`() {
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = chatState().copy(connection = Connection.LIVE, restHealthy = true),
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("connection-dot", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("Status koneksi: tersambung real-time").assertExists()
+    }
+
+    @Test
+    fun `the header says no realtime when only REST works`() {
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = chatState().copy(connection = Connection.OFFLINE, restHealthy = true),
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("tanpa realtime").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Status koneksi: tidak terhubung").assertExists()
+    }
+
+    @Test
+    fun `waiting for the agent never claims the user must act`() {
+        val state = chatState(execution = "queued").copy(
+            agentProgress = AgentProgress(phase = AgentRunPhase.WAITING, activity = "Menunggu agen"),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Menunggu agen").assertIsDisplayed()
+        compose.onNodeWithText("Menunggu tindakan Anda").assertDoesNotExist()
+        compose.onNodeWithTag("agent-progress-dots", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `waiting for confirmation asks the user to act`() {
+        val state = chatState(execution = "waiting_for_confirmation").copy(
+            agentProgress = AgentProgress(phase = AgentRunPhase.WAITING_USER),
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Menunggu tindakan Anda").assertIsDisplayed()
+        compose.onNodeWithTag("agent-progress-dots", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `sending alone does not pretend the agent is typing`() {
+        val state = chatState().copy(
+            messages = listOf(
+                ChatMessage("m1", "halo", mine = true, timestampMs = now, state = SendState.SENDING),
+            ),
+            sending = true,
+            streamingActive = false,
+        )
+        compose.setContent {
+            RollinkTheme {
+                ChatScreen(
+                    state = state,
+                    onSend = {},
+                    onDraftChange = {},
+                    onResend = {},
+                    onOpenSettings = {},
+                    onDismissBanner = {},
+                    onStartFresh = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("header-typing", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

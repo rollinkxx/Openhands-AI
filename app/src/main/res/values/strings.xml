@@ -17,11 +17,12 @@
     <string name="attach_limit">Maksimal 5 lampiran dengan total 8 MB.</string>
     <string name="attachment_only">Lampiran</string>
     <string name="cd_new_chat">Percakapan baru</string>
+    <string name="cd_new_chat_busy">Membuat percakapan baru</string>
     <string name="notif_channel_service">Koneksi latar</string>
     <string name="notif_channel_service_desc">Menjaga pesan masuk saat aplikasi ditutup.</string>
     <string name="notif_channel_replies">Balasan agen</string>
     <string name="notif_channel_replies_desc">Notifikasi saat agen mengirim balasan.</string>
-    <string name="notif_connected">Terhubung ke agen</string>
+    <string name="notif_service_active">Koneksi latar aktif</string>
     <string name="notif_preview_hidden">Pesan baru (pratinjau disembunyikan)</string>
     <string name="report_title">Laporan masalah</string>
     <string name="report_empty">Tidak ada laporan crash yang tersimpan. Aplikasi ini tidak mengirim data apa pun ke server; laporan hanya dibuat di perangkat saat aplikasi berhenti mendadak.</string>
@@ -43,9 +44,15 @@
     <string name="settings_connection">Koneksi</string>
     <string name="settings_version">Versi</string>
     <string name="settings_connection_live">langsung (WebSocket)</string>
+    <string name="settings_connection_live_rest_bad">langsung (WebSocket), REST bermasalah</string>
     <string name="settings_connection_polling">polling</string>
+    <string name="settings_connection_polling_rest_bad">polling, REST bermasalah</string>
     <string name="settings_connection_connecting">menyambung</string>
     <string name="settings_connection_offline">offline</string>
+    <string name="cd_connection_live">Status koneksi: tersambung real-time</string>
+    <string name="cd_connection_polling">Status koneksi: tersambung lewat polling</string>
+    <string name="cd_connection_connecting">Status koneksi: sedang menyambung</string>
+    <string name="cd_connection_offline">Status koneksi: tidak terhubung</string>
     <string name="settings_background_label">Tetap terhubung di latar</string>
     <string name="settings_background_desc">Notifikasi kecil senyap menjaga koneksi agar balasan masuk saat aplikasi ditutup. Bisa di-swipe dari panel notifikasi.</string>
     <string name="settings_memory_label">Memori bersama</string>
@@ -178,7 +185,7 @@
     <string name="activity_status_finishing">Menyelesaikan</string>
     <!-- Conversation list live preview -->
     <string name="list_status_waiting">Menunggu balasan…</string>
-    <string name="list_status_still_working">Masih bekerja… · %1$s</string>
+    <string name="list_status_last_active">Terakhir aktif · %1$s</string>
     <string name="list_status_active">%1$s · %2$s</string>
     <string name="list_status_just_now">baru saja</string>
     <string name="list_status_minutes">%1$d mnt</string>
@@ -226,6 +233,7 @@
     <string name="agent_progress_elapsed">%1$s</string>
     <string name="agent_progress_failed">Agen berhenti: %1$s</string>
     <string name="agent_progress_waiting">Menunggu tindakan Anda</string>
+    <string name="agent_progress_waiting_agent">Menunggu agen</string>
     <string name="upload_progress">Mengunggah %1$s · %2$d%%</string>
     <string name="upload_cancel">Batalkan unggahan</string>
     <string name="upload_cancelling">Membatalkan unggahan…</string>

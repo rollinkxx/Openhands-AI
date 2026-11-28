@@ -34,8 +34,6 @@ class Notifications(private val context: Context) {
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = context.getString(R.string.notif_channel_replies_desc)
-            setSound(null, null)
-            enableVibration(false)
         }
 
         manager.createNotificationChannel(service)
@@ -45,7 +43,7 @@ class Notifications(private val context: Context) {
     fun serviceNotification(): Notification = NotificationCompat.Builder(context, CHANNEL_SERVICE)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(context.getString(R.string.app_name))
-        .setContentText(context.getString(R.string.notif_connected))
+        .setContentText(context.getString(R.string.notif_service_active))
         .setPriority(NotificationCompat.PRIORITY_MIN)
         .setSilent(true)
         .setShowWhen(false)
@@ -141,7 +139,10 @@ class Notifications(private val context: Context) {
 
         const val EXTRA_CONVERSATION_ID = "dev.rollink.chat.CONVERSATION_ID"
         const val CHANNEL_SERVICE = "service"
-        const val CHANNEL_REPLIES = "replies"
+
+        // Android 8+ freezes a channel's sound after creation. The old "replies" channel was
+        // created silent, so a new id is the only way to make existing installs audible.
+        const val CHANNEL_REPLIES = "replies_v2"
         const val SERVICE_ID = 1001
         const val REPLY_ID = 2001
     }

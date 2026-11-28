@@ -1,5 +1,7 @@
 package dev.rollink.chat.ui.components
 
+import dev.rollink.chat.domain.Connection
+
 /** Everything the chat header renders; callbacks stay on [ChatTopBar]. */
 data class ChatHeaderState(
     val title: String,
@@ -11,4 +13,6 @@ data class ChatHeaderState(
     val agentPaused: Boolean,
     val agentActionBusy: Boolean,
     val showTyping: Boolean,
+    val connection: Connection = Connection.OFFLINE,
+    val restHealthy: Boolean = true,
 )

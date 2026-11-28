@@ -31,7 +31,10 @@ class AgentRunTest {
         assertEquals(AgentRunPhase.DONE, AgentRun.phaseForStatus("finished"))
         assertEquals(AgentRunPhase.DONE, AgentRun.phaseForStatus("IDLE"))
         assertEquals(AgentRunPhase.FAILED, AgentRun.phaseForStatus("error"))
-        assertEquals(AgentRunPhase.WAITING, AgentRun.phaseForStatus("paused"))
+        assertEquals(AgentRunPhase.PAUSED, AgentRun.phaseForStatus("paused"))
+        assertEquals(AgentRunPhase.WAITING, AgentRun.phaseForStatus("waiting"))
+        assertEquals(AgentRunPhase.WAITING_USER, AgentRun.phaseForStatus("waiting_for_confirmation"))
+        assertEquals(AgentRunPhase.WAITING_USER, AgentRun.phaseForStatus("awaiting_user"))
         assertNull(AgentRun.phaseForStatus("something-new"))
     }
 
@@ -39,7 +42,9 @@ class AgentRunTest {
     fun `a terminal phase is not active`() {
         assertFalse(AgentProgress(phase = AgentRunPhase.DONE).active)
         assertFalse(AgentProgress(phase = AgentRunPhase.FAILED).active)
+        assertFalse(AgentProgress(phase = AgentRunPhase.PAUSED).active)
         assertTrue(AgentProgress(phase = AgentRunPhase.TOOL).active)
+        assertTrue(AgentProgress(phase = AgentRunPhase.WAITING_USER).active)
     }
 
     @Test

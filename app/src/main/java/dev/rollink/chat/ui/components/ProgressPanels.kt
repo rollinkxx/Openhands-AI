@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -31,9 +33,12 @@ import dev.rollink.chat.ui.LocalPalette
 fun AgentProgressPanel(progress: AgentProgress, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     val failed = progress.phase == AgentRunPhase.FAILED
+    val waitingForUser = progress.phase == AgentRunPhase.WAITING_USER
+    val working = progress.active && !waitingForUser
     val text = when {
         failed -> stringResource(R.string.agent_progress_failed, progress.failure.ifBlank { progress.activity })
-        progress.phase == AgentRunPhase.WAITING -> stringResource(R.string.agent_progress_waiting)
+        waitingForUser -> stringResource(R.string.agent_progress_waiting)
+        progress.phase == AgentRunPhase.WAITING -> stringResource(R.string.agent_progress_waiting_agent)
         progress.activity.isNotBlank() -> progress.activity
         else -> stringResource(R.string.list_status_waiting)
     }
@@ -45,22 +50,20 @@ fun AgentProgressPanel(progress: AgentProgress, modifier: Modifier = Modifier) {
             .testTag("agent-progress"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .height(6.dp)
-                .weight(1f)
-                .background(palette.divider, RoundedCornerShape(3.dp)),
-        ) {
+        if (working) {
+            TypingDots(tint = palette.brand, tag = "agent-progress-dots")
+        } else {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(if (progress.active) 0.55f else 1f)
-                    .height(6.dp)
-                    .background(if (failed) palette.danger else palette.brand, RoundedCornerShape(3.dp)),
+                    .size(6.dp)
+                    .background(if (failed) palette.danger else palette.warning, CircleShape),
             )
         }
         BasicText(
             text = text,
-            modifier = Modifier.padding(start = 10.dp),
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .weight(1f, fill = false),
             style = TextStyle(
                 color = if (failed) palette.danger else palette.textPrimary,
                 fontSize = 12.sp,

@@ -234,6 +234,7 @@ class ConversationRepository(
                             activeConversationId = meta?.id,
                             conversationId = meta?.id,
                             messages = emptyList(),
+                            connection = Connection.OFFLINE,
                             screen = if (meta == null) Screen.LIST else Screen.CHAT,
                         )
                     }
@@ -621,8 +622,12 @@ class ConversationRepository(
         scope.launch {
             try {
                 // A null conversation id asks the server to mint a fresh conversation.
-                // Sending a random id makes the server look for that existing conversation.
-                val started = api.startConversation(current.token, StartConversationRequest())
+                // Reusing the active sandbox avoids provisioning a second one and makes the
+                // new chat start much faster; the server still owns the quota decision.
+                val started = api.startConversation(
+                    current.token,
+                    StartConversationRequest(sandboxId = conversation?.sandboxId),
+                )
                 when (started) {
                     is ApiResult.Ok -> {
                         val task = awaitStartTask(current, started.value.id)
@@ -1187,6 +1192,8 @@ class ConversationRepository(
                 error = null,
                 executionStatus = null,
                 sandboxStatus = null,
+                // The previous conversation's socket says nothing about this one.
+                connection = Connection.OFFLINE,
                 contextWindow = 0,
                 perTurnToken = 0,
                 agentActionBusy = false,
@@ -1397,8 +1404,14 @@ class ConversationRepository(
                             _state.update { it.copy(banner = task.detail ?: "Sandbox gagal disiapkan.") }
                             return null
                         }
-                        else -> _state.update {
-                            it.copy(subtitle = task.status.lowercase().replace('_', ' ') + "…")
+                        else -> {
+                            val stage = task.status.lowercase().replace('_', ' ')
+                            _state.update {
+                                it.copy(
+                                    subtitle = "menyiapkan $stage…",
+                                    banner = "Menyiapkan percakapan: $stage…",
+                                )
+                            }
                         }
                     }
                 }
@@ -1421,11 +1434,26 @@ class ConversationRepository(
     }
 
     private suspend fun resumeSandbox(current: TokenStore.Profile, conv: AppConversation): AppConversation {
-        val sandboxId = conv.sandboxId ?: return conv
-        _state.update { it.copy(subtitle = "melanjutkan sandbox…") }
-        if (api.resumeSandbox(current.token, sandboxId) is ApiResult.Unauthorized) {
-            expiredSession(current)
+        val sandboxId = conv.sandboxId
+        if (sandboxId == null) {
+            _state.update { it.copy(banner = "Sandbox tidak tersedia untuk dilanjutkan.") }
             return conv
+        }
+        _state.update { it.copy(subtitle = "melanjutkan sandbox…") }
+        when (val result = api.resumeSandbox(current.token, sandboxId)) {
+            ApiResult.Unauthorized -> {
+                expiredSession(current)
+                return conv
+            }
+            is ApiResult.Http -> {
+                _state.update { it.copy(banner = "Gagal melanjutkan sandbox (HTTP ${result.code}).") }
+                return conv
+            }
+            is ApiResult.Network -> {
+                _state.update { it.copy(banner = "Tidak ada koneksi saat melanjutkan sandbox.") }
+                return conv
+            }
+            else -> Unit
         }
         repeat(20) {
             currentCoroutineContext().ensureActive()
@@ -2004,7 +2032,9 @@ class ConversationRepository(
         val pending = outbox?.count() ?: 0
         touchMeta(message)
         noteRest(true)
-        _state.update { it.copy(executionStatus = "running", outboxPending = pending) }
+        // The server accepted the message, but it has not said the agent started yet. Claiming
+        // "running" here made the header say "berpikir…" before any agent event arrived.
+        _state.update { it.copy(executionStatus = "queued", outboxPending = pending) }
         updateAgentProgress(AgentRunPhase.WAITING, activity = "Menunggu agen")
         scope.launch {
             conversation?.let { syncEvents(current, it, notify = !isAppForeground()) }

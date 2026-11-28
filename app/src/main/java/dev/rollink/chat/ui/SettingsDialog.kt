@@ -243,12 +243,7 @@ fun SettingsDialog(
                 )
                 InfoRow(
                     stringResource(R.string.settings_connection),
-                    when (state.connection) {
-                        Connection.LIVE -> stringResource(R.string.settings_connection_live)
-                        Connection.POLLING -> stringResource(R.string.settings_connection_polling)
-                        Connection.CONNECTING -> stringResource(R.string.settings_connection_connecting)
-                        Connection.OFFLINE -> stringResource(R.string.settings_connection_offline)
-                    },
+                    connectionLabel(state.connection, state.restHealthy),
                 )
                 InfoRow(stringResource(R.string.settings_sandbox), state.sandboxStatus ?: "—")
                 InfoRow(
@@ -345,6 +340,18 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+@Composable
+private fun connectionLabel(connection: Connection, restHealthy: Boolean): String = when {
+    connection == Connection.LIVE && !restHealthy ->
+        stringResource(R.string.settings_connection_live_rest_bad)
+    connection == Connection.POLLING && !restHealthy ->
+        stringResource(R.string.settings_connection_polling_rest_bad)
+    connection == Connection.LIVE -> stringResource(R.string.settings_connection_live)
+    connection == Connection.POLLING -> stringResource(R.string.settings_connection_polling)
+    connection == Connection.CONNECTING -> stringResource(R.string.settings_connection_connecting)
+    else -> stringResource(R.string.settings_connection_offline)
 }
 
 @Composable

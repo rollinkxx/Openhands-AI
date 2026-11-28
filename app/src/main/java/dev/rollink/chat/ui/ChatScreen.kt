@@ -504,7 +504,7 @@ fun ChatScreen(
     val awaitingReply = state.messages
         .lastOrNull { it.kind != MessageKind.ACTIVITY && it.kind != MessageKind.THINKING }
         ?.mine ?: state.sending
-    val agentWorking = awaitingReply && (state.streamingActive || state.sending)
+    val agentWorking = awaitingReply && state.streamingActive
     val suppressTyping = rows.lastOrNull() is ChatRow.Activities
     val showTyping = !suppressTyping && agentWorking
     val showActivityTyping = suppressTyping && agentWorking
@@ -533,6 +533,8 @@ fun ChatScreen(
                     agentPaused = agentPaused,
                     agentActionBusy = state.agentActionBusy,
                     showTyping = showTyping,
+                    connection = state.connection,
+                    restHealthy = state.restHealthy,
                 ),
                 onBack = onBack,
                 onOpenSettings = onOpenSettings,

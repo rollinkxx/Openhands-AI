@@ -727,8 +727,8 @@ class ConversationRepositoryTest {
         assertEquals(2, startRequests())
         val bodies = api.startBodies.toList()
         assertTrue(
-            "every conversation asks for its own sandbox: $bodies",
-            bodies.all { it.contains("\"sandbox_id\":null") },
+            "the new conversation must reuse the active sandbox: $bodies",
+            bodies.last().contains("\"sandbox_id\":\"s-1\""),
         )
         assertTrue(
             "a new conversation must not claim an existing id: $bodies",

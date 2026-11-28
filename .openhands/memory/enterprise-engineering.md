@@ -89,3 +89,26 @@ merge setelah CI remote hijau; gerbang lokal 392 tes unit, ktlint, detekt, lint,
 - [ ] Keamanan, privasi, dan batas sumber daya ditinjau.
 - [ ] CI remote hijau setelah push/merge.
 - [ ] Memori/log harian diperbarui dengan fakta yang mahal ditemukan ulang.
+
+## Bukti penerapan terakhir (audit kejujuran UI, 2026-11-24)
+
+Audit "jangan menampilkan status palsu" pada cockpit agen:
+- `AgentRunPhase` ditambah `WAITING_USER`; `WAITING` tidak lagi berarti "menunggu tindakan Anda".
+  Panel memakai titik berdenyut untuk agen yang benar-benar bekerja, titik kuning statis untuk
+  menunggu konfirmasi, dan tidak dirender saat `PAUSED`/`DONE`.
+- `statusLine` hanya menampilkan satu fakta: status agen, atau transport bila transport menjadi
+  penghambat. `LIVE` tetap mempertahankan status agen meski REST gagal; `OFFLINE` + REST gagal =
+  "offline"; `OFFLINE` + REST sehat = "tanpa realtime"; `POLLING` tetap menampilkan status agen
+  karena polling masih mengantar, dan titik header yang menyebut transport.
+- Titik koneksi di header: hijau hanya `LIVE`, kuning `POLLING`/`CONNECTING`, merah `OFFLINE` atau
+  REST gagal; animasi pulse hanya berjalan saat `CONNECTING`.
+- `markSent` tidak lagi mengklaim `running`; server baru menerima pesan, jadi status `queued`
+  ("menunggu agen") sampai event agen tiba.
+- Daftar percakapan: agen yang diam >2 menit ditulis "Terakhir aktif", bukan "Masih bekerja".
+- FAB daftar menampilkan spinner hanya saat `creating`; notifikasi balasan memakai channel
+  `replies_v2` yang bersuara (channel lama sudah terkunci silent oleh Android 8+).
+- Verifikasi: `testDebugUnitTest` 402 tes hijau, `lintDebug`, `ktlintCheck`, `detekt`,
+  `koverVerifyDebug`, `cyclonedxBom`, `assembleDebug` hijau. Tes regresi baru:
+  `ChatScreenRenderTest` (dot live/offline, waiting vs waiting-user, sending bukan typing),
+  `NotificationsTest` (channel bersuara), `StatusTextTest` (polling mempertahankan status agen).
+

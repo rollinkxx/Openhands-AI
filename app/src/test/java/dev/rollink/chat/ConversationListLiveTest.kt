@@ -93,7 +93,7 @@ class ConversationListLiveTest {
     }
 
     @Test
-    fun `a quiet agent is reported as still working`() {
+    fun `a quiet agent is reported as last active`() {
         show(
             meta(
                 preview = "pesan lama",
@@ -103,7 +103,7 @@ class ConversationListLiveTest {
             ),
         )
 
-        compose.onNodeWithText("Masih bekerja… · 5 mnt").assertIsDisplayed()
+        compose.onNodeWithText("Terakhir aktif · 5 mnt").assertIsDisplayed()
     }
 
     @Test

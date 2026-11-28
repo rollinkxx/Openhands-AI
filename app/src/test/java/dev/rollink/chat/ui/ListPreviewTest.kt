@@ -76,7 +76,7 @@ class ListPreviewTest {
     }
 
     @Test
-    fun `an activity older than two minutes is reported as still working`() {
+    fun `an activity older than two minutes is reported as stale`() {
         val state = listPreview(
             meta(preview = "lama", updatedAt = 1_000, lastActivity = "read_file", lastActivityAt = 1_000),
             1_000 + ACTIVE_STALE_MS + 1,

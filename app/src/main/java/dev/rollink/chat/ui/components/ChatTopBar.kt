@@ -1,5 +1,10 @@
 package dev.rollink.chat.ui.components
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,10 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
+import dev.rollink.chat.domain.Connection
 import dev.rollink.chat.domain.contextPercent
 import dev.rollink.chat.domain.formatTokenCount
 import dev.rollink.chat.ui.ConversationAvatar
@@ -92,6 +101,8 @@ fun ChatTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    ConnectionDot(connection = header.connection, restHealthy = header.restHealthy)
+                    Spacer(Modifier.width(5.dp))
                     BasicText(
                         text = header.subtitle,
                         modifier = Modifier.weight(1f, fill = false),
@@ -130,6 +141,52 @@ fun ChatTopBar(
             onClick = onContextClick,
         )
     }
+}
+
+@Composable
+private fun ConnectionDot(connection: Connection, restHealthy: Boolean) {
+    val palette = LocalPalette.current
+    val color = when {
+        !restHealthy -> palette.danger
+        connection == Connection.LIVE -> palette.online
+        connection == Connection.POLLING -> palette.warning
+        connection == Connection.CONNECTING -> palette.warning
+        else -> palette.danger
+    }
+    val descriptionRes = when {
+        !restHealthy -> R.string.cd_connection_offline
+        connection == Connection.LIVE -> R.string.cd_connection_live
+        connection == Connection.POLLING -> R.string.cd_connection_polling
+        connection == Connection.CONNECTING -> R.string.cd_connection_connecting
+        else -> R.string.cd_connection_offline
+    }
+    val description = stringResource(descriptionRes)
+    if (connection == Connection.CONNECTING && restHealthy) {
+        val transition = rememberInfiniteTransition(label = "connection-dot")
+        val pulse by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 700),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "connection-dot-alpha\$",
+        )
+        Dot(color.copy(alpha = pulse), description)
+    } else {
+        Dot(color, description)
+    }
+}
+
+@Composable
+private fun Dot(color: Color, description: String) {
+    Box(
+        modifier = Modifier
+            .size(8.dp)
+            .background(color, CircleShape)
+            .semantics { contentDescription = description }
+            .testTag("connection-dot"),
+    )
 }
 
 @Composable

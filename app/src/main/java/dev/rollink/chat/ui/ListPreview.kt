@@ -5,7 +5,7 @@ import androidx.compose.ui.res.stringResource
 import dev.rollink.chat.R
 import dev.rollink.chat.domain.ConversationMeta
 
-/** An agent that has not touched a tool for this long is reported as still working, not as active. */
+/** After this long without a tool event the row says "last active", not "still working". */
 internal const val ACTIVE_STALE_MS = 2 * 60 * 1000L
 
 private const val MINUTE_MS = 60 * 1000L

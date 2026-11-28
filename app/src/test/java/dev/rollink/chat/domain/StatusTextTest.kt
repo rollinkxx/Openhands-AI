@@ -9,11 +9,11 @@ class StatusTextTest {
         statusLabel(streaming, execution, sandbox, "agen otonom")
 
     @Test
-    fun `a dead socket is not reported as offline while REST still works`() {
-        // Polling keeps delivering replies when the WebSocket drops, so calling that offline
-        // would contradict the messages appearing on screen.
+    fun `a dead socket with working REST is reported as no realtime`() {
+        // REST still works, so "offline" would be too strong; "terhubung" would hide that
+        // realtime delivery is gone.
         assertEquals(
-            statusLabel(false, "idle", "RUNNING", "agen menunggu"),
+            "tanpa realtime",
             statusLine(
                 streamingActive = false,
                 executionStatus = "idle",
@@ -57,7 +57,10 @@ class StatusTextTest {
 
     @Test
     fun `every execution status the server reports is translated`() {
+        assertEquals("menunggu agen", label(execution = "queued"))
+        assertEquals("menunggu agen", label(execution = "waiting"))
         assertEquals("menunggu konfirmasi", label(execution = "waiting_for_confirmation"))
+        assertEquals("menunggu konfirmasi", label(execution = "awaiting_user"))
         assertEquals("dijeda", label(execution = "paused"))
         assertEquals("macet", label(execution = "stuck"))
         assertEquals("ada masalah", label(execution = "error"))
@@ -83,9 +86,14 @@ class StatusTextTest {
     }
 
     @Test
-    fun `a healthy connection adds nothing to the subtitle`() {
+    fun `a live connection keeps the agent status`() {
         assertEquals("terhubung", statusLine(false, "idle", "RUNNING", "agen otonom", Connection.LIVE))
+    }
+
+    @Test
+    fun `polling keeps the agent status while the dot names the transport`() {
         assertEquals("terhubung", statusLine(false, "idle", "RUNNING", "agen otonom", Connection.POLLING))
+        assertEquals("berpikir…", statusLine(false, "running", "RUNNING", "agen otonom", Connection.POLLING))
     }
 
     @Test
@@ -113,7 +121,7 @@ class StatusTextTest {
             ),
         )
         assertEquals(
-            "terhubung",
+            "menyambung…",
             statusLine(false, "idle", "RUNNING", "agen otonom", Connection.CONNECTING),
         )
     }

@@ -65,6 +65,7 @@ import dev.rollink.chat.domain.RefreshSource
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.TintedIcon
 import dev.rollink.chat.ui.components.TopSearchBar
+import dev.rollink.chat.ui.components.TypingDots
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -213,7 +214,7 @@ fun ConversationListScreen(
             }
         }
 
-        ConversationListFab(enabled = !state.creating, onNew = onNew)
+        ConversationListFab(creating = state.creating, onNew = onNew)
     }
 
     ConversationActionsDialog(
@@ -275,24 +276,31 @@ fun ConversationListScreen(
 }
 
 @Composable
-private fun BoxScope.ConversationListFab(enabled: Boolean, onNew: () -> Unit) {
+private fun BoxScope.ConversationListFab(creating: Boolean, onNew: () -> Unit) {
     val palette = LocalPalette.current
+    val description = stringResource(if (creating) R.string.cd_new_chat_busy else R.string.cd_new_chat)
     Box(
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .navigationBarsPadding()
             .padding(20.dp)
             .size(56.dp)
-            .background(palette.brand, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onNew),
+            .background(palette.brand.copy(alpha = if (creating) 0.65f else 1f), CircleShape)
+            .clickable(enabled = !creating, role = Role.Button, onClick = onNew)
+            .semantics { contentDescription = description }
+            .testTag("new-chat-fab"),
         contentAlignment = Alignment.Center,
     ) {
-        TintedIcon(
-            painter = painterResource(R.drawable.ic_add),
-            contentDescription = stringResource(R.string.cd_new_chat),
-            tint = palette.textOnBrand,
-            modifier = Modifier.size(24.dp),
-        )
+        if (creating) {
+            TypingDots(tint = palette.textOnBrand, tag = "new-chat-busy")
+        } else {
+            TintedIcon(
+                painter = painterResource(R.drawable.ic_add),
+                contentDescription = null,
+                tint = palette.textOnBrand,
+                modifier = Modifier.size(24.dp),
+            )
+        }
     }
 }
 
@@ -393,7 +401,7 @@ private fun previewLabel(preview: ListPreview): String = when (preview) {
     is ListPreview.Final -> preview.text.ifBlank { stringResource(R.string.list_preview_empty) }
     is ListPreview.Waiting -> stringResource(R.string.list_status_waiting)
     is ListPreview.Active -> if (preview.stale) {
-        stringResource(R.string.list_status_still_working, elapsedLabel(preview.elapsed))
+        stringResource(R.string.list_status_last_active, elapsedLabel(preview.elapsed))
     } else {
         stringResource(R.string.list_status_active, activityLabel(preview.raw), elapsedLabel(preview.elapsed))
     }

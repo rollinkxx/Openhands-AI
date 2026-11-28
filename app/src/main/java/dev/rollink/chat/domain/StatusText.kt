@@ -1,11 +1,10 @@
 package dev.rollink.chat.domain
 
 /**
- * Exactly one status: the agent's activity. The transport is an implementation detail,
- * so it only replaces the line when nothing can reach the server at all — never appended
- * as a second label ("sedang bekerja · menyambung" told the user two things at once).
- * "offline" therefore needs a failed REST call: a dead socket alone is not evidence, because
- * polling still delivers replies while the socket is down.
+ * Exactly one status: the agent's activity, or the transport when the transport is the
+ * limiting fact. A live socket keeps the agent status even if a REST call failed, because
+ * replies still arrive. Without a live socket, a failed REST call means nothing reaches the
+ * server, so "offline" wins over any agent label.
  */
 fun statusLine(
     streamingActive: Boolean,
@@ -15,13 +14,41 @@ fun statusLine(
     connection: Connection,
     loadingHistory: Boolean = false,
     restHealthy: Boolean = true,
-): String = if (connection != Connection.LIVE && !restHealthy) {
-    // Without a live socket the poll is the only way in, so a failed REST call means nothing
-    // reaches the agent — even while the poll loop still labels the transport "polling".
-    "offline"
-} else {
-    statusLabel(streamingActive, executionStatus, sandboxStatus, fallback, loadingHistory)
+): String = when {
+    connection == Connection.LIVE -> statusLabel(
+        streamingActive,
+        executionStatus,
+        sandboxStatus,
+        fallback,
+        loadingHistory,
+    )
+    !restHealthy -> "offline"
+    connection == Connection.CONNECTING -> "menyambung…"
+    // Polling still delivers, so the agent status stays; the header dot names the transport.
+    connection == Connection.POLLING -> statusLabel(
+        streamingActive,
+        executionStatus,
+        sandboxStatus,
+        fallback,
+        loadingHistory,
+    )
+    connection == Connection.OFFLINE -> "tanpa realtime"
+    else -> statusLabel(streamingActive, executionStatus, sandboxStatus, fallback, loadingHistory)
 }
+
+private val EXECUTION_LABELS = mapOf(
+    // Working without a single token yet is thinking, not writing.
+    "running" to "berpikir…",
+    "queued" to "menunggu agen",
+    "waiting" to "menunggu agen",
+    "waiting_for_confirmation" to "menunggu konfirmasi",
+    "awaiting_user" to "menunggu konfirmasi",
+    "paused" to "dijeda",
+    "stuck" to "macet",
+    "error" to "ada masalah",
+    "deleting" to "menghapus…",
+    "finished" to "terhubung",
+)
 
 /**
  * Header subtitle. The server reports two independent facts — sandbox lifecycle
@@ -34,20 +61,15 @@ fun statusLabel(
     sandboxStatus: String?,
     fallback: String,
     loadingHistory: Boolean = false,
-): String = when {
-    streamingActive -> "sedang menulis…"
-    // Working without a single token yet is thinking, not writing.
-    executionStatus == "running" -> "berpikir…"
-    executionStatus == "waiting_for_confirmation" -> "menunggu konfirmasi"
-    executionStatus == "paused" -> "dijeda"
-    executionStatus == "stuck" -> "macet"
-    executionStatus == "error" -> "ada masalah"
-    executionStatus == "deleting" -> "menghapus…"
-    sandboxStatus == "PAUSED" -> "sandbox dijeda"
-    sandboxStatus == "STARTING" -> "menyiapkan sandbox"
-    loadingHistory -> "memuat riwayat…"
-    // A running sandbox with nothing to do is simply reachable: "terhubung", never "siap".
-    sandboxStatus == "RUNNING" -> "terhubung"
-    executionStatus == "finished" -> "terhubung"
-    else -> fallback
+): String {
+    if (streamingActive) return "sedang menulis…"
+    EXECUTION_LABELS[executionStatus]?.let { return it }
+    return when {
+        sandboxStatus == "PAUSED" -> "sandbox dijeda"
+        sandboxStatus == "STARTING" -> "menyiapkan sandbox"
+        loadingHistory -> "memuat riwayat…"
+        // A running sandbox with nothing to do is simply reachable: "terhubung", never "siap".
+        sandboxStatus == "RUNNING" -> "terhubung"
+        else -> fallback
+    }
 }

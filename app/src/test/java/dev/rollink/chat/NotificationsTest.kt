@@ -27,6 +27,18 @@ class NotificationsTest {
     private val context = ApplicationProvider.getApplicationContext<App>()
 
     @Test
+    fun `the reply channel is audible`() {
+        val notifications = Notifications(context)
+        notifications.ensureChannels()
+
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val channel = manager.getNotificationChannel(Notifications.CHANNEL_REPLIES)
+
+        assertNotNull("reply channel must exist", channel)
+        assertNotNull("a silent reply channel defeats the notification", channel.sound)
+    }
+
+    @Test
     fun `the reply notification remembers its conversation`() {
         val notifications = Notifications(context)
         val message = ChatMessage("m1", "selesai", mine = false, timestampMs = 1L, state = SendState.SENT)
