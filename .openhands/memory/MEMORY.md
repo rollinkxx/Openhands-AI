@@ -17,6 +17,16 @@
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
 ## Status terkini (2026-11-24)
+- **0.6.5 / versionCode 37 dirilis**: tag `agentic-ai-v0.6.5` di `d639ab8`, release
+  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.5`.
+  APK 1.966.381 B, sha256 `edbd538647cac4693601a7cb0b585342cb84bf126e966d65f016836dece09093`,
+  v2-signed + zipalign; aset diunduh ulang byte-identik. Isi: nada notifikasi balasan
+  sama dengan klien web OpenHands. `notification.mp3` (11.663 B, sha256 `c6d83b3e…`)
+  dari `OpenHands/OpenHands:src/assets/notification.mp3` dibundel sebagai
+  `res/raw/web_notification.mp3`; kanal `replies_v3` memakai URI
+  `android.resource://…/web_notification` + `AudioAttributes` notifikasi; kanal lama
+  `replies`/`replies_v2` dihapus. Atribusi MIT di `NOTICE`. 411 tes hijau.
+  Bukti: `docs/QA-RELEASE-0.6.5.md`.
 - **0.6.4 / versionCode 36 dirilis**: tag `agentic-ai-v0.6.4` di `14cbaf3`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.4`.
   APK 1.954.449 B, sha256 `9fa30a00d0aabc9f67b21a34e92a07a369c89b7af677219833aa5bc52ceb1e9f`,
