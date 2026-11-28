@@ -18,7 +18,7 @@ proxy jaringan.
 | MITM | Hanya HTTPS, `usesCleartextTraffic=false`, tidak ada pinning (lihat bawah) |
 | Session key agen bocor ke URL non-HTTPS | `agentPost` menolak URL selain HTTPS (localhost hanya untuk tes) |
 | Gambar dari server membocorkan kredensial | Coil memuat URL dari event tanpa menyertakan token sesi |
-| Data tersisa setelah keluar | `Keluar` menghapus profil terenkripsi; riwayat chat tetap di perangkat |
+| Data tersisa setelah keluar | `Keluar` menghapus profil terenkripsi **dan** seluruh cache transkrip lokal: `ConversationRepository.logout()` memanggil `File(filesDir, "chat").deleteRecursively()`, lalu mengosongkan state di memori |
 | Komponen diekspor tidak sengaja | `MainActivity` (launcher, memang harus exported) dan `ChatService` (`exported=false`, `specialUse`). Komponen WorkManager/ProfileInstaller yang exported dilindungi izin signature (`DUMP`) dari library, bukan kode kita |
 | Akses tanpa izin notifikasi | Izin `POST_NOTIFICATIONS` diminta saat runtime |
 
@@ -33,6 +33,10 @@ proxy jaringan.
   satu pengguna. Bila perangkat dipakai bersama, gunakan kunci layar.
 - **`FLAG_SECURE` tidak dipasang.** Screenshot masih memungkinkan; bisa
   ditambahkan bila diminta.
+- **Keluar hanya membersihkan perangkat, bukan server.** Logout menghapus token,
+  profil terenkripsi, dan `files/chat` di perangkat; percakapan tetap ada di akun
+  OpenHands dan diunduh ulang saat masuk lagi. Untuk menghapus data server, hapus
+  percakapan dari aplikasi (hapus satu atau hapus semua) atau dari web.
 
 ## Pelaporan
 

@@ -1,6 +1,31 @@
-# Sisa pekerjaan (per 2026-11-27, setelah 0.6.0)
+# Sisa pekerjaan (per 2026-11-28, selama 0.7.0)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti.
+
+## 0.7.0 (dalam pengerjaan, per 2026-11-28)
+
+Belum ada pekerjaan 0.7.0 yang di-merge ke `main`. Semua baris di bawah adalah
+pekerjaan branch/PR dan sengaja tetap ⏳ sampai ada bukti merge + tes.
+
+| Pekerjaan | Branch / PR | Bukti yang ada | Status |
+|---|---|---|---|
+| Branding: splash Android 12 + ikon notifikasi robot | `team/T2/branding-070` (`616440d`), PR #18 | `values-v31/themes.xml`, `ic_notification.xml`; PR terbuka | ⏳ belum merge |
+| Aksesibilitas: kontras `textSecondary` ≥ 4,5:1 + tes regresi | `team/T5/a11y-070` (`08ea3df`), PR #19 | `Palette.kt`, `PaletteTest.kt`; PR terbuka | ⏳ belum merge |
+| Keandalan (T3) | `team/T3/reliability-070` | belum ada commit di atas `ddc7b58` | ⏳ belum mulai |
+| UI 0.7.0 (T2) | `team/T2/ui-070` | belum ada commit di atas `ddc7b58` | ⏳ belum mulai |
+| Dokumentasi & memori (T6) | `team/T6/docs-070` | commit dokumen ini | ⏳ menunggu review |
+
+### Daftar 33 tugas 0.7.0
+
+Lead tim memakai daftar 33 butir untuk gelombang 0.7.0. Daftar itu belum disimpan
+di repo ini, jadi butirnya belum bisa dipetakan satu per satu ke baris di atas.
+Yang bisa dilacak dari repo hanyalah tabel pekerjaan di atas; sisa butir masih
+tersebar di bagian bawah dokumen ini (kandidat fitur 0.7.0, OPEN-08/10, utang
+mutu, cakupan tes, dan aksesibilitas). Saat daftar 33 butir tersedia, tempelkan
+sebagai tabel di bagian ini dan hubungkan tiap butir ke commit/PR-nya.
+
+**Aturan status:** ⏳ = belum selesai; ✅ = ada bukti commit/tes. Angka atau
+klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
 
 ## 0.6.0 (2026-11-27) — pengalaman chat & keandalan
 

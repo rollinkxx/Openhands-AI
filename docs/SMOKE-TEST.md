@@ -2,9 +2,14 @@
 
 Dijalankan sekali setelah instalasi, ±10 menit. Catat hasil di kolom bukti.
 
+Daftar ini akumulatif sejak 0.1.0: langkah lama dipertahankan sebagai riwayat uji,
+tetapi nama/versi di dalamnya bisa tertinggal. Untuk rilis saat ini, pakai APK
+`app-release.apk` dari GitHub Releases (lihat `README.md`) dan perbarui langkah yang
+perilakunya sudah berubah.
+
 | # | Langkah | Harapan | Bukti |
 |---|---|---|---|
-| 1 | `adb install -r dist/rollink-chat-0.1.0.apk` | Terpasang, ikon "Rollink Chat" | |
+| 1 | `adb install -r app-release.apk` | Terpasang, ikon "Agentic AI" | |
 | 2 | Buka app | Layar login hijau, tanpa crash | |
 | 3 | Tempel token salah → Masuk | Pesan "Token ditolak (401)" | |
 | 4 | Tempel token benar → Masuk | Masuk ke chat, subjudul "agen otonom · …" | |
@@ -17,7 +22,7 @@ Dijalankan sekali setelah instalasi, ±10 menit. Catat hasil di kolom bukti.
 | 11 | Mode pesawat → kirim pesan | Pesan "gagal, ketuk untuk kirim ulang" | |
 | 12 | Matikan mode pesawat → ketuk pesan gagal | Pesan terkirim sekali (tidak ganda) | |
 | 13 | `adb logcat -d | grep -i "<8 karakter token>"` | Tidak ada hasil | |
-| 14 | Pengaturan → Keluar → masuk lagi | Percakapan lama dilanjutkan (id sama) | |
+| 14 | Pengaturan → Keluar → masuk lagi | Cache lokal (`files/chat`) terhapus saat keluar; percakapan lama muncul lagi dengan id sama karena riwayat diunduh ulang dari server | |
 
 Bukti pendukung dari sisi server (opsional):
 
