@@ -3,11 +3,15 @@ package dev.rollink.chat.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 
 @Composable
-fun RollinkTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun RollinkTheme(darkTheme: Boolean = isSystemInDarkTheme(), fontScale: Float = 1f, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
     CompositionLocalProvider(
         LocalPalette provides if (darkTheme) DarkPalette else LightPalette,
+        LocalDensity provides Density(density.density, fontScale),
         content = content,
     )
 }

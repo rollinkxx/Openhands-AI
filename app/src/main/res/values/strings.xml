@@ -68,6 +68,7 @@
     <string name="auth_sign_in">Masuk</string>
     <string name="chat_banner_new_session">Mulai sesi baru</string>
     <string name="chat_loading_history">Memuat riwayat…</string>
+    <string name="chat_pick_conversation">Pilih percakapan di sebelah kiri untuk mulai.</string>
     <string name="chat_empty_title">Mulai percakapan</string>
     <string name="chat_empty_body">Tulis tugas untuk agen. Balasan mengalir langsung dan percakapan ini tetap sama setiap kali aplikasi dibuka.</string>
     <string name="chat_load_older">Muat pesan lama</string>
@@ -184,4 +185,56 @@
     <string name="list_status_hours">%1$d j</string>
     <!-- Transcript -->
     <string name="chat_unread_divider">Pesan baru</string>
+    <!-- Settings: privacy, appearance, data -->
+    <string name="settings_section_privacy">Privasi</string>
+    <string name="settings_secure_screen_label">Layar aman</string>
+    <string name="settings_secure_screen_desc">Mencegah pratinjau aplikasi muncul di pemilih aplikasi dan rekaman layar.</string>
+    <string name="settings_hide_preview_label">Sembunyikan pratinjau notifikasi</string>
+    <string name="settings_hide_preview_desc">Notifikasi hanya memberi tahu bahwa ada balasan baru, tanpa isi pesan.</string>
+    <string name="settings_section_appearance">Tampilan</string>
+    <string name="settings_theme_label">Tema</string>
+    <string name="settings_theme_system">Ikuti sistem</string>
+    <string name="settings_theme_light">Terang</string>
+    <string name="settings_theme_dark">Gelap</string>
+    <string name="settings_font_label">Ukuran teks</string>
+    <string name="settings_font_small">Kecil</string>
+    <string name="settings_font_default">Normal</string>
+    <string name="settings_font_large">Besar</string>
+    <string name="settings_font_xlarge">Sangat besar</string>
+    <string name="settings_section_data">Data</string>
+    <string name="settings_endpoint">Server</string>
+    <string name="settings_cache">Cache</string>
+    <string name="settings_cache_clear">Bersihkan</string>
+    <string name="settings_cache_cleared">Cache dibersihkan.</string>
+    <!-- Conversation list: pin and archive -->
+    <string name="list_filter_active">Aktif</string>
+    <string name="list_filter_archived">Arsip</string>
+    <string name="list_archived_empty">Tidak ada percakapan di arsip.</string>
+    <string name="list_active_empty">Tidak ada percakapan aktif. Buka Arsip untuk melihat yang diarsipkan.</string>
+    <string name="list_pin">Sematkan</string>
+    <string name="list_unpin">Lepas sematan</string>
+    <string name="list_archive_action">Arsipkan</string>
+    <string name="list_unarchive">Keluarkan dari arsip</string>
+    <string name="cd_pinned">Disematkan</string>
+    <string name="cd_select_conversation">Pilih percakapan</string>
+    <string name="cd_open_conversation">Buka percakapan</string>
+    <!-- Transcript dates -->
+    <string name="chat_day_today">HARI INI</string>
+    <string name="chat_day_yesterday">KEMARIN</string>
+    <!-- Agent progress, upload and quota -->
+    <string name="agent_progress_steps">%1$d langkah</string>
+    <string name="agent_progress_elapsed">%1$s</string>
+    <string name="agent_progress_failed">Agen berhenti: %1$s</string>
+    <string name="agent_progress_waiting">Menunggu tindakan Anda</string>
+    <string name="upload_progress">Mengunggah %1$s · %2$d%%</string>
+    <string name="upload_cancel">Batalkan unggahan</string>
+    <string name="upload_cancelling">Membatalkan unggahan…</string>
+    <string name="rate_limit_title">Batas permintaan tercapai</string>
+    <string name="rate_limit_retry">Coba lagi dalam %1$s</string>
+    <string name="rate_limit_quota">Kuota akun habis. Coba lagi nanti.</string>
+    <string name="outbox_pending">%1$d pesan menunggu koneksi</string>
+    <!-- Message deletion -->
+    <string name="chat_delete_message">Hapus pesan</string>
+    <string name="chat_delete_message_failed">Pesan yang sudah terkirim tidak bisa dihapus.</string>
+    <string name="cd_delete_message">Hapus pesan ini dari perangkat</string>
 </resources>

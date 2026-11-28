@@ -29,7 +29,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,7 +89,7 @@ internal fun filterConversations(conversations: List<ConversationMeta>, query: S
 
 /** WhatsApp-style conversation list. Each row is one server conversation. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 fun ConversationListScreen(
     state: ChatUiState,
@@ -97,6 +100,8 @@ fun ConversationListScreen(
     onRename: (String, String) -> Unit,
     onOpenSettings: () -> Unit,
     onRefresh: () -> Unit = {},
+    onSetPinned: (String, Boolean) -> Unit = { _, _ -> },
+    onSetArchived: (String, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -108,16 +113,20 @@ fun ConversationListScreen(
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
+    var showArchived by remember { mutableStateOf(false) }
 
     val existingIds = remember(state.conversations) {
         state.conversations.mapTo(linkedSetOf()) { it.id }
     }
-    val visible = remember(state.conversations, query) {
-        filterConversations(state.conversations, query)
+    val visible = remember(state.conversations, query, showArchived) {
+        filterConversations(state.conversations, query).filter { it.archived == showArchived }
     }
     // One clock per list update: the row's "12 mnt" is read when the data changes, not on
     // every recomposition, so an unrelated toggle cannot make the list jump.
     val nowMs = remember(state.conversations) { System.currentTimeMillis() }
+    LaunchedEffect(state.conversations) {
+        if (showArchived && state.conversations.none { it.archived }) showArchived = false
+    }
     LaunchedEffect(existingIds, selectionMode) {
         // A background refresh must not silently drop a selection or close the confirmation
         // dialog. Prune only after selection mode ends; the delete call reports stale ids.
@@ -164,6 +173,12 @@ fun ConversationListScreen(
                     onOpenSettings = onOpenSettings,
                 )
                 ConversationListBanner(state.error ?: state.banner ?: state.listSyncError)
+                if (state.conversations.any { it.archived }) {
+                    ConversationFilterBar(
+                        showArchived = showArchived,
+                        onShowArchived = { showArchived = it },
+                    )
+                }
                 if (searchOpen) {
                     TopSearchBar(
                         query = query,
@@ -182,6 +197,7 @@ fun ConversationListScreen(
                     state = state,
                     conversations = visible,
                     nowMs = nowMs,
+                    showArchived = showArchived,
                     selectionMode = selectionMode,
                     selectedIds = selectedIds,
                     onOpen = { id ->
@@ -190,6 +206,8 @@ fun ConversationListScreen(
                     onLongPress = { meta ->
                         if (selectionMode) selectedIds = selectedIds.toggle(meta.id) else actionsFor = meta
                     },
+                    onTogglePin = { meta -> onSetPinned(meta.id, !meta.pinned) },
+                    onToggleArchive = { meta -> onSetArchived(meta.id, !meta.archived) },
                 )
             }
         }
@@ -212,6 +230,14 @@ fun ConversationListScreen(
         onDelete = { meta ->
             actionsFor = null
             pendingDelete = meta
+        },
+        onTogglePin = { meta ->
+            actionsFor = null
+            onSetPinned(meta.id, !meta.pinned)
+        },
+        onToggleArchive = { meta ->
+            actionsFor = null
+            onSetArchived(meta.id, !meta.archived)
         },
         showDeleteAll = existingIds.size > 1,
         onDeleteAll = {
@@ -390,15 +416,19 @@ private fun ConversationListBanner(banner: String?) {
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ColumnScope.ConversationListBody(
     state: ChatUiState,
     conversations: List<ConversationMeta>,
     nowMs: Long,
+    showArchived: Boolean,
     selectionMode: Boolean,
     selectedIds: Set<String>,
     onOpen: (String) -> Unit,
     onLongPress: (ConversationMeta) -> Unit,
+    onTogglePin: (ConversationMeta) -> Unit,
+    onToggleArchive: (ConversationMeta) -> Unit,
 ) {
     val palette = LocalPalette.current
     if (state.conversations.isEmpty()) {
@@ -422,7 +452,11 @@ private fun ColumnScope.ConversationListBody(
     if (conversations.isEmpty()) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp)) {
             BasicText(
-                text = stringResource(R.string.list_search_empty),
+                text = when {
+                    showArchived -> stringResource(R.string.list_archived_empty)
+                    state.conversations.any { it.archived } -> stringResource(R.string.list_active_empty)
+                    else -> stringResource(R.string.list_search_empty)
+                },
                 style = TextStyle(color = palette.textSecondary, fontSize = 14.sp),
             )
         }
@@ -434,7 +468,7 @@ private fun ColumnScope.ConversationListBody(
     ) {
         items(conversations, key = { it.id }) { meta ->
             Column {
-                ConversationRow(
+                SwipeableConversationRow(
                     meta = meta,
                     nowMs = nowMs,
                     selected = meta.id == state.activeConversationId,
@@ -442,6 +476,8 @@ private fun ColumnScope.ConversationListBody(
                     selectionMode = selectionMode,
                     onClick = { onOpen(meta.id) },
                     onLongClick = { onLongPress(meta) },
+                    onTogglePin = { onTogglePin(meta) },
+                    onToggleArchive = { onToggleArchive(meta) },
                 )
                 Box(
                     modifier = Modifier
@@ -484,6 +520,8 @@ private fun ConversationActionsDialog(
     onSelect: (ConversationMeta) -> Unit,
     onRename: (ConversationMeta) -> Unit,
     onDelete: (ConversationMeta) -> Unit,
+    onTogglePin: (ConversationMeta) -> Unit = {},
+    onToggleArchive: (ConversationMeta) -> Unit = {},
     showDeleteAll: Boolean = false,
     onDeleteAll: () -> Unit = {},
 ) {
@@ -493,6 +531,10 @@ private fun ConversationActionsDialog(
             onSelect = { onSelect(it) },
             onRename = { onRename(it) },
             onDelete = { onDelete(it) },
+            pinned = it.pinned,
+            archived = it.archived,
+            onTogglePin = { onTogglePin(it) },
+            onToggleArchive = { onToggleArchive(it) },
             showDeleteAll = showDeleteAll,
             onDeleteAll = onDeleteAll,
             onDismiss = onDismiss,
@@ -593,6 +635,94 @@ private fun ListIconButton(drawableRes: Int, contentDescription: String, onClick
     }
 }
 
+@Composable
+private fun ConversationFilterBar(showArchived: Boolean, onShowArchived: (Boolean) -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.composer)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextAction(
+            label = stringResource(R.string.list_filter_active),
+            onClick = { onShowArchived(false) },
+            color = if (showArchived) palette.textSecondary else palette.brand,
+        )
+        TextAction(
+            label = stringResource(R.string.list_filter_archived),
+            onClick = { onShowArchived(true) },
+            color = if (showArchived) palette.brand else palette.textSecondary,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableConversationRow(
+    meta: ConversationMeta,
+    nowMs: Long,
+    selected: Boolean,
+    checked: Boolean,
+    selectionMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleArchive: () -> Unit,
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> onTogglePin()
+                SwipeToDismissBoxValue.EndToStart -> onToggleArchive()
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            false
+        },
+        positionalThreshold = { distance -> distance * 0.35f },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = !selectionMode,
+        enableDismissFromEndToStart = !selectionMode,
+        backgroundContent = { SwipeBackground(dismissState.dismissDirection) },
+    ) {
+        ConversationRow(
+            meta = meta,
+            nowMs = nowMs,
+            selected = selected,
+            checked = checked,
+            selectionMode = selectionMode,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    }
+}
+
+@Composable
+private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
+    if (direction == SwipeToDismissBoxValue.Settled) return
+    val palette = LocalPalette.current
+    val pin = direction == SwipeToDismissBoxValue.StartToEnd
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.dateChip)
+            .padding(horizontal = 20.dp),
+        contentAlignment = if (pin) Alignment.CenterStart else Alignment.CenterEnd,
+    ) {
+        TintedIcon(
+            painter = painterResource(if (pin) R.drawable.ic_pin else R.drawable.ic_archive),
+            contentDescription = stringResource(
+                if (pin) R.string.list_pin else R.string.list_archive_action,
+            ),
+            tint = palette.brand,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationRow(
@@ -611,7 +741,12 @@ private fun ConversationRow(
             .fillMaxWidth()
             .background(if (selectionMode && checked) palette.dateChip else palette.background)
             .testTag("conversation-row-${meta.id}")
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                onClickLabel = stringResource(R.string.cd_open_conversation),
+                onLongClickLabel = stringResource(R.string.cd_select_conversation),
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .semantics { this.selected = checked }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -636,6 +771,14 @@ private fun ConversationRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (meta.pinned) {
+                    TintedIcon(
+                        painter = painterResource(R.drawable.ic_pin),
+                        contentDescription = stringResource(R.string.cd_pinned),
+                        tint = palette.brand,
+                        modifier = Modifier.padding(end = 4.dp).size(13.dp),
+                    )
+                }
                 BasicText(
                     text = rowTime(meta.updatedAt),
                     style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
@@ -693,12 +836,17 @@ private fun SelectionCheck(checked: Boolean, id: String) {
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ConversationActions(
     title: String,
     onSelect: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    pinned: Boolean,
+    archived: Boolean,
+    onTogglePin: () -> Unit,
+    onToggleArchive: () -> Unit,
     showDeleteAll: Boolean,
     onDeleteAll: () -> Unit,
     onDismiss: () -> Unit,
@@ -727,6 +875,14 @@ private fun ConversationActions(
                 overflow = TextOverflow.Ellipsis,
             )
             ActionRow(label = stringResource(R.string.list_select), onClick = onSelect)
+            ActionRow(
+                label = stringResource(if (pinned) R.string.list_unpin else R.string.list_pin),
+                onClick = onTogglePin,
+            )
+            ActionRow(
+                label = stringResource(if (archived) R.string.list_unarchive else R.string.list_archive_action),
+                onClick = onToggleArchive,
+            )
             ActionRow(label = stringResource(R.string.list_rename), onClick = onRename)
             ActionRow(label = stringResource(R.string.list_delete), onClick = onDelete, danger = true)
             if (showDeleteAll) {

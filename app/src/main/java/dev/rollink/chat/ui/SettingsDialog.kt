@@ -1,5 +1,9 @@
 package dev.rollink.chat.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -23,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,11 +42,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import dev.rollink.chat.BuildConfig
 import dev.rollink.chat.R
+import dev.rollink.chat.data.ApiClient
+import dev.rollink.chat.data.AppPrefs
+import dev.rollink.chat.data.PrivacyPrefs
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.TintedIcon
 import dev.rollink.chat.ui.components.ToggleRow
+import dev.rollink.chat.util.CacheInfo
 
 /** Enough to recognise the memory at a glance without laying out thousands of characters. */
 private const val PREVIEW_CHARS = 400
@@ -50,6 +59,7 @@ private const val PREVIEW_CHARS = 400
  * Settings grouped by what the reader is trying to do. Diagnostics live inside the collapsible
  * "Tentang" block, so version, connection and ids no longer outrank the two real switches.
  */
+@Suppress("LongMethod")
 @Composable
 fun SettingsDialog(
     state: ChatUiState,
@@ -61,8 +71,17 @@ fun SettingsDialog(
     onToggleMemory: (Boolean) -> Unit,
 ) {
     val palette = LocalPalette.current
+    val context = LocalContext.current
+    val appPrefs = remember { AppPrefs(context) }
+    val privacy = remember { PrivacyPrefs(context) }
     var showCrashReport by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
+    var themeMode by remember { mutableStateOf(appPrefs.themeMode) }
+    var fontScale by remember { mutableStateOf(appPrefs.fontScale) }
+    var secureScreen by remember { mutableStateOf(privacy.secureScreen) }
+    var hidePreview by remember { mutableStateOf(privacy.hideNotificationPreview) }
+    var cacheBytes by remember { mutableStateOf(CacheInfo.sizeBytes(context)) }
+    val activity = remember(context) { context.findActivity() }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -137,6 +156,80 @@ fun SettingsDialog(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+
+            Divider()
+            SectionTitle(stringResource(R.string.settings_section_privacy))
+            ToggleRow(
+                label = stringResource(R.string.settings_secure_screen_label),
+                checked = secureScreen,
+                onCheckedChange = {
+                    secureScreen = it
+                    privacy.secureScreen = it
+                    activity?.recreate()
+                },
+                description = stringResource(R.string.settings_secure_screen_desc),
+            )
+            ToggleRow(
+                label = stringResource(R.string.settings_hide_preview_label),
+                checked = hidePreview,
+                onCheckedChange = {
+                    hidePreview = it
+                    privacy.hideNotificationPreview = it
+                },
+                description = stringResource(R.string.settings_hide_preview_desc),
+            )
+
+            Divider()
+            SectionTitle(stringResource(R.string.settings_section_appearance))
+            ChoiceRow(
+                label = stringResource(R.string.settings_theme_label),
+                options = listOf(
+                    AppPrefs.ThemeMode.SYSTEM to stringResource(R.string.settings_theme_system),
+                    AppPrefs.ThemeMode.LIGHT to stringResource(R.string.settings_theme_light),
+                    AppPrefs.ThemeMode.DARK to stringResource(R.string.settings_theme_dark),
+                ),
+                selected = themeMode,
+                onSelect = {
+                    themeMode = it
+                    appPrefs.themeMode = it
+                    activity?.recreate()
+                },
+            )
+            ChoiceRow(
+                label = stringResource(R.string.settings_font_label),
+                options = listOf(
+                    0.85f to stringResource(R.string.settings_font_small),
+                    1f to stringResource(R.string.settings_font_default),
+                    1.15f to stringResource(R.string.settings_font_large),
+                    1.3f to stringResource(R.string.settings_font_xlarge),
+                ),
+                selected = fontScale,
+                onSelect = {
+                    fontScale = it
+                    appPrefs.fontScale = it
+                    activity?.recreate()
+                },
+            )
+
+            Divider()
+            SectionTitle(stringResource(R.string.settings_section_data))
+            InfoRow(stringResource(R.string.settings_endpoint), ApiClient.DEFAULT_BASE_URL)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                InfoRow(
+                    label = stringResource(R.string.settings_cache),
+                    value = CacheInfo.format(cacheBytes),
+                    modifier = Modifier.weight(1f),
+                )
+                TextAction(
+                    label = stringResource(R.string.settings_cache_clear),
+                    onClick = {
+                        CacheInfo.clear(context)
+                        cacheBytes = CacheInfo.sizeBytes(context)
+                        Toast.makeText(context, R.string.settings_cache_cleared, Toast.LENGTH_SHORT).show()
+                    },
+                    color = palette.textSecondary,
+                )
             }
 
             Divider()
@@ -229,9 +322,35 @@ private fun AboutRow(open: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
+private fun <T> ChoiceRow(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val palette = LocalPalette.current
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        BasicText(
+            text = label,
+            style = TextStyle(color = palette.textPrimary, fontSize = 14.sp),
+        )
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
+            options.forEach { (value, text) ->
+                TextAction(
+                    label = text,
+                    onClick = { onSelect(value) },
+                    color = if (value == selected) palette.brand else palette.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    Row(modifier = modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         BasicText(
             text = label,
             modifier = Modifier.weight(1f),

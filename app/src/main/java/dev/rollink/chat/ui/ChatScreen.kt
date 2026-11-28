@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
 import dev.rollink.chat.data.AttachmentReader
 import dev.rollink.chat.data.ImageAuth
+import dev.rollink.chat.domain.AgentRunPhase
 import dev.rollink.chat.domain.AttachmentRules
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
@@ -67,6 +68,7 @@ import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.domain.statusLine
 import dev.rollink.chat.ui.components.ActivityChip
 import dev.rollink.chat.ui.components.ActivitySheet
+import dev.rollink.chat.ui.components.AgentProgressPanel
 import dev.rollink.chat.ui.components.ChatComposer
 import dev.rollink.chat.ui.components.ChatHeaderState
 import dev.rollink.chat.ui.components.ChatTopBar
@@ -76,6 +78,8 @@ import dev.rollink.chat.ui.components.ImageViewerDialog
 import dev.rollink.chat.ui.components.MessageBubble
 import dev.rollink.chat.ui.components.MessageBubbleActions
 import dev.rollink.chat.ui.components.MessageSearch
+import dev.rollink.chat.ui.components.OutboxPanel
+import dev.rollink.chat.ui.components.RateLimitPanel
 import dev.rollink.chat.ui.components.SearchNav
 import dev.rollink.chat.ui.components.StreamingBubble
 import dev.rollink.chat.ui.components.TaskListCard
@@ -84,6 +88,7 @@ import dev.rollink.chat.ui.components.ThinkingBubble
 import dev.rollink.chat.ui.components.ThinkingDialog
 import dev.rollink.chat.ui.components.TintedIcon
 import dev.rollink.chat.ui.components.TopSearchBar
+import dev.rollink.chat.ui.components.UploadPanel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -126,7 +131,7 @@ private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH.mm"
 private fun timeOf(timestampMs: Long): String =
     TIME_FORMAT.format(Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault()))
 
-private val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("id", "ID"))
+private val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.getDefault())
 
 internal fun dayOf(timestampMs: Long): LocalDate =
     Instant.ofEpochMilli(timestampMs).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -135,9 +140,14 @@ internal fun dayOf(timestampMs: Long): LocalDate =
  * The transcript is not only today: history opened from the server can be weeks old, so each
  * day gets its own separator instead of one chip that only described the oldest bubble.
  */
-internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
-    today -> "HARI INI"
-    today.minusDays(1) -> "KEMARIN"
+internal fun dayLabel(
+    day: LocalDate,
+    today: LocalDate,
+    todayLabel: String = "HARI INI",
+    yesterdayLabel: String = "KEMARIN",
+): String = when (day) {
+    today -> todayLabel
+    today.minusDays(1) -> yesterdayLabel
     else -> DAY_FORMAT.format(day)
 }
 
@@ -151,6 +161,8 @@ internal sealed interface ChatEntry {
 internal fun chatEntries(
     rows: List<ChatRow>,
     today: LocalDate = LocalDate.now(ZoneId.systemDefault()),
+    todayLabel: String = "HARI INI",
+    yesterdayLabel: String = "KEMARIN",
 ): List<ChatEntry> {
     val entries = ArrayList<ChatEntry>(rows.size + 2)
     var previousDay: LocalDate? = null
@@ -158,7 +170,7 @@ internal fun chatEntries(
         val day = dayOf(row.chatMessage().timestampMs)
         if (day != previousDay) {
             previousDay = day
-            entries += ChatEntry.Day(day, dayLabel(day, today))
+            entries += ChatEntry.Day(day, dayLabel(day, today, todayLabel, yesterdayLabel))
         }
         entries += ChatEntry.Row(row)
     }
@@ -267,6 +279,8 @@ fun ChatScreen(
     onLoadOlder: () -> Unit = {},
     onPauseAgent: () -> Unit = {},
     onResumeAgent: () -> Unit = {},
+    onDeleteMessage: (String) -> Boolean = { false },
+    onCancelUpload: () -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
 ) {
@@ -339,7 +353,11 @@ fun ChatScreen(
     }
     // Keyed on the messages only: a streaming token must not rebuild every row and entry.
     val rows = remember(state.messages) { buildRows(state.messages) }
-    val entries = remember(rows) { chatEntries(rows) }
+    val todayLabel = stringResource(R.string.chat_day_today)
+    val yesterdayLabel = stringResource(R.string.chat_day_yesterday)
+    val entries = remember(rows, todayLabel, yesterdayLabel) {
+        chatEntries(rows, todayLabel = todayLabel, yesterdayLabel = yesterdayLabel)
+    }
     val thinkingCopied = stringResource(R.string.thinking_copied)
     val activityCopied = stringResource(R.string.activity_sheet_copied)
     val keyboard = LocalSoftwareKeyboardController.current
@@ -566,6 +584,15 @@ fun ChatScreen(
                 }
             }
 
+            state.agentProgress?.let { progress ->
+                if (progress.active || progress.phase == AgentRunPhase.FAILED) {
+                    AgentProgressPanel(progress)
+                }
+            }
+            state.upload?.let { upload -> UploadPanel(upload, onCancel = onCancelUpload) }
+            state.rateLimit?.let { rateLimit -> RateLimitPanel(rateLimit) }
+            OutboxPanel(state.outboxPending)
+
             if (rows.isEmpty() && state.loadingHistory) {
                 Box(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp),
@@ -762,6 +789,14 @@ fun ChatScreen(
         selectedMessage?.let { message ->
             MessageSelectSheet(
                 text = message.text,
+                canDelete = message.state != SendState.SENT,
+                onDelete = {
+                    if (onDeleteMessage(message.id)) {
+                        selectedMessage = null
+                    } else {
+                        hint = context.getString(R.string.chat_delete_message_failed)
+                    }
+                },
                 onCopyAll = {
                     copy("Pesan disalin", message.text)
                     selectedMessage = null
@@ -915,6 +950,8 @@ private fun shareText(context: android.content.Context, text: String) {
 @Composable
 private fun MessageSelectSheet(
     text: String,
+    canDelete: Boolean,
+    onDelete: () -> Unit,
     onCopyAll: () -> Unit,
     onShare: () -> Unit,
     onQuote: () -> Unit,
@@ -973,6 +1010,13 @@ private fun MessageSelectSheet(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
+                if (canDelete) {
+                    TextAction(
+                        label = stringResource(R.string.chat_delete_message),
+                        onClick = onDelete,
+                        color = palette.danger,
+                    )
+                }
                 TextAction(label = stringResource(R.string.action_quote), onClick = onQuote)
                 TextAction(label = stringResource(R.string.action_share), onClick = onShare)
                 TextAction(label = stringResource(R.string.action_copy_all), onClick = onCopyAll)
