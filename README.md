@@ -133,8 +133,9 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   bersihkan cache. Perubahan tema/skala menerapkan ulang activity agar konsisten.
 - **Tata letak tablet/foldable.** Dua panel (daftar + chat) pada lebar >= 840dp; panel
   kanan menampilkan ajakan memilih percakapan saat belum ada yang dibuka.
-- **Pin & arsip.** Geser baris untuk pin/arsip, filter Aktif/Arsip, indikator pin, dan
-  aksi yang sama di menu tekan-lama.
+- **Pin & arsip.** Tekan lama baris untuk membuka aksi pin/arsip (swipe dihapus agar
+  tidak bentrok dengan scroll), filter Aktif/Arsip, indikator pin, dan aksi yang sama
+  tersedia sebagai custom action TalkBack.
 - **Status agen & antrean.** Panel progres agen, progres unggah dengan batal, batas kuota,
   dan jumlah pesan outbox yang menunggu koneksi.
 - **Aksi pesan.** Hapus pesan lokal yang belum terkirim dari bottom sheet pesan.

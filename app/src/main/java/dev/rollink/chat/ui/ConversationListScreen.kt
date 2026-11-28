@@ -29,10 +29,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,12 +40,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -468,7 +469,7 @@ private fun ColumnScope.ConversationListBody(
     ) {
         items(conversations, key = { it.id }) { meta ->
             Column {
-                SwipeableConversationRow(
+                ConversationRow(
                     meta = meta,
                     nowMs = nowMs,
                     selected = meta.id == state.activeConversationId,
@@ -658,71 +659,6 @@ private fun ConversationFilterBar(showArchived: Boolean, onShowArchived: (Boolea
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SwipeableConversationRow(
-    meta: ConversationMeta,
-    nowMs: Long,
-    selected: Boolean,
-    checked: Boolean,
-    selectionMode: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onTogglePin: () -> Unit,
-    onToggleArchive: () -> Unit,
-) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> onTogglePin()
-                SwipeToDismissBoxValue.EndToStart -> onToggleArchive()
-                SwipeToDismissBoxValue.Settled -> Unit
-            }
-            false
-        },
-        positionalThreshold = { distance -> distance * 0.35f },
-    )
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = !selectionMode,
-        enableDismissFromEndToStart = !selectionMode,
-        backgroundContent = { SwipeBackground(dismissState.dismissDirection) },
-    ) {
-        ConversationRow(
-            meta = meta,
-            nowMs = nowMs,
-            selected = selected,
-            checked = checked,
-            selectionMode = selectionMode,
-            onClick = onClick,
-            onLongClick = onLongClick,
-        )
-    }
-}
-
-@Composable
-private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
-    if (direction == SwipeToDismissBoxValue.Settled) return
-    val palette = LocalPalette.current
-    val pin = direction == SwipeToDismissBoxValue.StartToEnd
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.dateChip)
-            .padding(horizontal = 20.dp),
-        contentAlignment = if (pin) Alignment.CenterStart else Alignment.CenterEnd,
-    ) {
-        TintedIcon(
-            painter = painterResource(if (pin) R.drawable.ic_pin else R.drawable.ic_archive),
-            contentDescription = stringResource(
-                if (pin) R.string.list_pin else R.string.list_archive_action,
-            ),
-            tint = palette.brand,
-            modifier = Modifier.size(22.dp),
-        )
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationRow(
@@ -733,9 +669,16 @@ private fun ConversationRow(
     selectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleArchive: () -> Unit,
 ) {
     val palette = LocalPalette.current
+    val haptics = LocalHapticFeedback.current
     val preview = remember(meta, nowMs) { listPreview(meta, nowMs) }
+    val pinLabel = stringResource(if (meta.pinned) R.string.list_unpin else R.string.list_pin)
+    val archiveLabel = stringResource(
+        if (meta.archived) R.string.list_unarchive else R.string.list_archive_action,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -745,9 +688,24 @@ private fun ConversationRow(
                 onClickLabel = stringResource(R.string.cd_open_conversation),
                 onLongClickLabel = stringResource(R.string.cd_select_conversation),
                 onClick = onClick,
-                onLongClick = onLongClick,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
             )
-            .semantics { this.selected = checked }
+            .semantics {
+                this.selected = checked
+                customActions = listOf(
+                    CustomAccessibilityAction(pinLabel) {
+                        onTogglePin()
+                        true
+                    },
+                    CustomAccessibilityAction(archiveLabel) {
+                        onToggleArchive()
+                        true
+                    },
+                )
+            }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
