@@ -2314,6 +2314,9 @@ class ConversationRepository(
                 previous?.steps ?: 0
             }
             state.copy(
+                // Keep the header and the cockpit on the same fact. A tool event after a
+                // stale "error" status must not leave the header saying "ada masalah".
+                executionStatus = AgentRun.statusForPhase(phase),
                 agentProgress = AgentProgress(
                     phase = phase,
                     activity = activity ?: previous?.activity.orEmpty(),

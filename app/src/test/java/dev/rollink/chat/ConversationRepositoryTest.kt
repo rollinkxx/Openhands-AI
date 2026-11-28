@@ -134,6 +134,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var extraEvents: List<String> = emptyList()
 
+    /** Verbatim events stamped after the fake's default status, for ordering tests. */
+    @Volatile
+    var lateEvents: List<String> = emptyList()
+
     /** Request log, so tests can assert ordering instead of guessing at timings. */
     val requestLog: MutableList<String> = CopyOnWriteArrayList()
     val sendBodies: MutableList<String> = CopyOnWriteArrayList()
@@ -450,6 +454,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
             val ts = isoSecond(HISTORY_BASE + 9000 + index)
             events += Ev(id = "extra-$conversationId-$index", ts = ts, json = raw)
         }
+        lateEvents.forEachIndexed { index, raw ->
+            val ts = "2026-11-25T00:02:${(index + 1).toString().padStart(2, '0')}"
+            events += Ev(id = "late-$conversationId-$index", ts = ts, json = raw)
+        }
         val snapshot = sent[conversationId]?.toList().orEmpty()
         snapshot.forEachIndexed { index, text ->
             events += Ev(
@@ -720,6 +728,22 @@ class ConversationRepositoryTest {
         assertEquals("srv-c-1-user-1", mine.first().id)
         assertTrue(repo.state.value.messages.none { it.id.startsWith("local-") })
         assertEquals("finished", repo.state.value.executionStatus)
+    }
+
+    @Test
+    fun `a tool event after an error status puts the header back to running`() {
+        api.lateEvents = listOf(
+            """{"id":"late-error","kind":"ConversationStateUpdateEvent","source":"environment",""" +
+                """"timestamp":"2026-11-25T00:02:01","key":"execution_status","value":"error"}""",
+            """{"id":"late-tool","kind":"ActionEvent","source":"agent",""" +
+                """"timestamp":"2026-11-25T00:02:02","summary":"Menjalankan perintah",""" +
+                """"tool_name":"terminal","action":{"command":"ls"}}""",
+        )
+
+        runBlocking { repo.syncNow() }
+
+        await("tool progress") { repo.state.value.agentProgress?.phase == AgentRunPhase.TOOL }
+        assertEquals("running", repo.state.value.executionStatus)
     }
 
     @Test

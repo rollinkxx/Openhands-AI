@@ -155,6 +155,20 @@ object AgentRun {
         "waiting" -> AgentRunPhase.WAITING
         else -> null
     }
+
+    /**
+     * The execution status that matches a phase. A tool event after a stale "error" status
+     * must put the header back to "running"; otherwise the header says "ada masalah" while
+     * the progress panel shows the agent working.
+     */
+    fun statusForPhase(phase: AgentRunPhase): String = when (phase) {
+        AgentRunPhase.THINKING, AgentRunPhase.TOOL, AgentRunPhase.WRITING -> "running"
+        AgentRunPhase.WAITING -> "waiting"
+        AgentRunPhase.WAITING_USER -> "waiting_for_confirmation"
+        AgentRunPhase.PAUSED -> "paused"
+        AgentRunPhase.DONE -> "finished"
+        AgentRunPhase.FAILED -> "error"
+    }
 }
 
 /** Why the server refused a request with a quota or rate-limit error. */

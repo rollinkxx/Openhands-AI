@@ -39,6 +39,16 @@ class AgentRunTest {
     }
 
     @Test
+    fun `an active phase clears a stale terminal status`() {
+        assertEquals("running", AgentRun.statusForPhase(AgentRunPhase.TOOL))
+        assertEquals("running", AgentRun.statusForPhase(AgentRunPhase.THINKING))
+        assertEquals("waiting", AgentRun.statusForPhase(AgentRunPhase.WAITING))
+        assertEquals("waiting_for_confirmation", AgentRun.statusForPhase(AgentRunPhase.WAITING_USER))
+        assertEquals("error", AgentRun.statusForPhase(AgentRunPhase.FAILED))
+        assertEquals("finished", AgentRun.statusForPhase(AgentRunPhase.DONE))
+    }
+
+    @Test
     fun `a terminal phase is not active`() {
         assertFalse(AgentProgress(phase = AgentRunPhase.DONE).active)
         assertFalse(AgentProgress(phase = AgentRunPhase.FAILED).active)

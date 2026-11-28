@@ -52,6 +52,9 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew --no-daemon --stacktrace assembleDebug
 
+      - name: Assemble release (R8, unsigned without local keystore)
+        run: ./gradlew --no-daemon --stacktrace assembleRelease
+
       - name: Upload test and lint reports
         if: always()
         uses: actions/upload-artifact@v4
