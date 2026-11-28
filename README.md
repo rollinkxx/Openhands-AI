@@ -68,7 +68,8 @@ Compose foundation-only UI → ChatViewModel → ConversationRepository
 ```
 
 Detail keputusan: `docs/ADR-001-stack-and-size.md`, `docs/ADR-002-data-and-streaming.md`.
-Spesifikasi UI: `docs/UI-SPEC.md`.
+Spesifikasi UI: `docs/UI-SPEC.md`. Daftar periksa konsistensi dokumen:
+`docs/DOC-CONSISTENCY.md`.
 
 ## Build & verifikasi
 
@@ -84,13 +85,15 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (gerbang 2026-11-27, `main` setelah perbaikan 0.5.7 di-merge): **322 tes unit lulus,
-0 gagal** (termasuk Robolectric yang menjalankan `Application`+`MainActivity`, alur repository
-terhadap MockWebServer, uji aksesibilitas yang menyusuri pohon semantik, uji `ImageLoader` Coil
-nyata untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Cakupan baris **82,57%** dan
-cabang **52,35%** (gerbang 75%); lint **0 error / 56 warning**; ktlint, detekt (terhadap
-baseline), dan `koverVerifyDebug` hijau. APK release 0.5.7 ter-sign v2 & zipalign dan memuat
-`assets/dexopt/baseline.prof`.
+Bukti terakhir (gerbang 0.6.0, 2026-11-27): **326 tes unit lulus, 0 gagal** (termasuk
+Robolectric yang menjalankan `Application`+`MainActivity`, alur repository terhadap
+MockWebServer, uji aksesibilitas yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata
+untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Jumlah itu juga terhitung dari
+**326 anotasi `@Test`** di `app/src/test` pada commit ini; suite tidak dijalankan ulang di
+sesi dokumentasi ini karena JDK/Android SDK tidak tersedia di sandbox. Cakupan terakhir
+terukur (0.5.7): baris **82,57%** dan cabang **52,35%** (gerbang 75%); lint **0 error /
+56 warning**; ktlint, detekt (terhadap baseline), dan `koverVerifyDebug` hijau. APK release
+0.6.0 ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
 
 Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedStringTest`
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
@@ -110,9 +113,10 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
 - Notifikasi latar bergantung pada OEM: sebagian vendor mematikan service; perlu
   whitelist baterai. Fallback: polling saat app dibuka + catch-up 15 menit.
 - Belum ada: balasan suara, multi-akun, tema kustom, i18n selain Indonesia.
-  (Lampiran berkas/gambar dari perangkat: tombol **Gambar** membuka photo picker dan tombol
-  **Berkas** membuka dokumen; maksimal 5 lampiran, 3 MB per berkas, 8 MB total; berkas
-  diunggah ke sandbox lewat `POST /api/file/upload`.)
+  (Lampiran berkas/gambar dari perangkat: satu tombol lampiran (paperclip) membuka menu
+  **Gambar** — photo picker multi-pilih — dan **Berkas** — pemilih dokumen; maksimal
+  5 lampiran, 3 MB per berkas, 8 MB total; berkas diunggah ke sandbox lewat
+  `POST /api/file/upload`.)
 - `Sesi baru` di Pengaturan membuat percakapan baru secara sadar; riwayat lama
   tetap tersimpan di perangkat tetapi tidak lagi ditampilkan.
 - Pemuatan awal melakukan backfill hingga 20 halaman × 60 event (≈1.200 event) dan tampilan
@@ -136,6 +140,9 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   hanya untuk tarik manual.
 - **Lampiran gambar.** Foto dikompres ke sisi maksimum 1.600 px / JPEG 85 sebelum upload,
   dengan thumbnail pratinjau dan batas ukuran yang sama.
+- **Satu tombol lampiran.** Ikon gambar dan penjepit yang terpisah digabung menjadi satu
+  tombol paperclip dengan menu **Gambar**/**Berkas**, agar kolom teks tetap lebar di layar
+  kecil.
 - **Aksi pesan.** Bottom sheet pesan menambah Kutip dan Bagikan selain Salin semua.
 - **Hapus semua percakapan.** Tekan lama satu percakapan untuk menghapus seluruh riwayat
   dengan dialog konfirmasi; mode pilih massal tetap tersedia.

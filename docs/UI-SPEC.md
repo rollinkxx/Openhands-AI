@@ -50,31 +50,34 @@ Acuan visual: WhatsApp Android. Tujuannya bukan meniru logo/merek, tetapi
 1. **Bubble menempel ke sisi pengirim**, bukan di tengah. Pesan sendiri hijau.
 2. **Jam di dalam bubble**, rata kanan bawah, warna `textSecondary`.
 3. **Pemisah tanggal** di tengah ("HARI INI", "KEMARIN", "24 November 2025").
-4. **Composer**: ikon mikrofon saat kosong, berubah jadi tombol kirim hijau saat ada teks. `ImeAction.Send` mengirim tanpa menutup keyboard. Dua tombol lampiran terpisah: ikon gambar langsung membuka galeri multi-pilih (`PickMultipleVisualMedia`, fallback `GetMultipleContents` dengan `image/*`), ikon penjepit membuka pemilih dokumen (`OpenMultipleDocuments`, `*/*`).
+4. **Composer**: satu tombol lampiran (paperclip, `cd_attach`) di kiri membuka menu kecil berisi dua pilihan: **Gambar** (`PickMultipleVisualMedia`, fallback `GetMultipleContents` dengan `image/*`) dan **Berkas** (`OpenMultipleDocuments`, `*/*`). Tidak ada ikon mikrofon; tombol kirim hijau selalu tampil dan meredup saat composer kosong. `ImeAction.Default`: Enter menambah baris baru, hanya tombol kirim yang mengirim.
 5. **Auto-scroll** ke pesan terakhir saat ada pesan baru.
 6. **Status bar berwarna sama dengan app bar**, navigasi bawah mengikuti latar.
 7. **Typing/streaming**: titik-titik animasi di header saat agen mulai, lalu teks mengalir di baris streaming (bukan bubble baru per token) tanpa kursor/pointer di ujung teks. Streaming tidak memaksa gulir bila pengguna sedang membaca riwayat, dan hanya menggulir saat baris terbaru benar-benar melewati lipatan layar.
 8. **Tool call agen** dirender sebagai chip ringkas `N aktivitas · ringkasan`; ketuk untuk delapan aktivitas terakhir. Bukan blok JSON mentah.
-9. **Long-press bubble** → salin teks; tautan & blok kode tetap dapat dibaca.
+9. **Long-press bubble** → panel aksi: **Salin semua** (teks juga bisa diseleksi), **Kutip** (menambahkan teks sebagai `> …` ke draf), dan **Bagikan** (chooser sistem). Tautan & blok kode tetap dapat dibaca.
 10. **Kirim ulang** dengan menekan ikon peringatan; status: jam → centang → centang ganda biru.
 11. **Gambar inline**: gambar dari agen tampil di bubble, ketuk untuk layar penuh; URL teks menjadi tautan yang bisa diketuk.
 12. **Kontrol agen**: tombol jeda/lanjutkan di header memanggil endpoint interrupt/run agen; status "paused" menang atas indikator streaming.
 13. **Context window**: badge `ctx`/persentase di header membuka dialog pemakaian context; data berasal dari event `stats`/`full_state`.
 14. **Daftar percakapan**: avatar berwarna stabil per id dan chip `N aktivitas · ringkasan` untuk aktivitas terakhir.
 15. **Penalaran agen**: hanya satu chip ringkas (`Penalaran agen` / `Penalaran · N langkah`) di transkrip. Ketuk chip membuka bottom sheet berisi teks penalaran lengkap (redaksi `Redact.text`, cap 4.000 karakter, dapat digulir) dengan tombol Salin dan Tutup. Sheet tidak pernah terbuka sendiri saat streaming.
+16. **Markdown**: tebal, kode inline, tautan, dan blok kode berpagar dengan label bahasa + tombol **Salin kode**; teks streaming yang belum tertutup tetap tampil.
+17. **Pencarian**: daftar percakapan punya kolom cari judul/preview; header chat membuka dialog cari pesan dan melompat ke posisi hasil.
+18. **FAB pesan baru**: muncul saat pembaca menggulir ke atas, dengan badge jumlah pesan baru; tidak muncul saat sudah di dasar.
 
 ## Larangan (agar tidak menyimpang dari target "minimal")
 
 - Tanpa Material 3/appcompat; hanya `foundation` + komponen kustom.
 - Tanpa font kustom (pakai Roboto sistem).
 - Tanpa wallpaper doodle (menambah aset; latar solid + warna sesuai token).
-- Tanpa library ikon besar; semua ikon vector XML yang dibuat sendiri (9 ikon UI saat ini).
+- Tanpa library ikon besar; semua ikon vector XML yang dibuat sendiri (13 ikon: 12 UI + `ic_notification`).
 
 ## Anggaran ukuran
 
 | Komponen | Anggaran |
 |---|---|
-| APK release total | ≤ 4 MB (terukur 0.5.0: **1,65 MB** dengan Coil; F0 0,88 MB) |
+| APK release total | ≤ 4 MB (terukur 0.6.0: **1,83 MiB / 1.914.649 byte**; 0.5.0: 1,65 MB dengan Coil; F0 0,88 MB) |
 | Aset gambar | ≤ 50 KB |
 | Font | 0 |
 | Native lib | hanya yang dibawa AndroidX (~37 KB) |
