@@ -16,7 +16,20 @@
   161 unit test + 11 tes instrumentasi di emulator API 34). Rincian dan jebakan teknis
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
-## Status terkini (2026-11-28)
+## Status terkini (2026-11-24)
+- **0.6.3 / versionCode 35 dirilis**: tag `agentic-ai-v0.6.3` di `71a812a`, release
+  `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.3`.
+  APK 1.954.113 B, sha256 `0bceb3acb377ba717e21abf50926bf067e9647c30fb09a90d0f35dbcdf309391`,
+  v2 + zipalign; aset diunduh ulang byte-identik. CI remote `46155036749` sukses.
+  Gate 408 tes, ktlint/detekt/lint/kover/SBOM/R8 hijau; kover baris 83,4% / cabang 56,3%.
+  Isi: OPEN-08/10/12, header "ada masalah" (status lama dibersihkan event tool),
+  PendingIntent unik, secret gate, echo O(n), `assembleRelease` di CI.
+  Bukti: `docs/QA-RELEASE-0.6.3.md`. `scripts/verify.sh` kini 6 gerbang (tes, style,
+  lint, kover+SBOM, build, artefak).
+- **Akar "ada masalah"**: `updateAgentProgress` hanya menulis `executionStatus` untuk
+  `RUNNING`; status `error` lama bertahan saat event tool berikutnya. Perbaikan: setiap
+  fase menulis `AgentRun.statusForPhase(phase)`. Tes regresi mereplay `error → tool` dan
+  gagal tanpa baris itu.
 - **0.6.2 / versionCode 34 dirilis**: tag `agentic-ai-v0.6.2` di `2faf617`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.2`.
   APK 1.953.341 B, sha256 `6a9da9940cc0699a8c33347c02940b6d884a4576af7e27dad2832ff8dccc83e0`,
