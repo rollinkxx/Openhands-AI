@@ -30,7 +30,7 @@
   v2 + zipalign; aset diunduh ulang byte-identik. PR #17, CI `46051408053` hijau.
   Fitur: PATCH judul, Markdown + blok kode, pencarian daftar/pesan, FAB pesan baru,
   refresh senyap, kompresi gambar, kutip/bagikan, hapus semua, logo header, versi di setelan.
-  Gate 326 tes, ktlint/detekt/lint/kover/R8 hijau. Sisa kandidat 0.7.0 di `docs/BACKLOG.md`.
+  Gate 326 tes, ktlint/detekt/lint/kover/R8 hijau. Kandidat 0.7.0-nya selesai di 0.6.1.
 - **0.5.6 / versionCode 30 dirilis**: tag `agentic-ai-v0.5.6` di `f451f26`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.5.6`.
   APK 1.861.929 B, sha256 `ddc822a4e8e94aa3669a125b16376f6c347d3459f65d6f0d8e0be996b248d8f5`,
