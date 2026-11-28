@@ -1,8 +1,13 @@
 package dev.rollink.chat.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.util.Base64
 import dev.rollink.chat.R
+import dev.rollink.chat.domain.AgentProgress
+import dev.rollink.chat.domain.AgentRun
+import dev.rollink.chat.domain.AgentRunPhase
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.Connection
@@ -14,6 +19,7 @@ import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.RefreshSource
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
+import dev.rollink.chat.domain.UploadProgress
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +66,18 @@ class ConversationRepository(
     @Volatile
     private var memoryTarget: Boolean? = null
     private val sendMutex = Mutex()
+    private val outboxLock = Mutex()
+
+    /** Durable pending-send log; created once a profile exists. */
+    private var outbox: OutboxStore? = null
+    private var outboxFlushJob: Job? = null
+    private var outboxRetryJob: Job? = null
+    private val uploadCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Set false only when the platform reports no network; never inferred from one failure. */
+    @Volatile
+    private var networkAvailable = true
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     /** Attachments stay in memory only; they are needed again if the user retries a failure. */
     private val outgoingAttachments =
@@ -153,14 +171,18 @@ class ConversationRepository(
             )
         }
         launchFrameConsumer()
+        outbox = OutboxStore(appContext, profileKey(saved))
+        registerNetworkMonitor()
         scope.launch {
             _state.update { it.copy(messages = eventStore?.load().orEmpty()) }
+            restoreOutbox()
             refreshMemorySettings(saved)
             syncConversationList(saved, RefreshSource.AUTO)
             val latest = profile ?: saved
             val active = latest.conversations.firstOrNull { it.id == latest.activeConversationId }
                 ?: latest.conversations.firstOrNull()
             if (active != null) activate(latest, active, open = false)
+            flushOutbox()
         }
     }
 
@@ -195,6 +217,8 @@ class ConversationRepository(
                     lastSeq = 0
                     streaming.clear()
                     streamingItemId = null
+                    outbox = OutboxStore(appContext, profileKey(saved))
+                    registerNetworkMonitor()
                     val meta = saved.conversations.firstOrNull { it.id == saved.activeConversationId }
                         ?: saved.conversations.firstOrNull()
                     activeMeta = meta
@@ -224,6 +248,8 @@ class ConversationRepository(
                     } else {
                         _state.update { it.copy(screen = Screen.LIST) }
                     }
+                    restoreOutbox()
+                    flushOutbox()
                 }
                 ApiResult.Unauthorized -> _state.update {
                     it.copy(authBusy = false, authError = "Token ditolak (401). Periksa kembali token Anda.")
@@ -244,6 +270,9 @@ class ConversationRepository(
         draftSaveJob?.cancel()
         draftSaveJob = null
         pendingDraft = null
+        outboxFlushJob?.cancel()
+        outboxRetryJob?.cancel()
+        outbox = null
         synchronized(echoLock) {
             recentOutgoing.clear()
             echoAccepted.clear()
@@ -253,6 +282,7 @@ class ConversationRepository(
         synchronized(streaming) { streaming.clear() }
         // Signing out must not leave the previous account's transcripts on the device.
         runCatching { java.io.File(appContext.filesDir, "chat").deleteRecursively() }
+        runCatching { java.io.File(appContext.filesDir, "outbox").deleteRecursively() }
         tokens.clear()
         profile = null
         eventStore = null
@@ -704,18 +734,29 @@ class ConversationRepository(
             try {
                 sendMutex.withLock {
                     val current = profile ?: return@withLock
+                    val conversationId = conversation?.id ?: activeMeta?.id ?: return@withLock
+                    val clientId = UUID.randomUUID().toString()
                     val local = ChatMessage(
-                        id = "local-${UUID.randomUUID()}",
+                        id = "local-$clientId",
                         text = trimmed.ifBlank { appContext.getString(R.string.attachment_only) },
                         mine = true,
                         timestampMs = clock(),
-                        state = SendState.SENDING,
+                        state = SendState.PENDING,
+                        clientId = clientId,
                     )
                     rememberOutgoing(trimmed)
                     outgoingText[local.id] = trimmed
                     if (attachments.isNotEmpty()) outgoingAttachments[local.id] = attachments
                     eventStore?.upsert(local)
                     publish(local)
+                    // Persisted before the request, so a process death cannot lose the tap.
+                    persistOutbox(
+                        message = local,
+                        conversationId = conversationId,
+                        text = trimmed,
+                        hadAttachments = attachments.isNotEmpty(),
+                        resetAttempts = true,
+                    )
                     _state.update { it.copy(sending = true) }
                     try {
                         deliver(current, local, attachments, trimmed)
@@ -731,18 +772,28 @@ class ConversationRepository(
 
     fun resend(messageId: String) {
         val message = _state.value.messages.firstOrNull { it.id == messageId } ?: return
-        if (message.state != SendState.FAILED) return
+        if (message.state != SendState.FAILED && message.state != SendState.PENDING) return
         if (!sendGate.compareAndSet(false, true)) return
         scope.launch {
             try {
                 sendMutex.withLock {
                     val current = profile ?: return@withLock
-                    updateMessage(message.copy(state = SendState.SENDING))
+                    val conversationId = conversation?.id ?: activeMeta?.id ?: return@withLock
+                    val clientId = message.clientId ?: UUID.randomUUID().toString()
+                    val retried = message.copy(state = SendState.PENDING, failure = "", clientId = clientId)
+                    updateMessage(retried)
+                    persistOutbox(
+                        message = retried,
+                        conversationId = conversationId,
+                        text = outgoingText[message.id] ?: message.text,
+                        hadAttachments = outgoingAttachments.containsKey(message.id),
+                        resetAttempts = true,
+                    )
                     _state.update { it.copy(sending = true) }
                     try {
                         deliver(
                             current,
-                            message.copy(state = SendState.SENDING),
+                            retried,
                             outgoingAttachments[message.id].orEmpty(),
                             outgoingText[message.id] ?: message.text,
                         )
@@ -754,6 +805,62 @@ class ConversationRepository(
                 sendGate.set(false)
             }
         }
+    }
+
+    /**
+     * Rewrites a failed message and queues it again. Only FAILED messages are editable: a
+     * delivered message is server history and a pending one is still owned by the sender.
+     */
+    fun editFailedMessage(messageId: String, newText: String): Boolean {
+        val trimmed = newText.trim()
+        if (trimmed.isEmpty()) return false
+        val message = _state.value.messages.firstOrNull { it.id == messageId } ?: return false
+        if (message.state != SendState.FAILED) return false
+        val clientId = UUID.randomUUID().toString()
+        val edited = message.copy(text = trimmed, state = SendState.PENDING, failure = "", clientId = clientId)
+        scope.launch {
+            updateMessage(edited)
+            outgoingText[edited.id] = trimmed
+            val conversationId = conversation?.id ?: activeMeta?.id
+            message.clientId?.let { outbox?.remove(it) }
+            if (conversationId != null) {
+                persistOutbox(
+                    message = edited,
+                    conversationId = conversationId,
+                    text = trimmed,
+                    hadAttachments = outgoingAttachments.containsKey(message.id),
+                    resetAttempts = true,
+                )
+            }
+            flushOutbox()
+        }
+        return true
+    }
+
+    /** Removes a failed or not-yet-sent message locally; a delivered one cannot be deleted. */
+    fun deleteMessage(messageId: String): Boolean {
+        val message = _state.value.messages.firstOrNull { it.id == messageId } ?: return false
+        if (message.state == SendState.SENT) return false
+        scope.launch {
+            eventStore?.remove(messageId)
+            outgoingText.remove(messageId)
+            outgoingAttachments.remove(messageId)
+            message.clientId?.let { outbox?.remove(it) }
+            val pending = outbox?.count() ?: 0
+            _state.update { state ->
+                state.copy(
+                    messages = state.messages.filterNot { it.id == messageId },
+                    outboxPending = pending,
+                )
+            }
+        }
+        return true
+    }
+
+    /** Stops the attachment upload of the message being sent; the send then fails cleanly. */
+    fun cancelUpload() {
+        uploadCancelled.set(true)
+        _state.update { state -> state.copy(upload = state.upload?.copy(cancelling = true)) }
     }
 
     /** Interrupt the agent's current run; the sandbox and its session stay alive. */
@@ -924,8 +1031,9 @@ class ConversationRepository(
 
     suspend fun syncNow() {
         val current = profile ?: return
-        val conv = conversation ?: ensureConversation(current) ?: return
-        syncEvents(current, conv, notify = !isAppForeground())
+        val conv = conversation ?: ensureConversation(current)
+        if (conv != null) syncEvents(current, conv, notify = !isAppForeground())
+        flushOutboxNow()
     }
 
     private fun launchFrameConsumer() {
@@ -979,17 +1087,27 @@ class ConversationRepository(
         // Everything below hits the network, so it runs outside the lock: opening the next
         // conversation must not wait for this one's download to finish.
         if (generation != activationGeneration.get()) return
-        val conv = ensureConversation(updated)
-        if (conv == null) {
-            _state.update { it.copy(loadingHistory = false) }
-            return
+        when (val ensured = ensureConversationStatus(updated)) {
+            is EnsureResult.Ready -> {
+                val conv = ensured.conversation
+                if (!isCurrent(conv.id)) return
+                syncEvents(updated, conv, notify = false)
+                if (!isCurrent(conv.id)) return
+            }
+            EnsureResult.Gone -> {
+                _state.update { it.copy(loadingHistory = false) }
+                return
+            }
+            EnsureResult.Offline -> {
+                // Offline is not "missing": keep the cached transcript, start the stream and
+                // let its backoff reconnect as soon as the network returns.
+                _state.update { it.copy(loadingHistory = false, connection = Connection.OFFLINE) }
+            }
         }
-        if (!isCurrent(conv.id)) return
-        syncEvents(updated, conv, notify = false)
-        if (!isCurrent(conv.id)) return
         _state.update { it.copy(loadingHistory = false) }
         startStream()
         startPolling()
+        flushOutbox()
     }
 
     /** Local part of a switch: cancels the old streams, resets cursors, shows the cache. */
@@ -1036,6 +1154,8 @@ class ConversationRepository(
                 agentActionBusy = false,
                 loadingHistory = true,
                 conversationGone = false,
+                agentProgress = null,
+                upload = null,
             )
         }
         val cached = eventStore?.load(historyLimit).orEmpty()
@@ -1059,6 +1179,7 @@ class ConversationRepository(
         reconcileLocalEchoes()
         // The persisted count may predate this rule; the cached transcript is the truth.
         refreshActivityMeta()
+        restoreOutbox()
         return updated
     }
 
@@ -1067,14 +1188,33 @@ class ConversationRepository(
         touchMeta(latest)
     }
 
-    private suspend fun ensureConversation(current: TokenStore.Profile): AppConversation? {
-        var conv = fetchConversation(current)
-        if (conv == null) {
+    private sealed interface EnsureResult {
+        data class Ready(val conversation: AppConversation) : EnsureResult
+
+        /** The server answered and the conversation is not there. */
+        data object Gone : EnsureResult
+
+        /** The server could not be reached; the conversation may well exist. */
+        data object Offline : EnsureResult
+    }
+
+    private suspend fun ensureConversationStatus(current: TokenStore.Profile): EnsureResult {
+        val fetched = fetchConversationStatus(current)
+        if (fetched is ConversationFetch.Gone) {
             _state.update {
                 it.copy(banner = "Percakapan ini tidak ada di server. Buat percakapan baru dari daftar.")
             }
-            return null
+            return EnsureResult.Gone
         }
+        if (fetched !is ConversationFetch.Found) {
+            // A failed request is not proof the conversation is missing. Keep the cache and
+            // let the stream's backoff (and the network callback) retry.
+            _state.update {
+                it.copy(connection = Connection.OFFLINE, banner = "Tidak ada koneksi. Menyambung ulang…")
+            }
+            return EnsureResult.Offline
+        }
+        var conv = fetched.conversation
         if (conv.sandboxStatus == "PAUSED" || conv.sandboxStatus == "STARTING") {
             conv = resumeSandbox(current, conv)
         }
@@ -1094,8 +1234,11 @@ class ConversationRepository(
                 },
             )
         }
-        return conv
+        return EnsureResult.Ready(conv)
     }
+
+    private suspend fun ensureConversation(current: TokenStore.Profile): AppConversation? =
+        (ensureConversationStatus(current) as? EnsureResult.Ready)?.conversation
 
     /** Adopts the server-assigned conversation id when it differs from ours. */
     private fun adoptSandbox(current: TokenStore.Profile, conv: AppConversation) {
@@ -1106,6 +1249,7 @@ class ConversationRepository(
             val renamed = meta.copy(id = conv.id)
             activeMeta = renamed
             eventStore = EventStore(appContext, conv.id)
+            scope.launch { outbox?.reassign(meta.id, conv.id) }
             updateProfile { latest ->
                 latest.copy(
                     conversations = latest.conversations.map { if (it.id == meta.id) renamed else it },
@@ -1122,23 +1266,47 @@ class ConversationRepository(
         }
     }
 
-    private suspend fun fetchConversation(current: TokenStore.Profile): AppConversation? {
-        val id = conversation?.id ?: activeMeta?.id ?: return null
+    private sealed interface ConversationFetch {
+        data class Found(val conversation: AppConversation) : ConversationFetch
+
+        data object Gone : ConversationFetch
+
+        data object Offline : ConversationFetch
+    }
+
+    private suspend fun fetchConversationStatus(current: TokenStore.Profile): ConversationFetch {
+        val id = conversation?.id ?: activeMeta?.id ?: return ConversationFetch.Gone
         return when (val result = api.conversations(current.token, id)) {
             is ApiResult.Ok -> {
                 val conv = result.value.firstOrNull()
                 // Only an empty server answer proves the conversation is gone; a network
                 // failure must not offer a new session.
-                if (conv == null) _state.update { it.copy(conversationGone = true) }
-                conv
+                if (conv == null) {
+                    _state.update { it.copy(conversationGone = true) }
+                    ConversationFetch.Gone
+                } else {
+                    ConversationFetch.Found(conv)
+                }
             }
             ApiResult.Unauthorized -> {
                 expiredSession(current)
-                null
+                ConversationFetch.Offline
             }
-            else -> null
+            is ApiResult.Http -> {
+                noteRest(false)
+                noteRateLimit(result)
+                ConversationFetch.Offline
+            }
+            is ApiResult.Network -> {
+                noteRest(false)
+                ConversationFetch.Offline
+            }
+            else -> ConversationFetch.Offline
         }
     }
+
+    private suspend fun fetchConversation(current: TokenStore.Profile): AppConversation? =
+        (fetchConversationStatus(current) as? ConversationFetch.Found)?.conversation
 
     /**
      * A single 401 can be a server hiccup, and wiping the token costs the user a manual login.
@@ -1167,6 +1335,9 @@ class ConversationRepository(
                 sandboxStatus = conv.sandboxStatus,
                 executionStatus = conv.executionStatus ?: it.executionStatus,
             )
+        }
+        conv.executionStatus?.let { status ->
+            AgentRun.phaseForStatus(status)?.let { phase -> updateAgentProgress(phase) }
         }
     }
 
@@ -1222,7 +1393,8 @@ class ConversationRepository(
             currentCoroutineContext().ensureActive()
             if (!isCurrent(conv.id)) return conv
             delay(1500)
-            val refreshed = fetchConversation(current) ?: return@repeat
+            // An offline fetch must not burn the whole resume budget; the stream retries later.
+            val refreshed = fetchConversation(current) ?: return conv
             if (refreshed.sandboxStatus == "RUNNING") return refreshed
         }
         return fetchConversation(current) ?: conv
@@ -1270,7 +1442,11 @@ class ConversationRepository(
                     return
                 }
                 is ApiResult.Http -> {
-                    _state.update { it.copy(banner = "Sinkronisasi tertunda (HTTP ${result.code}).") }
+                    if (RateLimitParser.isRateLimited(result)) {
+                        noteRateLimit(result)
+                    } else {
+                        _state.update { it.copy(banner = "Sinkronisasi tertunda (HTTP ${result.code}).") }
+                    }
                     return
                 }
                 is ApiResult.Network -> {
@@ -1302,31 +1478,45 @@ class ConversationRepository(
         if (!isCurrent(convId)) return emptyList()
         return when (val mapped = EventMapper.map(event)) {
             is EventMapper.Mapped.Message -> ingestMessage(mapped, store, convId, notify, advanceCursor)
-            is EventMapper.Mapped.Activity -> storeRow(
-                ChatMessage(
-                    id = mapped.id,
-                    text = mapped.label,
-                    mine = false,
-                    timestampMs = mapped.timestampMs,
-                    kind = MessageKind.ACTIVITY,
-                    detail = mapped.detail,
-                ),
-                store,
-                convId,
-                advanceCursor,
-            )
-            is EventMapper.Mapped.Thinking -> storeRow(
-                ChatMessage(
-                    id = mapped.id,
-                    text = mapped.text,
-                    mine = false,
-                    timestampMs = mapped.timestampMs,
-                    kind = MessageKind.THINKING,
-                ),
-                store,
-                convId,
-                advanceCursor,
-            )
+            is EventMapper.Mapped.Activity -> {
+                val tool = event.str("tool_name")
+                updateAgentProgress(
+                    phase = AgentRunPhase.TOOL,
+                    activity = AgentRun.humanizeActivity(tool, mapped.label),
+                    tool = tool.orEmpty(),
+                )
+                storeRow(
+                    ChatMessage(
+                        id = mapped.id,
+                        text = mapped.label,
+                        mine = false,
+                        timestampMs = mapped.timestampMs,
+                        kind = MessageKind.ACTIVITY,
+                        detail = mapped.detail,
+                    ),
+                    store,
+                    convId,
+                    advanceCursor,
+                )
+            }
+            is EventMapper.Mapped.Thinking -> {
+                updateAgentProgress(
+                    phase = AgentRunPhase.THINKING,
+                    activity = mapped.text.lineSequence().firstOrNull()?.take(AGENT_ACTIVITY_MAX).orEmpty(),
+                )
+                storeRow(
+                    ChatMessage(
+                        id = mapped.id,
+                        text = mapped.text,
+                        mine = false,
+                        timestampMs = mapped.timestampMs,
+                        kind = MessageKind.THINKING,
+                    ),
+                    store,
+                    convId,
+                    advanceCursor,
+                )
+            }
             is EventMapper.Mapped.TaskList -> storeRow(
                 ChatMessage(
                     id = mapped.id,
@@ -1347,6 +1537,9 @@ class ConversationRepository(
                         contextWindow = mapped.contextWindow ?: state.contextWindow,
                         perTurnToken = mapped.perTurnToken ?: state.perTurnToken,
                     )
+                }
+                mapped.label?.let { status ->
+                    AgentRun.phaseForStatus(status)?.let { phase -> updateAgentProgress(phase) }
                 }
                 emptyList()
             }
@@ -1603,17 +1796,52 @@ class ConversationRepository(
     private suspend fun uploadAll(url: String, key: String, files: List<OutgoingAttachment>): Result<List<String>> {
         val workspace = workspaceOrFailure(url, key).getOrElse { return Result.failure(it) }
         val paths = mutableListOf<String>()
-        for (file in files) {
-            val safeName = safeFileName(file.name)
-            val path = workspace.trimEnd('/') + "/" + safeName
-            when (val result = api.uploadFile(url, key, path, safeName, file.mimeType, file.bytes)) {
-                is ApiResult.Ok -> paths += path
-                else -> return Result.failure(
-                    IllegalStateException(uploadError(file, result)),
+        try {
+            files.forEachIndexed { index, file ->
+                if (uploadCancelled.get()) {
+                    return Result.failure(IllegalStateException(UPLOAD_CANCELLED_REASON))
+                }
+                val safeName = safeFileName(file.name)
+                val path = workspace.trimEnd('/') + "/" + safeName
+                publishUpload(file, index, files.size, 0L, file.size.toLong())
+                val result = api.uploadFile(
+                    conversationUrl = url,
+                    sessionKey = key,
+                    path = path,
+                    fileName = safeName,
+                    mimeType = file.mimeType,
+                    bytes = file.bytes,
+                    onProgress = { sent, total -> publishUpload(file, index, files.size, sent, total) },
+                    isCancelled = { uploadCancelled.get() },
                 )
+                when (result) {
+                    is ApiResult.Ok -> paths += path
+                    else -> return Result.failure(
+                        IllegalStateException(
+                            if (uploadCancelled.get()) UPLOAD_CANCELLED_REASON else uploadError(file, result),
+                        ),
+                    )
+                }
             }
+        } finally {
+            _state.update { it.copy(upload = null) }
         }
         return Result.success(paths)
+    }
+
+    private fun publishUpload(file: OutgoingAttachment, index: Int, count: Int, sent: Long, total: Long) {
+        _state.update { state ->
+            state.copy(
+                upload = UploadProgress(
+                    fileName = file.name,
+                    fileIndex = index + 1,
+                    fileCount = count,
+                    bytesSent = sent,
+                    bytesTotal = total,
+                    cancelling = uploadCancelled.get(),
+                ),
+            )
+        }
     }
 
     private fun uploadError(file: OutgoingAttachment, result: ApiResult<*>): String = when (result) {
@@ -1648,12 +1876,22 @@ class ConversationRepository(
         message: ChatMessage,
         attachments: List<OutgoingAttachment> = emptyList(),
         text: String = message.text,
+        checkDuplicates: Boolean = false,
     ) {
         var attempt = 0
         val owningConversation = conversation?.id ?: activeMeta?.id ?: return
+        if (!isCurrent(owningConversation)) return
+        // A restored outbox entry whose server copy is already in the transcript must not be
+        // sent again: that is exactly the duplicate an idempotency key protects against.
+        if (checkDuplicates && alreadyDelivered(message, text, owningConversation)) {
+            markSent(current, message)
+            return
+        }
+        uploadCancelled.set(false)
         while (true) {
             if (!isCurrent(owningConversation)) return
             val conversationId = conversation?.id ?: activeMeta?.id ?: return
+            updateMessage(message.copy(state = SendState.SENDING, failure = ""))
             val content = when (val built = buildContent(conversationId, text, attachments)) {
                 is ContentBuild.Ok -> built.parts
                 is ContentBuild.Failed -> {
@@ -1661,22 +1899,10 @@ class ConversationRepository(
                     return
                 }
             }
-            when (val result = api.sendMessage(current.token, conversationId, content)) {
+            when (val result = api.sendMessage(current.token, conversationId, content, message.clientId)) {
                 is ApiResult.Ok -> {
                     if (result.value.success) {
-                        outgoingAttachments.remove(message.id)
-                        outgoingText.remove(message.id)
-                        if (_state.value.messages.any { it.id == message.id }) {
-                            updateMessage(message.copy(state = SendState.SENT))
-                        } else {
-                            eventStore?.remove(message.id)
-                        }
-                        touchMeta(message)
-                        noteRest(true)
-                        _state.update { it.copy(executionStatus = "running") }
-                        scope.launch {
-                            conversation?.let { syncEvents(current, it, notify = !isAppForeground()) }
-                        }
+                        markSent(current, message)
                         return
                     }
                     fail(message, "Server menolak pesan: ${result.value.message ?: "tanpa alasan"}")
@@ -1684,9 +1910,16 @@ class ConversationRepository(
                 }
                 ApiResult.Unauthorized -> {
                     expiredSession(current)
+                    markPending(message, "Sesi ditolak sementara. Pesan akan dicoba lagi.")
                     return
                 }
                 is ApiResult.Http -> {
+                    if (RateLimitParser.isRateLimited(result)) {
+                        val info = RateLimitParser.parse(result, clock())
+                        _state.update { it.copy(rateLimit = info) }
+                        fail(message, info.message, retryAt = info.resetAtMs ?: info.retryAfterMs?.let { clock() + it })
+                        return
+                    }
                     if (result.code == 409 && attempt < 3) {
                         attempt++
                         conversation = ensureConversation(current)
@@ -1703,12 +1936,7 @@ class ConversationRepository(
                 }
                 is ApiResult.Network -> {
                     noteRest(false)
-                    if (attempt < 4) {
-                        attempt++
-                        delay(backoff(attempt))
-                        continue
-                    }
-                    fail(message, "Tidak ada koneksi. Ketuk pesan untuk mencoba lagi.")
+                    markPending(message, "Tidak ada koneksi. Pesan akan dikirim ulang otomatis.")
                     return
                 }
                 else -> {
@@ -1719,14 +1947,77 @@ class ConversationRepository(
         }
     }
 
-    private suspend fun fail(message: ChatMessage, reason: String) {
+    /** Confirms delivery locally, drops the outbox entry and lets the agent run continue. */
+    private suspend fun markSent(current: TokenStore.Profile, message: ChatMessage) {
+        outgoingAttachments.remove(message.id)
+        outgoingText.remove(message.id)
         if (_state.value.messages.any { it.id == message.id }) {
-            updateMessage(message.copy(state = SendState.FAILED))
+            updateMessage(message.copy(state = SendState.SENT, failure = ""))
+        } else {
+            eventStore?.remove(message.id)
+        }
+        message.clientId?.let { outbox?.remove(it) }
+        // A restored entry may already have its server copy in the transcript.
+        reconcileLocalEchoes()
+        val pending = outbox?.count() ?: 0
+        touchMeta(message)
+        noteRest(true)
+        _state.update { it.copy(executionStatus = "running", outboxPending = pending) }
+        updateAgentProgress(AgentRunPhase.WAITING, activity = "Menunggu agen")
+        scope.launch {
+            conversation?.let { syncEvents(current, it, notify = !isAppForeground()) }
+        }
+    }
+
+    /**
+     * A transient failure leaves the message in the durable outbox and schedules an
+     * exponential-backoff retry instead of asking the user to tap again.
+     */
+    private suspend fun markPending(message: ChatMessage, reason: String) {
+        val clientId = message.clientId
+        val entry = clientId?.let { id -> outbox?.load()?.firstOrNull { it.clientId == id } }
+        val attempts = (entry?.attempts ?: 0) + 1
+        val delayMs = outboxBackoff(attempts)
+        if (entry != null) {
+            outbox?.upsert(
+                entry.copy(
+                    attempts = attempts,
+                    nextAttemptAt = clock() + delayMs,
+                    lastError = reason,
+                    terminal = false,
+                ),
+            )
+        }
+        if (_state.value.messages.any { it.id == message.id }) {
+            updateMessage(message.copy(state = SendState.PENDING, failure = ""))
+        }
+        _state.update { it.copy(banner = reason, connection = Connection.OFFLINE) }
+        scheduleOutboxRetry(delayMs)
+    }
+
+    private suspend fun fail(message: ChatMessage, reason: String, retryAt: Long? = null) {
+        if (_state.value.messages.any { it.id == message.id }) {
+            updateMessage(message.copy(state = SendState.FAILED, failure = reason))
+        }
+        message.clientId?.let { clientId ->
+            val entry = outbox?.load()?.firstOrNull { it.clientId == clientId }
+            if (entry != null) {
+                outbox?.upsert(
+                    entry.copy(
+                        lastError = reason,
+                        terminal = true,
+                        nextAttemptAt = retryAt ?: 0,
+                    ),
+                )
+            }
         }
         _state.update { it.copy(error = reason) }
     }
 
-    private fun backoff(attempt: Int): Long = (1_000L shl (attempt - 1).coerceIn(0, 4)).coerceAtMost(16_000L)
+    /** Outbox retries back off further than an inline retry: minutes, not seconds. */
+    private fun outboxBackoff(attempt: Int): Long =
+        (INITIAL_OUTBOX_BACKOFF_MS shl (attempt - 1).coerceIn(0, MAX_BACKOFF_SHIFT))
+            .coerceAtMost(MAX_OUTBOX_BACKOFF_MS)
 
     /**
      * Keeps the composer text per conversation, so changing screens loses nothing.
@@ -1780,12 +2071,235 @@ class ConversationRepository(
         }
     }
 
+    private fun profileKey(profile: TokenStore.Profile): String = profile.profileId.ifBlank { profile.userId }
+
+    /** Writes (or refreshes) the durable outbox entry for a message. */
+    private suspend fun persistOutbox(
+        message: ChatMessage,
+        conversationId: String,
+        text: String,
+        hadAttachments: Boolean,
+        resetAttempts: Boolean,
+    ) {
+        val clientId = message.clientId ?: return
+        val store = outbox ?: return
+        val previous = store.load().firstOrNull { it.clientId == clientId }
+        store.upsert(
+            OutboxEntry(
+                clientId = clientId,
+                conversationId = conversationId,
+                text = text,
+                createdAt = previous?.createdAt ?: message.timestampMs,
+                attempts = if (resetAttempts) 0 else previous?.attempts ?: 0,
+                nextAttemptAt = if (resetAttempts) 0 else previous?.nextAttemptAt ?: 0,
+                lastError = "",
+                hadAttachments = hadAttachments,
+                terminal = false,
+            ),
+        )
+        val pending = store.count()
+        _state.update { it.copy(outboxPending = pending) }
+    }
+
+    /**
+     * Surfaces pending outbox entries for the active conversation after a start, a restart or
+     * a switch. A cached bubble with no outbox entry was interrupted mid-send and becomes a
+     * failed, retryable message instead of looking like it is still on its way.
+     */
+    @Suppress("CyclomaticComplexMethod")
+    private suspend fun restoreOutbox() {
+        val store = outbox ?: return
+        val conversationId = activeMeta?.id ?: return
+        val all = store.load()
+        val entries = all.filter { it.conversationId == conversationId }
+        val outboxIds = entries.mapTo(HashSet()) { it.clientId }
+        val restored = ArrayList<ChatMessage>(entries.size)
+        entries.forEach { entry ->
+            val existing = _state.value.messages.firstOrNull { it.clientId == entry.clientId }
+            val failed = entry.hadAttachments || entry.terminal
+            val failure = when {
+                entry.hadAttachments ->
+                    "Lampiran tidak dapat dipulihkan setelah aplikasi ditutup. Kirim ulang dengan lampiran."
+                entry.terminal -> entry.lastError.ifBlank { "Pesan gagal dikirim." }
+                else -> ""
+            }
+            val state = if (failed) SendState.FAILED else SendState.PENDING
+            val base = existing ?: ChatMessage(
+                id = "local-${entry.clientId}",
+                text = entry.text,
+                mine = true,
+                timestampMs = entry.createdAt,
+                clientId = entry.clientId,
+            )
+            val message = base.copy(state = state, failure = failure)
+            if (existing == null) {
+                eventStore?.upsert(message)
+                restored += message
+            } else {
+                updateMessage(message)
+            }
+        }
+        val interrupted = _state.value.messages.filter {
+            it.mine && it.clientId != null && it.state != SendState.SENT && it.clientId !in outboxIds
+        }
+        interrupted.forEach {
+            updateMessage(it.copy(state = SendState.FAILED, failure = "Pengiriman terputus. Ketuk untuk mencoba lagi."))
+        }
+        if (restored.isNotEmpty()) publishAll(restored)
+        // Re-read after the loop: a send may have written its entry while the snapshot was read.
+        _state.update { it.copy(outboxPending = store.load().count { entry -> !entry.terminal }) }
+    }
+
+    /** Queues a flush without blocking the caller; concurrent requests collapse into one run. */
+    internal fun flushOutbox() {
+        if (outboxFlushJob?.isActive == true) return
+        outboxFlushJob = scope.launch { runCatching { flushOutboxNow() } }
+    }
+
+    /**
+     * Replays every pending entry of the active conversation that is due. Entries for other
+     * conversations stay on disk until that conversation is activated.
+     */
+    private suspend fun flushOutboxNow() {
+        outboxLock.withLock {
+            val store = outbox ?: return
+            val current = profile ?: return
+            val conversationId = conversation?.id ?: activeMeta?.id ?: return
+            if (conversation == null) return
+            store.load()
+                .filter { it.conversationId == conversationId }
+                // The backoff controls when a retry is scheduled; any explicit flush (network
+                // returned, app start) may run immediately.
+                .filter { !it.terminal && !it.hadAttachments }
+                .forEach { entry ->
+                    if (!networkAvailable || !isCurrent(conversationId)) return@forEach
+                    val message = _state.value.messages.firstOrNull { it.clientId == entry.clientId }
+                        ?: ChatMessage(
+                            id = "local-${entry.clientId}",
+                            text = entry.text,
+                            mine = true,
+                            timestampMs = entry.createdAt,
+                            state = SendState.PENDING,
+                            clientId = entry.clientId,
+                        ).also {
+                            eventStore?.upsert(it)
+                            publish(it)
+                        }
+                    deliver(current, message, emptyList(), entry.text, checkDuplicates = true)
+                }
+            val pending = store.load().count { !it.terminal }
+            _state.update { it.copy(outboxPending = pending) }
+        }
+    }
+
+    private fun scheduleOutboxRetry(delayMs: Long) {
+        outboxRetryJob?.cancel()
+        outboxRetryJob = scope.launch {
+            delay(delayMs.coerceAtLeast(1_000L))
+            flushOutbox()
+        }
+    }
+
+    /** A restored entry whose server copy already exists must not be sent a second time. */
+    private fun alreadyDelivered(message: ChatMessage, text: String, conversationId: String): Boolean {
+        if (message.clientId == null || activeMeta?.id != conversationId) return false
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return false
+        return _state.value.messages.any { candidate ->
+            if (candidate.id.startsWith("local-") || candidate.text.trim() != trimmed) return@any false
+            // Our own copy may be labelled user or agent; the agent window is tighter because
+            // the agent can genuinely repeat the same words.
+            val window = if (candidate.mine) ECHO_WINDOW_MS else ECHO_COPY_WINDOW_MS
+            candidate.timestampMs >= message.timestampMs - window &&
+                candidate.timestampMs <= message.timestampMs + ECHO_WINDOW_MS
+        }
+    }
+
+    /**
+     * Publishes a typed phase for the Agent Run cockpit. A terminal phase is not republished,
+     * so a poll that keeps reporting "finished" cannot reset the completed run's elapsed time.
+     */
+    private fun updateAgentProgress(
+        phase: AgentRunPhase,
+        activity: String? = null,
+        tool: String? = null,
+        failure: String = "",
+    ) {
+        val now = clock()
+        _state.update { state ->
+            val previous = state.agentProgress
+            if (previous?.phase == phase && (phase == AgentRunPhase.DONE || phase == AgentRunPhase.FAILED)) {
+                return@update state
+            }
+            val started = if (previous == null || !previous.active) now else previous.startedAtMs
+            val steps = if (phase == AgentRunPhase.TOOL && previous?.phase != AgentRunPhase.TOOL) {
+                (previous?.steps ?: 0) + 1
+            } else {
+                previous?.steps ?: 0
+            }
+            state.copy(
+                agentProgress = AgentProgress(
+                    phase = phase,
+                    activity = activity ?: previous?.activity.orEmpty(),
+                    tool = tool ?: previous?.tool.orEmpty(),
+                    startedAtMs = started,
+                    updatedAtMs = now,
+                    elapsedMs = (now - started).coerceAtLeast(0),
+                    steps = steps,
+                    failure = failure,
+                ),
+            )
+        }
+    }
+
+    private fun registerNetworkMonitor() {
+        if (networkCallback != null) return
+        val manager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = onNetworkAvailable()
+
+            override fun onLost(network: Network) = Unit
+        }
+        if (runCatching { manager.registerDefaultNetworkCallback(callback) }.isSuccess) {
+            networkCallback = callback
+        }
+    }
+
+    /** Called by the platform callback and by tests when a usable network appears. */
+    internal fun onNetworkAvailable() {
+        networkAvailable = true
+        val current = profile ?: return
+        scope.launch {
+            if (conversation == null) {
+                activeMeta?.let { activate(current, it, open = false) }
+            }
+            flushOutboxNow()
+        }
+    }
+
+    internal fun onNetworkLost() {
+        networkAvailable = false
+        noteRest(false)
+        _state.update { it.copy(connection = Connection.OFFLINE) }
+    }
+
     /**
      * "Offline" means nothing can reach the server. The socket dropping is not enough: polling
      * keeps delivering replies, so reporting offline while messages arrive would be a lie.
      */
     private fun noteRest(healthy: Boolean) {
         if (_state.value.restHealthy != healthy) _state.update { it.copy(restHealthy = healthy) }
+        // A successful call proves any earlier quota refusal has passed.
+        if (healthy && _state.value.rateLimit != null) {
+            _state.update { it.copy(rateLimit = null) }
+        }
+    }
+
+    /** Publishes typed quota information and a bounded explanation for a refused request. */
+    private fun noteRateLimit(result: ApiResult.Http) {
+        if (!RateLimitParser.isRateLimited(result)) return
+        val info = RateLimitParser.parse(result, clock())
+        _state.update { it.copy(rateLimit = info, banner = info.message) }
     }
 
     private fun startStream() {
@@ -1834,9 +2348,14 @@ class ConversationRepository(
                 }
                 if (code == 4004) {
                     conversation = null
-                    if (ensureConversation(profile ?: return@launch) == null) {
-                        _state.update { it.copy(banner = "Percakapan tidak ditemukan di server.") }
-                        return@launch
+                    when (ensureConversationStatus(profile ?: return@launch)) {
+                        is EnsureResult.Ready -> Unit
+                        EnsureResult.Gone -> {
+                            _state.update { it.copy(banner = "Percakapan tidak ditemukan di server.") }
+                            return@launch
+                        }
+                        // Offline is not a deleted conversation: keep retrying the stream.
+                        EnsureResult.Offline -> Unit
                     }
                 }
                 delay(backoffMs)
@@ -1875,6 +2394,7 @@ class ConversationRepository(
                     ""
                 }
                 _state.update { it.copy(streamingActive = true, streamingText = text) }
+                updateAgentProgress(AgentRunPhase.WRITING, activity = "Menulis jawaban")
             }
             "delta" -> {
                 if (frame.str("kind") == "text") {
@@ -1886,6 +2406,9 @@ class ConversationRepository(
                         streaming.toString()
                     }
                     _state.update { it.copy(streamingText = text) }
+                    if (_state.value.agentProgress?.phase != AgentRunPhase.WRITING) {
+                        updateAgentProgress(AgentRunPhase.WRITING, activity = "Menulis jawaban")
+                    }
                 }
             }
             "sync" -> {
@@ -1897,7 +2420,11 @@ class ConversationRepository(
                 requestSync()
             }
             "item_aborted" -> clearStreamingIfMatches(frame.str("item_id"))
-            "error" -> _state.update { it.copy(banner = frame.str("detail") ?: "Ada masalah pada aliran data.") }
+            "error" -> {
+                val detail = frame.str("detail") ?: "Ada masalah pada aliran data."
+                _state.update { it.copy(banner = detail) }
+                updateAgentProgress(AgentRunPhase.FAILED, activity = "Gagal", failure = detail)
+            }
             else -> Unit
         }
     }
@@ -2083,5 +2610,15 @@ class ConversationRepository(
 
         /** Bounded socket buffer: a burst overflows and falls back to REST instead of growing. */
         const val INBOUND_CAPACITY = 256
+
+        /** Outbox retries grow to a minute and then stay there instead of spinning. */
+        const val MAX_OUTBOX_BACKOFF_MS = 60_000L
+        const val INITIAL_OUTBOX_BACKOFF_MS = 1_000L
+        const val MAX_BACKOFF_SHIFT = 6
+
+        /** One line of agent reasoning is enough for the activity line. */
+        const val AGENT_ACTIVITY_MAX = 80
+
+        const val UPLOAD_CANCELLED_REASON = "Unggahan dibatalkan."
     }
 }

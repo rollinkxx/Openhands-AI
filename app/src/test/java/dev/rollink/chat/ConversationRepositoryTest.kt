@@ -6,15 +6,21 @@ import dev.rollink.chat.data.ApiClient
 import dev.rollink.chat.data.AppConversation
 import dev.rollink.chat.data.ConversationRepository
 import dev.rollink.chat.data.EventStore
+import dev.rollink.chat.data.OutboxEntry
+import dev.rollink.chat.data.OutboxStore
 import dev.rollink.chat.data.SecretBox
 import dev.rollink.chat.data.SessionSocket
 import dev.rollink.chat.data.TokenStore
+import dev.rollink.chat.domain.AgentRunPhase
+import dev.rollink.chat.domain.Connection
 import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.MessageKind
 import dev.rollink.chat.domain.OutgoingAttachment
 import dev.rollink.chat.domain.Phase
+import dev.rollink.chat.domain.RateLimitKind
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
+import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -44,6 +50,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -152,6 +159,18 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var sendDelayMs: Long = 0
 
+    /** Makes the workspace lookup slow, so upload cancellation can be triggered mid-send. */
+    @Volatile
+    var workspaceDelayMs: Long = 0
+
+    /** Holds the upload response, so upload progress can be observed. */
+    @Volatile
+    var uploadDelayMs: Long = 0
+
+    /** Answers the upload with 500, to pair with a cancel request. */
+    @Volatile
+    var uploadFails: Boolean = false
+
     /** When true DELETE /app-conversations/{id} answers 500. */
     @Volatile
     var deleteFails: Boolean = false
@@ -205,6 +224,7 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
         synchronized(sendFailures) { sendFailures.addLast(code) }
     }
 
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "NestedBlockDepth")
     override fun dispatch(request: RecordedRequest): MockResponse {
         val path = request.path.orEmpty()
         calls.add("${request.method} $path")
@@ -322,6 +342,20 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 requestLog += "events:$conversationId"
                 eventsDelayMs[conversationId]?.let { Thread.sleep(it) }
                 json(eventsJson(conversationId, pageId, incremental))
+            }
+
+            path.contains("/api/conversations/") && request.method == "GET" -> {
+                if (workspaceDelayMs > 0) Thread.sleep(workspaceDelayMs)
+                json("""{"workspace":{"working_dir":"/workspace/project"}}""")
+            }
+
+            path.contains("/api/file/upload") -> {
+                if (uploadDelayMs > 0) Thread.sleep(uploadDelayMs)
+                if (uploadFails) {
+                    MockResponse().setResponseCode(500).setBody("""{"detail":"upload gagal"}""")
+                } else {
+                    json("""{"success":true}""")
+                }
             }
 
             path.startsWith("/sockets/session/") -> {
@@ -1646,6 +1680,324 @@ class ConversationRepositoryTest {
             "only $reconnects reconnects in 6 s: the backoff never returned to 1 s",
             reconnects >= 3,
         )
+    }
+
+    // #17: a send that fails while the device is offline must stay in the durable outbox and
+    // be delivered by the automatic retry once the network is back.
+    @Test
+    fun `a network failure keeps the message in the outbox and retries automatically`() {
+        val (deadUrl, port) = closedPortUrl()
+        val id = "c-retry"
+        runBlocking { EventStore(context, id).clear() }
+        val profile = TokenStore.Profile(
+            token = "token-123",
+            userId = "u-1",
+            profileId = "retry-profile",
+            conversations = listOf(ConversationMeta(id = id, title = "Retry")),
+            activeConversationId = id,
+            cursorVersion = 2,
+        )
+        val store = TokenStore(context, MemorySecretBox(), prefsName = "test.retry").apply { save(profile) }
+        repo = ConversationRepository(
+            context = context,
+            api = ApiClient(baseUrl = deadUrl),
+            tokens = store,
+            socket = SessionSocket(ApiClient.defaultClient(), ApiClient.defaultJson()),
+            isAppForeground = { true },
+            clock = System::currentTimeMillis,
+        )
+        repo.start()
+        await("start reports offline", 20_000) { !repo.state.value.restHealthy }
+
+        repo.send("pesan offline")
+        await("message waits in the outbox") {
+            repo.state.value.messages.any { it.text == "pesan offline" && it.state == SendState.PENDING }
+        }
+        assertTrue(
+            "the outbox must persist the pending message",
+            runBlocking { OutboxStore(context, "retry-profile").load() }.isNotEmpty(),
+        )
+        assertEquals("nothing may reach the server yet", 0, api.sent[id]?.size ?: 0)
+        val revived = MockWebServer()
+        revived.dispatcher = api
+        revived.start(port)
+        try {
+            repo.onNetworkAvailable()
+            await("the outbox retry delivered the message", 30_000) {
+                repo.state.value.messages.any { it.text == "pesan offline" && it.state == SendState.SENT }
+            }
+            assertEquals(1, api.sent[id]?.count { it == "pesan offline" } ?: 0)
+            assertTrue(runBlocking { OutboxStore(context, "retry-profile").load() }.isEmpty())
+        } finally {
+            revived.shutdown()
+        }
+    }
+
+    // #17: a pending entry written before a process death must be replayed on the next start.
+    @Test
+    fun `a pending outbox entry is delivered after a cold start`() {
+        val id = "c-restart"
+        runBlocking { EventStore(context, id).clear() }
+        val profile = TokenStore.Profile(
+            token = "token-123",
+            userId = "u-1",
+            profileId = "restart-profile",
+            conversations = listOf(ConversationMeta(id = id, title = "Restart")),
+            activeConversationId = id,
+            cursorVersion = 2,
+        )
+        val store = TokenStore(context, MemorySecretBox(), prefsName = "test.restart").apply { save(profile) }
+        runBlocking {
+            OutboxStore(context, "restart-profile").upsert(
+                OutboxEntry(
+                    clientId = "restart-1",
+                    conversationId = id,
+                    text = "pulih",
+                    createdAt = System.currentTimeMillis() - 5_000,
+                ),
+            )
+        }
+        repo = ConversationRepository(
+            context = context,
+            api = ApiClient(baseUrl = server.url("/").toString()),
+            tokens = store,
+            socket = SessionSocket(ApiClient.defaultClient(), ApiClient.defaultJson()),
+            isAppForeground = { true },
+            clock = System::currentTimeMillis,
+        )
+        repo.start()
+
+        await("restored message delivered", 25_000) {
+            repo.state.value.messages.any { it.text == "pulih" && it.state == SendState.SENT }
+        }
+        assertEquals(1, api.sent[id]?.count { it == "pulih" } ?: 0)
+        assertTrue(runBlocking { OutboxStore(context, "restart-profile").load() }.isEmpty())
+    }
+
+    // #17: the idempotency key protects a restart that happened after the server accepted the
+    // message but before the client could drop the outbox row.
+    @Test
+    fun `a restored entry already on the server is not sent again`() {
+        val id = "c-dedup"
+        runBlocking { EventStore(context, id).clear() }
+        api.sent[id] = CopyOnWriteArrayList(listOf("halo"))
+        val profile = TokenStore.Profile(
+            token = "token-123",
+            userId = "u-1",
+            profileId = "dedup-profile",
+            conversations = listOf(ConversationMeta(id = id, title = "Dedup")),
+            activeConversationId = id,
+            cursorVersion = 2,
+        )
+        val store = TokenStore(context, MemorySecretBox(), prefsName = "test.dedup").apply { save(profile) }
+        runBlocking {
+            OutboxStore(context, "dedup-profile").upsert(
+                OutboxEntry(
+                    clientId = "dedup-1",
+                    conversationId = id,
+                    text = "halo",
+                    createdAt = Instant.parse("2026-11-25T00:01:00Z").toEpochMilli(),
+                ),
+            )
+        }
+        repo = ConversationRepository(
+            context = context,
+            api = ApiClient(baseUrl = server.url("/").toString()),
+            tokens = store,
+            socket = SessionSocket(ApiClient.defaultClient(), ApiClient.defaultJson()),
+            isAppForeground = { true },
+            clock = System::currentTimeMillis,
+        )
+        repo.start()
+
+        await("server copy shown") { repo.state.value.messages.any { it.text == "halo" } }
+        Thread.sleep(1_500)
+        assertEquals(
+            "the same message must not be sent a second time",
+            0,
+            api.calls.count { it.contains("/send-message") },
+        )
+        assertTrue(runBlocking { OutboxStore(context, "dedup-profile").load() }.isEmpty())
+        assertEquals(1, repo.state.value.messages.count { it.text == "halo" })
+    }
+
+    // #31: a cold start with no network used to stop at fetchConversation() == null and show
+    // "percakapan tidak ada". It must report offline and reconnect when the network returns.
+    @Test
+    fun `a cold start without network does not claim the conversation is missing`() {
+        val (deadUrl, port) = closedPortUrl()
+        val id = "c-offline"
+        val profile = TokenStore.Profile(
+            token = "token-123",
+            userId = "u-1",
+            profileId = "offline-profile",
+            conversations = listOf(ConversationMeta(id = id, title = "Offline")),
+            activeConversationId = id,
+            cursorVersion = 2,
+        )
+        val store = TokenStore(context, MemorySecretBox(), prefsName = "test.offline").apply { save(profile) }
+        repo = ConversationRepository(
+            context = context,
+            api = ApiClient(baseUrl = deadUrl),
+            tokens = store,
+            socket = SessionSocket(ApiClient.defaultClient(), ApiClient.defaultJson()),
+            isAppForeground = { true },
+            clock = System::currentTimeMillis,
+        )
+        repo.start()
+
+        await("offline is reported", 20_000) {
+            !repo.state.value.restHealthy && repo.state.value.connection == Connection.OFFLINE
+        }
+        assertFalse("offline must not look deleted", repo.state.value.conversationGone)
+        assertFalse(
+            "a network failure must not say the conversation is gone: ${repo.state.value.banner}",
+            repo.state.value.banner?.contains("Percakapan ini tidak ada") == true,
+        )
+        assertFalse("the history spinner must stop", repo.state.value.loadingHistory)
+
+        val revived = MockWebServer()
+        revived.dispatcher = api
+        revived.start(port)
+        try {
+            repo.onNetworkAvailable()
+
+            await("reconnected and loaded the conversation", 30_000) {
+                repo.state.value.conversationId == id &&
+                    repo.state.value.sandboxStatus == "RUNNING" &&
+                    repo.state.value.messages.any { it.text == "balasan $id" }
+            }
+            assertTrue(repo.state.value.restHealthy)
+        } finally {
+            revived.shutdown()
+        }
+    }
+
+    // #27: a 429 must become typed state, not just an "HTTP 429" banner.
+    @Test
+    fun `a rate limited send exposes typed quota state`() {
+        api.failNextSend(429)
+        repo.send("kena batas")
+
+        await("message failed") {
+            repo.state.value.messages.any { it.text == "kena batas" && it.state == SendState.FAILED }
+        }
+        val limit = repo.state.value.rateLimit
+        assertNotNull("a 429 must produce typed state", limit)
+        assertEquals(429, limit!!.httpCode)
+        assertEquals(RateLimitKind.RATE_LIMITED, limit.kind)
+        assertTrue("the message must be explained", limit.message.isNotBlank())
+        assertEquals(
+            limit.message,
+            repo.state.value.messages.first { it.text == "kena batas" }.failure,
+        )
+    }
+
+    // #20: upload progress must be observable in state while a file is attaching.
+    @Test
+    fun `upload progress is exposed while a file is attaching`() {
+        api.socketKeys = mapOf("c-2" to "sk-2")
+        repo.newConversation()
+        await("upload conversation ready") {
+            repo.state.value.activeConversationId == "c-2" && repo.state.value.sandboxStatus == "RUNNING"
+        }
+        api.uploadDelayMs = 1_500
+        repo.send(
+            "",
+            listOf(OutgoingAttachment("catatan.txt", "text/plain", ByteArray(4_096), isImage = false)),
+        )
+
+        await("upload progress visible", 10_000) { repo.state.value.upload != null }
+        val upload = repo.state.value.upload!!
+        assertEquals("catatan.txt", upload.fileName)
+        assertEquals(1, upload.fileIndex)
+        assertEquals(1, upload.fileCount)
+
+        await("file message sent", 25_000) {
+            repo.state.value.messages.any { it.text == "Lampiran" && it.state == SendState.SENT }
+        }
+        assertNull("progress must clear when the upload ends", repo.state.value.upload)
+    }
+
+    // #20: cancelling during the attachment phase must fail the send cleanly.
+    @Test
+    fun `cancelling an upload fails the send without uploading`() {
+        api.socketKeys = mapOf("c-2" to "sk-2")
+        repo.newConversation()
+        await("cancel conversation ready") {
+            repo.state.value.activeConversationId == "c-2" && repo.state.value.sandboxStatus == "RUNNING"
+        }
+        api.workspaceDelayMs = 2_000
+        repo.send(
+            "",
+            listOf(OutgoingAttachment("besar.bin", "application/octet-stream", ByteArray(2_048), isImage = false)),
+        )
+
+        await("send started", 5_000) { repo.state.value.sending }
+        repo.cancelUpload()
+
+        await("cancelled send failed", 20_000) {
+            repo.state.value.messages.any { it.text == "Lampiran" && it.state == SendState.FAILED }
+        }
+        val failed = repo.state.value.messages.first { it.text == "Lampiran" && it.state == SendState.FAILED }
+        assertTrue("failure must explain the cancel: ${failed.failure}", failed.failure.contains("dibatalkan"))
+        assertEquals(0, api.calls.count { it.startsWith("POST /api/file/upload") })
+        assertNull(repo.state.value.upload)
+    }
+
+    // #17: failed messages are editable and deletable at repository level.
+    @Test
+    fun `a failed message can be edited and deleted`() {
+        api.failNextSend(500)
+        repo.send("salah ketik")
+        await("failed bubble") {
+            repo.state.value.messages.any { it.text == "salah ketik" && it.state == SendState.FAILED }
+        }
+        val failed = repo.state.value.messages.first { it.text == "salah ketik" }
+
+        assertTrue(repo.editFailedMessage(failed.id, "sudah benar"))
+        await("edited message sent", 25_000) {
+            repo.state.value.messages.any { it.text == "sudah benar" && it.state == SendState.SENT }
+        }
+        val sent = repo.state.value.messages.first { it.text == "sudah benar" && it.state == SendState.SENT }
+        assertFalse("a delivered message is not deletable", repo.deleteMessage(sent.id))
+        assertFalse("a delivered message is not editable", repo.editFailedMessage(sent.id, "ubah lagi"))
+
+        api.failNextSend(500)
+        repo.send("hapus aku")
+        await("second failure") {
+            repo.state.value.messages.any { it.text == "hapus aku" && it.state == SendState.FAILED }
+        }
+        val doomed = repo.state.value.messages.first { it.text == "hapus aku" }
+        assertTrue(repo.deleteMessage(doomed.id))
+        await("deleted locally") { repo.state.value.messages.none { it.text == "hapus aku" } }
+    }
+
+    // #12: a typed run phase, the humanised activity, step count and elapsed time.
+    @Test
+    fun `agent progress exposes a typed phase and elapsed time`() {
+        api.thinkingTexts = listOf("Saya periksa dulu")
+        api.activityTexts = listOf("ls -la")
+
+        runBlocking { repo.syncNow() }
+
+        await("run finished") { repo.state.value.agentProgress?.phase == AgentRunPhase.DONE }
+        val progress = repo.state.value.agentProgress!!
+        assertTrue("tool steps were not counted", progress.steps >= 1)
+        assertEquals("Menjalankan perintah", progress.activity)
+        assertTrue(progress.startedAtMs > 0)
+        assertTrue(progress.updatedAtMs >= progress.startedAtMs)
+        assertTrue(progress.elapsedMs >= 0)
+    }
+
+    /** A port nothing listens on: requests fail like a device with no network. */
+    private fun closedPortUrl(): Pair<String, Int> {
+        val probe = MockWebServer()
+        probe.start()
+        val port = probe.port
+        val url = probe.url("/").toString()
+        probe.shutdown()
+        return url to port
     }
 
     private fun isoAt(epochSecond: Long): String =
