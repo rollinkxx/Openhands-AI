@@ -22,6 +22,7 @@
     <string name="notif_channel_replies">Balasan agen</string>
     <string name="notif_channel_replies_desc">Notifikasi saat agen mengirim balasan.</string>
     <string name="notif_connected">Terhubung ke agen</string>
+    <string name="notif_preview_hidden">Pesan baru (pratinjau disembunyikan)</string>
     <string name="report_title">Laporan masalah</string>
     <string name="report_empty">Tidak ada laporan crash yang tersimpan. Aplikasi ini tidak mengirim data apa pun ke server; laporan hanya dibuat di perangkat saat aplikasi berhenti mendadak.</string>
     <string name="report_count_plural">%1$d laporan tersimpan, yang terbaru ditampilkan.</string>
