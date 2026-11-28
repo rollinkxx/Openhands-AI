@@ -73,5 +73,5 @@ dokumen atau path-nya sebelum merge.
 - `docs/UI-SPEC.md` pernah menyebut dua tombol lampiran dan ikon mikrofon,
   padahal 0.6.0 memakai satu tombol dengan menu **Gambar**/**Berkas** dan tanpa
   mikrofon (diperbaiki 2026-11-28).
-- `README.md` pernah menyebut 322 tes setelah gerbang 0.6.0 berisi 326 tes
-  (diperbaiki 2026-11-28).
+- `README.md` masih menyebut 322 tes (angka gerbang 0.5.7) padahal rilis 0.6.0
+  memakai 326 tes (diperbaiki 2026-11-28).
