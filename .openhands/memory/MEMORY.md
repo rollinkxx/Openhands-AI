@@ -17,6 +17,18 @@
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
 ## Status terkini (2026-11-28)
+- **PR #28 merged (`b6a7a52`)**: output tool tidak lagi jadi bubble chat. `ObservationEvent`
+  hanya memetakan image part eksplisit (`type:image`); Markdown/HTML image di dalam log
+  (mis. badge Dependabot di body `gh pr view`) diabaikan. Pin/arsip tidak lagi lewat swipe:
+  tekan lama membuka action sheet, plus custom action TalkBack; haptic feedback. 395 tes,
+  ktlint/detekt hijau, CI `Unit tests, lint, debug APK` sukses. Akar bug: `imageUrls()`
+  mendeteksi badge di teks observation, sehingga seluruh log terminal dipetakan sebagai
+  `Message`.
+- **Quirk:** `gh` CLI bisa 401 (kredensial expired) walau `GITHUB_TOKEN` masih valid; pakai
+  `curl -H "Authorization: Bearer $GITHUB_TOKEN"` ke REST API untuk cek PR/CI.
+- **Quirk:** emulator `audit34` masih berisi APK rilis 0.5.6 bertanda tangan rilis; pasang
+  APK debug gagal `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Perlu `adb uninstall` (menghapus data)
+  atau build release bertanda tangan yang sama.
 - **0.6.1 / versionCode 33 dirilis**: tag `agentic-ai-v0.6.1` di `9f47d27`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.1`.
   APK 1.970.317 B, sha256 `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`,
