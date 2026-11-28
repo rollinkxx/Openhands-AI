@@ -53,6 +53,8 @@ Tes regresi yang menutup bug:
 - Package: `rollink.agenticai`, versionCode 36, versionName 0.6.4
 - Tanda tangan: APK Signature Scheme v2 = true
 - minSdk 26, targetSdk 35
+- Aset rilis diunduh ulang dari GitHub API: 1.954.449 byte, SHA-256 identik
+  `9fa30a00d0aabc9f67b21a34e92a07a369c89b7af677219833aa5bc52ceb1e9f`
 
 ## Batasan
 
