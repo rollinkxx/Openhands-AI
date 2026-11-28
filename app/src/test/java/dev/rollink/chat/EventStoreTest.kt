@@ -99,6 +99,36 @@ class EventStoreTest {
     }
 
     @Test
+    fun `count ignores an echoed optimistic copy`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.filesDir.resolve("chat").deleteRecursively()
+        val store = EventStore(context, "c-count")
+        store.upsert(
+            ChatMessage(
+                id = "local-1",
+                text = "halo",
+                mine = true,
+                timestampMs = 1_700_000_500_000L,
+                state = SendState.SENT,
+            ),
+        )
+        store.upsert(
+            ChatMessage(
+                id = "evt-1",
+                text = "halo",
+                mine = true,
+                timestampMs = 1_700_000_502_000L,
+            ),
+        )
+
+        assertEquals(
+            "count must match what load() can show, or 'more history' never clears",
+            1,
+            store.count(),
+        )
+    }
+
+    @Test
     fun `compaction keeps the newest messages, not the last ones written`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.filesDir.resolve("chat").deleteRecursively()

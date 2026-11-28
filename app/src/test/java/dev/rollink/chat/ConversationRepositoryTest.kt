@@ -76,6 +76,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var paused = false
 
+    /** Holds the resume call open so a test can switch conversations mid-flight. */
+    @Volatile
+    var resumeDelayMs: Long = 0
+
     /** The /users/me probe answers 401, so a 401 really is a dead session. */
     @Volatile
     var meUnauthorized = false
@@ -299,6 +303,7 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
             }
 
             request.method == "POST" && path.startsWith("/api/v1/sandboxes/") -> {
+                if (resumeDelayMs > 0) Thread.sleep(resumeDelayMs)
                 resumed = true
                 paused = false
                 json("{}")
@@ -1257,6 +1262,35 @@ class ConversationRepositoryTest {
         repo.send("setelah resume")
         await("message sent after resume", 30_000) { sentCount() == 1 }
         assertTrue("sandbox resume was called; calls=${api.calls}", api.resumed)
+    }
+
+    @Test
+    fun `a resume stops polling once the user opens another conversation`() {
+        repo.newConversation()
+        await("c-2 ready") {
+            repo.state.value.activeConversationId == "c-2" && !repo.state.value.creating
+        }
+
+        api.paused = true
+        api.resumeDelayMs = 1_500
+        repo.openConversation("c-1")
+        await("resume started; calls=${api.calls}") {
+            api.calls.any { it.contains("POST /api/v1/sandboxes/") }
+        }
+
+        // c-2 is healthy; only the in-flight c-1 resume is slow.
+        api.paused = false
+        repo.openConversation("c-2")
+        await("c-2 chosen") { repo.state.value.activeConversationId == "c-2" }
+        val fetchesBefore = api.calls.count { it.contains("GET /api/v1/app-conversations?ids=c-1") }
+        Thread.sleep(2_500)
+
+        assertEquals(
+            "the old conversation must not keep polling after the switch",
+            fetchesBefore,
+            api.calls.count { it.contains("GET /api/v1/app-conversations?ids=c-1") },
+        )
+        assertEquals("c-2", repo.state.value.activeConversationId)
     }
 
     @Test
