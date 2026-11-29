@@ -151,6 +151,7 @@
     <string name="image_open">Buka gambar</string>
     <string name="image_close">Tutup gambar</string>
     <string name="list_sync_failed">Gagal menyegarkan daftar. Tarik untuk mencoba lagi.</string>
+    <string name="list_empty_server_guard">Server mengirim daftar kosong. Data lokal dipertahankan; coba lagi.</string>
     <string name="title_sync_failed">Judul tersimpan di perangkat, tetapi gagal disinkronkan ke web. Coba ubah lagi.</string>
     <string name="list_active_removed">Percakapan aktif sudah dihapus di Web. Pilih percakapan lain atau buat sesi baru.</string>
     <string name="list_last_synced">Terakhir disinkronkan %1$s</string>
@@ -213,6 +214,12 @@
     <string name="pulse_badge_done">Selesai</string>
     <string name="pulse_badge_paused">Dijeda</string>
     <string name="pulse_badge_error">Ada masalah</string>
+    <string name="pulse_state_idle">Tenang</string>
+    <string name="repo_badge_github">GitHub</string>
+    <string name="repo_badge_repo">Repo</string>
+    <string name="repo_none_label">Tanpa repo</string>
+    <string name="cd_repo_connected">Terhubung ke %1$s: %2$s</string>
+    <string name="cd_repo_none">Tidak terhubung ke repo</string>
     <string name="pulse_section_needs_you">Perlu Anda</string>
     <string name="pulse_section_all">Semua percakapan</string>
     <string name="cd_pulse_status">Status agen: %1$s</string>

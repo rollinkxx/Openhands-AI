@@ -1,6 +1,10 @@
 package dev.rollink.chat
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -63,6 +67,7 @@ class ConversationListLiveTest {
         }
     }
 
+    @Suppress("LongParameterList")
     private fun meta(
         preview: String = "",
         updatedAt: Long = 0,
@@ -71,6 +76,9 @@ class ConversationListLiveTest {
         executionStatus: String? = null,
         lastReplyAt: Long = 0,
         unread: Boolean = false,
+        repoProvider: String? = null,
+        repoFullName: String? = null,
+        repoBranch: String? = null,
     ) = ConversationMeta(
         id = "c-1",
         title = "Percakapan",
@@ -82,6 +90,9 @@ class ConversationListLiveTest {
         executionStatus = executionStatus,
         lastReplyAt = lastReplyAt,
         unread = unread,
+        repoProvider = repoProvider,
+        repoFullName = repoFullName,
+        repoBranch = repoBranch,
     )
 
     @Test
@@ -152,12 +163,38 @@ class ConversationListLiveTest {
             ),
         )
 
+        compose.onNodeWithTag("conversation-row-c-1")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Status agen: Perlu Anda"))
         compose.onNodeWithTag("agent-pulse-header").assertExists()
         compose.onNodeWithTag("pulse-section-needs-you").assertExists()
         compose.onNodeWithTag("pulse-badge-needs_you", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("pulse-ring-c-1", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("pulse-unread-c-1", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("pulse-unread-c-1", useUnmergedTree = true)
+            .assertContentDescriptionEquals("Balasan baru")
         compose.onNodeWithText("Setujui langkah ini?").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a connected conversation shows its GitHub repo`() {
+        show(
+            meta(
+                preview = "laporan siap",
+                repoProvider = "github",
+                repoFullName = "rollinkxx/Openhands-AI",
+                repoBranch = "main",
+            ),
+        )
+
+        compose.onNodeWithText("GitHub · Openhands-AI", substring = true).assertExists()
+        compose.onNodeWithTag("repo-chip-c-1", useUnmergedTree = true)
+            .assertContentDescriptionEquals("Terhubung ke GitHub: rollinkxx/Openhands-AI")
+    }
+
+    @Test
+    fun `a conversation without a repo has no repo chip`() {
+        show(meta(preview = "tanpa repo"))
+        compose.onNodeWithTag("repo-chip-c-1", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

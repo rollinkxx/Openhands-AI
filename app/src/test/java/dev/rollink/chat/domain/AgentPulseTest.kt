@@ -23,9 +23,14 @@ class AgentPulseTest {
     }
 
     @Test
-    fun `a paused sandbox wins over a stale execution status`() {
+    fun `paused outranks stale work but never hides user action or an error`() {
         assertEquals(PulseState.PAUSED, pulseState(meta(execution = "running", sandbox = "PAUSED")))
         assertEquals(PulseState.PAUSED, pulseState(meta(execution = "finished", sandbox = "PAUSED")))
+        assertEquals(
+            PulseState.NEEDS_YOU,
+            pulseState(meta(execution = "waiting_for_confirmation", sandbox = "PAUSED")),
+        )
+        assertEquals(PulseState.ERROR, pulseState(meta(execution = "error", sandbox = "PAUSED")))
     }
 
     @Test

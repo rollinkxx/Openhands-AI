@@ -1,7 +1,24 @@
-# Sisa pekerjaan (per 2026-11-24, setelah 0.6.6)
+# Sisa pekerjaan (per 2026-11-24, setelah 0.6.7)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti
 commit/tes. Angka atau klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
+
+## 0.6.7 (2026-11-24) — audit Agent Pulse F1–F9, F11
+
+Build 0.6.7 / versionCode 39. Bukti gerbang ada di `docs/QA-RELEASE-0.6.7.md`.
+
+| Pekerjaan | Bukti | Status |
+|---|---|---|
+| F1 batas sesi: respons akun lama tidak menyentuh sesi baru | `a delayed list response cannot resurrect a logged-out account`, `logout leaves no profile...cursor zero` | ✅ |
+| F2 pemisahan waktu server/perangkat untuk unread & backoff | `pulse summary...`, `a failed summary is backed off...` | ✅ |
+| F3/F6 preview/unread hanya dari balasan agen | `pulse summary...` | ✅ |
+| F4/F7 dedupe daftar + guard respons kosong + prune aman | `duplicate server ids...`, `a suspicious empty server list...` | ✅ |
+| F5 status baca tidak regresi setelah kembali ke daftar | `opening a conversation keeps it read...` | ✅ |
+| F8 pulse bangun saat foreground dan pulih dari kontensi | `foreground wakes the pulse...`, `login starts the pulse loop` | ✅ |
+| F9 semantics status agen + titik unread | `ConversationListLiveTest` + `AgentPulseTest` | ✅ |
+| F11 badge repo GitHub/tanpa repo di daftar & header | `ConversationRepositoryTest`, `ConversationListLiveTest`, `ChatTopBarRepoTest` | ✅ |
+| F10 label waktu/layout sempit/balasan hanya lampiran | ditunda ke 0.6.8 | ⏳ |
+| Uji perangkat fisik 0.6.7 | belum ada perangkat | ⏳ |
 
 ## 0.6.6 (2026-11-24) — Agent Pulse di daftar percakapan
 
@@ -348,3 +365,12 @@ muncul sebelum dialog dibuka dan tetap ada setelah dialog ditutup.
 - TalkBack pass on hardware: transcript reading order, selection sheet, memory preview,
   context badge, pause/resume, dan indikator mengetik.
 - Measure `LightPalette`/`DarkPalette` contrast against WCAG AA and adjust the tokens that fail.
+
+## Ditunda ke 0.6.8 (audit Agent Pulse 0.6.6, 2026-11-24)
+
+- Label “Diperbarui” di header pulse tidak menua saat daftar diam; perlu clock yang
+  diperbarui berkala tanpa memicu fetch.
+- `PulseStatsRow` bisa terpotong pada layar sempit atau font scale besar; perlu layout
+  dua baris/flow.
+- Balasan agen yang hanya berisi lampiran (tanpa teks) belum menghasilkan preview/unread;
+  perlu model preview lampiran dan teks fallback.

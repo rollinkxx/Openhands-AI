@@ -41,6 +41,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -59,6 +60,8 @@ class ConversationRepository(
     private val socket: SessionSocket,
     private val isAppForeground: () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val pulseIntervalMs: Long = PULSE_INTERVAL_MS,
+    private val pulseBackgroundMs: Long = PULSE_BACKGROUND_MS,
     inboundCapacity: Int = INBOUND_CAPACITY,
 ) {
     private val appContext = context.applicationContext
@@ -145,6 +148,13 @@ class ConversationRepository(
     /** One list writer at a time: a full refresh and a pulse must not race the profile. */
     private val listMutex = Mutex()
     private var pulseJob: Job? = null
+    private var listSyncJob: Job? = null
+    private val pulseWake = Channel<Unit>(Channel.CONFLATED)
+    private val pulseSyncCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val sessionEpoch = java.util.concurrent.atomic.AtomicInteger(0)
+    private var consecutiveEmptyServerLists = 0
+
+    private data class SessionIdentity(val epoch: Int, val profileId: String)
 
     /** Draft waiting for its debounce: (conversation id, text). */
     private var pendingDraft: Pair<String, String>? = null
@@ -223,19 +233,30 @@ class ConversationRepository(
                             cursorVersion = TokenStore.CURSOR_VERSION,
                         )
                     }
-                    tokens.save(saved)
-                    profile = saved
-                    conversation = null
-                    lastSeq = 0
-                    streaming.clear()
-                    streamingItemId = null
-                    outbox = OutboxStore(appContext, profileKey(saved))
+                    val meta = synchronized(this) {
+                        sessionEpoch.incrementAndGet()
+                        pulseJob?.cancel()
+                        pulseJob = null
+                        listSyncJob?.cancel()
+                        listSyncJob = null
+                        syncRunner?.cancel()
+                        syncRunner = null
+                        pulseCursor = 0
+                        consecutiveEmptyServerLists = 0
+                        tokens.save(saved)
+                        profile = saved
+                        conversation = null
+                        lastSeq = 0
+                        streaming.clear()
+                        streamingItemId = null
+                        outbox = OutboxStore(appContext, profileKey(saved))
+                        activeMeta = saved.conversations.firstOrNull { it.id == saved.activeConversationId }
+                            ?: saved.conversations.firstOrNull()
+                        lastServerTs = activeMeta?.lastEventTs ?: 0
+                        eventStore = activeMeta?.let { EventStore(appContext, it.id) }
+                        activeMeta
+                    }
                     registerNetworkMonitor()
-                    val meta = saved.conversations.firstOrNull { it.id == saved.activeConversationId }
-                        ?: saved.conversations.firstOrNull()
-                    activeMeta = meta
-                    lastServerTs = meta?.lastEventTs ?: 0
-                    eventStore = meta?.let { EventStore(appContext, it.id) }
                     _state.update {
                         it.copy(
                             phase = Phase.CHAT,
@@ -263,6 +284,7 @@ class ConversationRepository(
                     }
                     restoreOutbox()
                     flushOutbox()
+                    startPulse()
                 }
                 ApiResult.Unauthorized -> _state.update {
                     it.copy(authBusy = false, authError = "Token ditolak (401). Periksa kembali token Anda.")
@@ -278,6 +300,15 @@ class ConversationRepository(
     }
 
     fun logout(expired: Boolean = false) {
+        sessionEpoch.incrementAndGet()
+        pulseJob?.cancel()
+        pulseJob = null
+        listSyncJob?.cancel()
+        listSyncJob = null
+        syncRunner?.cancel()
+        syncRunner = null
+        pulseCursor = 0
+        consecutiveEmptyServerLists = 0
         socketJob?.cancel()
         pollJob?.cancel()
         draftSaveJob?.cancel()
@@ -296,13 +327,15 @@ class ConversationRepository(
         // Signing out must not leave the previous account's transcripts on the device.
         runCatching { java.io.File(appContext.filesDir, "chat").deleteRecursively() }
         runCatching { java.io.File(appContext.filesDir, "outbox").deleteRecursively() }
-        tokens.clear()
-        profile = null
-        eventStore = null
-        activeMeta = null
-        conversation = null
-        lastSeq = 0
-        lastServerTs = 0
+        synchronized(this) {
+            tokens.clear()
+            profile = null
+            eventStore = null
+            activeMeta = null
+            conversation = null
+            lastSeq = 0
+            lastServerTs = 0
+        }
         streaming.clear()
         _state.value = ChatUiState(
             phase = Phase.AUTH,
@@ -319,7 +352,7 @@ class ConversationRepository(
         _state.update { it.copy(screen = Screen.LIST) }
         val current = profile ?: return
         startPulse()
-        scope.launch { runCatching { syncConversationList(current, RefreshSource.AUTO) } }
+        launchListSync(current, RefreshSource.AUTO)
     }
 
     /** The activity resumed; restart the pulse loop if the list is on screen. */
@@ -331,7 +364,7 @@ class ConversationRepository(
     fun refreshConversations() {
         val current = profile ?: return
         if (_state.value.listRefreshing) return
-        scope.launch { runCatching { syncConversationList(current, RefreshSource.MANUAL) } }
+        launchListSync(current, RefreshSource.MANUAL)
     }
 
     /**
@@ -348,48 +381,68 @@ class ConversationRepository(
     private suspend fun syncConversationList(
         current: TokenStore.Profile,
         source: RefreshSource = RefreshSource.AUTO,
+        session: SessionIdentity? = currentSession(),
     ): Boolean = listMutex.withLock {
+        if (session == null || !isCurrentSession(session)) return@withLock false
         _state.update { it.copy(listRefreshing = true, listRefreshSource = source) }
         try {
             val page = fetchServerConversations(current) ?: return@withLock false
-            // Merge against the live profile, never the snapshot this call started with: a draft
-            // saved while the request was in flight would otherwise be dropped by the stale copy.
-            val previousActive = profile?.activeConversationId
-            updateProfile { latest ->
-                val all = mergeServerConversations(
-                    local = latest.conversations,
-                    server = page.items,
-                    pruneMissing = page.complete,
-                )
-                latest.copy(
-                    conversations = all,
-                    activeConversationId = latest.activeConversationId
-                        ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
-                )
-            }
-            val all = profile?.conversations ?: return@withLock true
-            // Read the live active id inside the update: a refresh started before the user
-            // switched must not put the old conversation (and its title) back on screen.
-            _state.update { state ->
-                state.copy(
-                    conversations = all,
-                    activeConversationId = state.activeConversationId
-                        ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
-                    lastSyncAt = clock(),
-                    listSyncError = null,
-                )
-            }
-            if (previousActive != null && all.none { it.id == previousActive }) {
-                clearRemotelyDeletedActive(previousActive)
-            }
+            if (!isCurrentSession(session)) return@withLock false
+
+            if (shouldIgnoreEmptyPage(page)) return@withLock false
+
+            val merged = mergeFetchedList(page, session) ?: return@withLock true
+            publishFetchedList(merged, page)
+            fetchSummaries(current, page.items, session)
+            true
+        } finally {
+            _state.update { it.copy(listRefreshing = false, listRefreshSource = null) }
+        }
+    }
+
+    private data class MergedList(val all: List<ConversationMeta>, val previousActive: String?)
+
+    /** Merge against the live profile, not the snapshot this call started with, so a draft saved
+     * while the request was in flight is not dropped by a stale copy. */
+    private fun mergeFetchedList(page: ServerConversationList, session: SessionIdentity): MergedList? {
+        val previousActive = profile?.activeConversationId
+        updateProfile(session) { latest ->
+            val all = mergeServerConversations(
+                local = latest.conversations,
+                server = page.items,
+                pruneMissing = page.complete,
+            )
+            latest.copy(
+                conversations = all,
+                activeConversationId = latest.activeConversationId
+                    ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
+            )
+        }
+        if (!isCurrentSession(session)) return null
+        return MergedList(profile?.conversations ?: return null, previousActive)
+    }
+
+    private suspend fun publishFetchedList(merged: MergedList, page: ServerConversationList) {
+        val all = merged.all
+        // Read the live active id inside the update: a refresh started before the user switched
+        // must not put the old conversation (and its title) back on screen.
+        _state.update { state ->
+            state.copy(
+                conversations = all,
+                activeConversationId = state.activeConversationId
+                    ?.takeIf { id -> all.any { it.id == id } } ?: all.firstOrNull()?.id,
+                lastSyncAt = clock(),
+                listSyncError = null,
+            )
+        }
+        merged.previousActive?.let { previous ->
+            if (all.none { it.id == previous }) clearRemotelyDeletedActive(previous)
+        }
+        if (page.complete) {
             pulseCursor = maxOf(
                 pulseCursor,
                 page.items.maxOfOrNull { parseIso(it.updatedAt) ?: 0 } ?: 0,
             )
-            fetchSummaries(current, page.items)
-            true
-        } finally {
-            _state.update { it.copy(listRefreshing = false, listRefreshSource = null) }
         }
     }
 
@@ -397,20 +450,27 @@ class ConversationRepository(
      * Incremental list refresh for Agent Pulse. One request updates every row's status;
      * only rows whose server `updated_at` moved ask for their newest messages.
      */
-    private suspend fun syncConversationPulse() {
-        val current = profile ?: return
-        if (!listMutex.tryLock()) return
+    private suspend fun syncConversationPulse(): Boolean {
+        val current = profile
+        val session = currentSession()
+        if (current == null || session == null || !listMutex.tryLock()) return false
         try {
-            val page = fetchPulseConversations(current) ?: return
-            applyPulsePage(current, page)
+            val page = fetchPulseConversations(current) ?: return false
+            if (!isCurrentSession(session)) return false
+            applyPulsePage(current, page, session)
+            return true
         } finally {
             listMutex.unlock()
         }
     }
 
-    private suspend fun applyPulsePage(current: TokenStore.Profile, page: PulsePage) {
+    private suspend fun applyPulsePage(current: TokenStore.Profile, page: PulsePage, session: SessionIdentity) {
+        if (!isCurrentSession(session)) return
         if (page.items.isEmpty()) {
-            _state.update { it.copy(lastSyncAt = clock(), listSyncError = null) }
+            // An empty incremental page means "nothing changed", not "the account is empty".
+            // Never let it erase an error raised by a suspicious full-list response.
+            _state.update { it.copy(lastSyncAt = clock()) }
+            pulseSyncCount.incrementAndGet()
             return
         }
         if (page.complete) {
@@ -419,7 +479,7 @@ class ConversationRepository(
                 page.items.maxOfOrNull { parseIso(it.updatedAt) ?: 0 } ?: 0,
             )
         }
-        updateProfile { latest ->
+        updateProfile(session) { latest ->
             latest.copy(
                 conversations = mergeServerConversations(
                     local = latest.conversations,
@@ -428,15 +488,16 @@ class ConversationRepository(
                 ),
             )
         }
+        if (!isCurrentSession(session)) return
         val all = profile?.conversations ?: return
         _state.update {
             it.copy(
                 conversations = all,
                 lastSyncAt = clock(),
-                listSyncError = null,
             )
         }
-        fetchSummaries(current, page.items)
+        fetchSummaries(current, page.items, session)
+        pulseSyncCount.incrementAndGet()
     }
 
     private data class PulsePage(val items: List<AppConversation>, val complete: Boolean)
@@ -472,24 +533,65 @@ class ConversationRepository(
     }
 
     private fun startPulse() {
-        if (pulseJob?.isActive == true) return
+        if (pulseJob?.isActive == true) {
+            pulseWake.trySend(Unit)
+            return
+        }
+        val epoch = sessionEpoch.get()
         pulseJob = scope.launch {
-            while (isActive) {
+            while (isActive && sessionEpoch.get() == epoch) {
+                var synced = true
                 if (_state.value.screen == Screen.LIST && isAppForeground()) {
-                    runCatching { syncConversationPulse() }
+                    synced = runCatching { syncConversationPulse() }.getOrDefault(false)
                 }
-                delay(if (isAppForeground()) PULSE_INTERVAL_MS else PULSE_BACKGROUND_MS)
+                if (!synced) {
+                    delay(PULSE_RETRY_MS)
+                    continue
+                }
+                withTimeoutOrNull(if (isAppForeground()) pulseIntervalMs else pulseBackgroundMs) {
+                    pulseWake.receive()
+                }
             }
         }
+    }
+
+    private fun summaryCandidates(
+        local: List<ConversationMeta>,
+        server: List<AppConversation>,
+        now: Long,
+    ): List<SummaryCandidate> {
+        val candidates = LinkedHashMap<String, SummaryCandidate>()
+        server.forEach { conv ->
+            val meta = local.firstOrNull { it.id == conv.id } ?: return@forEach
+            if (meta.nextSummaryAttemptAt > now) return@forEach
+            val serverTs = parseIso(conv.updatedAt) ?: 0
+            val neverFetched = meta.preview.isBlank() && meta.summaryFetchedAt == 0L
+            val serverChanged = serverTs > 0 && serverTs > meta.summaryFetchedAt
+            if (neverFetched || serverChanged) {
+                candidates[conv.id] = SummaryCandidate(conv.id, serverTs, meta.summaryFailures)
+            }
+        }
+        local.filter { it.preview.isBlank() && it.summaryFetchedAt == 0L && it.nextSummaryAttemptAt <= now }
+            .forEach { meta ->
+                candidates.putIfAbsent(meta.id, SummaryCandidate(meta.id, 0L, meta.summaryFailures))
+            }
+        return candidates.values
+            .sortedWith(compareBy<SummaryCandidate> { it.failures }.thenByDescending { it.serverTs })
+            .take(PULSE_FETCH_LIMIT)
     }
 
     private data class SummaryUpdate(
         val id: String,
         val text: String?,
         val timestampMs: Long,
-        val fetchedAt: Long,
         val serverTs: Long,
         val ok: Boolean,
+    )
+
+    private data class SummaryCandidate(
+        val id: String,
+        val serverTs: Long,
+        val failures: Int,
     )
 
     /**
@@ -499,29 +601,21 @@ class ConversationRepository(
      * Rows that never got a preview are queued too, so a fresh login fills the
      * whole list over a few pulses instead of only the newest page.
      */
-    private suspend fun fetchSummaries(current: TokenStore.Profile, server: List<AppConversation>) {
+    private suspend fun fetchSummaries(
+        current: TokenStore.Profile,
+        server: List<AppConversation>,
+        session: SessionIdentity,
+    ) {
+        if (!isCurrentSession(session)) return
         val local = profile?.conversations ?: return
-        val candidates = LinkedHashMap<String, Long>()
-        server.forEach { conv ->
-            val meta = local.firstOrNull { it.id == conv.id } ?: return@forEach
-            val serverTs = parseIso(conv.updatedAt) ?: 0
-            val neverFetched = meta.preview.isBlank() && meta.summaryFetchedAt == 0L
-            if (neverFetched || serverTs > meta.summaryFetchedAt) candidates[conv.id] = serverTs
-        }
-        local.filter { it.preview.isBlank() && it.summaryFetchedAt == 0L }.forEach { meta ->
-            candidates.putIfAbsent(meta.id, 0L)
-        }
-        val changed = candidates.entries
-            .sortedByDescending { it.value }
-            .take(PULSE_FETCH_LIMIT)
-            .toList()
+        val changed = summaryCandidates(local, server, clock())
         if (changed.isEmpty()) return
         val updates = coroutineScope {
-            changed.map { (id, serverTs) ->
-                async(Dispatchers.IO) { summaryFor(current, id, serverTs) }
+            changed.map { candidate ->
+                async(Dispatchers.IO) { summaryFor(current, candidate.id, candidate.serverTs) }
             }.awaitAll()
         }
-        applySummaries(updates)
+        applySummaries(updates, session)
     }
 
     private suspend fun summaryFor(
@@ -534,76 +628,111 @@ class ConversationRepository(
                 EventMapper.map(it) as? EventMapper.Mapped.Message
             }
             val reply = messages.firstOrNull { !it.mine && it.text.isNotBlank() }
-                ?: messages.firstOrNull { it.text.isNotBlank() }
             SummaryUpdate(
                 id = conversationId,
                 text = reply?.text,
                 timestampMs = reply?.timestampMs ?: 0,
-                fetchedAt = clock(),
                 serverTs = serverTs,
                 ok = true,
             )
         }
-        else -> SummaryUpdate(conversationId, null, 0, clock(), serverTs, ok = false)
+        else -> SummaryUpdate(conversationId, null, 0, serverTs, ok = false)
     }
 
-    private fun applySummaries(updates: List<SummaryUpdate>) {
-        if (updates.isEmpty()) return
+    private fun applySummaries(updates: List<SummaryUpdate>, session: SessionIdentity) {
+        if (updates.isEmpty() || !isCurrentSession(session)) return
         val byId = updates.associateBy { it.id }
         val activeId = _state.value.activeConversationId
         val viewingChat = _state.value.screen == Screen.CHAT
-        updateProfile { current ->
+        val now = clock()
+        updateProfile(session) { current ->
             current.copy(
                 conversations = sortConversations(
                     current.conversations.map { meta ->
-                        val update = byId[meta.id] ?: return@map meta
-                        val text = update.text
-                            ?.replace('\n', ' ')
-                            ?.trim()
-                            ?.take(PULSE_PREVIEW_MAX)
-                            ?.takeIf { it.isNotBlank() }
-                        val replyAt = if (update.timestampMs > 0) {
-                            maxOf(meta.lastReplyAt, update.timestampMs)
-                        } else {
-                            meta.lastReplyAt
-                        }
-                        val unread = when {
-                            viewingChat && meta.id == activeId -> false
-                            update.timestampMs <= 0 -> meta.unread
-                            meta.lastReadAt <= 0 -> false
-                            update.timestampMs > meta.lastReadAt -> true
-                            else -> meta.unread
-                        }
-                        meta.copy(
-                            preview = text ?: meta.preview,
-                            lastReplyAt = replyAt,
-                            updatedAt = maxOf(meta.updatedAt, update.timestampMs),
-                            summaryFetchedAt = if (update.ok) {
-                                maxOf(
-                                    meta.summaryFetchedAt,
-                                    update.serverTs.takeIf { it > 0 } ?: update.fetchedAt,
-                                )
-                            } else {
-                                meta.summaryFetchedAt
-                            },
-                            unread = unread,
-                        )
+                        byId[meta.id]?.let { update -> applySummary(meta, update, viewingChat, activeId, now) } ?: meta
                     },
                 ),
             )
         }
+        if (!isCurrentSession(session)) return
         val all = profile?.conversations ?: return
         _state.update { it.copy(conversations = all) }
     }
 
+    private fun applySummary(
+        meta: ConversationMeta,
+        update: SummaryUpdate,
+        viewingChat: Boolean,
+        activeId: String?,
+        now: Long,
+    ): ConversationMeta {
+        val hasAgent = update.ok && update.text != null && update.timestampMs > 0
+        val text = update.text
+            ?.takeIf { hasAgent }
+            ?.replace('\n', ' ')
+            ?.trim()
+            ?.take(PULSE_PREVIEW_MAX)
+            ?.takeIf { it.isNotBlank() }
+        val replyAt = if (hasAgent) maxOf(meta.lastReplyAt, update.timestampMs) else meta.lastReplyAt
+        val seenAt = if (hasAgent && viewingChat && meta.id == activeId) {
+            maxOf(meta.lastSeenAgentReplyAt, update.timestampMs)
+        } else {
+            meta.lastSeenAgentReplyAt
+        }
+        val failures = if (update.ok) 0 else meta.summaryFailures + 1
+        return meta.copy(
+            preview = text ?: meta.preview,
+            lastReplyAt = replyAt,
+            lastSeenAgentReplyAt = seenAt,
+            updatedAt = if (hasAgent) maxOf(meta.updatedAt, update.timestampMs) else meta.updatedAt,
+            summaryFetchedAt = if (update.ok && update.serverTs > 0) {
+                maxOf(meta.summaryFetchedAt, update.serverTs)
+            } else {
+                meta.summaryFetchedAt
+            },
+            summaryFailures = failures,
+            nextSummaryAttemptAt = nextSummaryAttempt(update, failures, now),
+            unread = unreadAfterSummary(meta, update, hasAgent, viewingChat, activeId),
+        )
+    }
+
+    private fun unreadAfterSummary(
+        meta: ConversationMeta,
+        update: SummaryUpdate,
+        hasAgent: Boolean,
+        viewingChat: Boolean,
+        activeId: String?,
+    ): Boolean = when {
+        !hasAgent -> meta.unread
+        viewingChat && meta.id == activeId -> false
+        meta.lastSeenAgentReplyAt <= 0 -> meta.lastReadAt > 0 || meta.summaryFetchedAt > 0
+        update.timestampMs > meta.lastSeenAgentReplyAt -> true
+        else -> meta.unread
+    }
+
+    private fun nextSummaryAttempt(update: SummaryUpdate, failures: Int, now: Long): Long = when {
+        !update.ok -> now + summaryRetryDelayMs(failures)
+        update.serverTs > 0 -> 0
+        else -> now + SUMMARY_LOCAL_RETRY_MS
+    }
+
+    private fun summaryRetryDelayMs(failures: Int): Long {
+        val factor = 1L shl (failures - 1).coerceIn(0, SUMMARY_RETRY_MAX_SHIFT)
+        return minOf(SUMMARY_RETRY_BASE_MS * factor, SUMMARY_RETRY_MAX_MS)
+    }
+
     private fun markConversationRead(id: String) {
-        val now = clock()
         val meta = profile?.conversations?.firstOrNull { it.id == id } ?: return
-        if (meta.lastReadAt == now && !meta.unread) return
+        val seenAt = maxOf(meta.lastSeenAgentReplyAt, meta.lastReplyAt)
+        if (!meta.unread && meta.lastReadAt > 0 && meta.lastSeenAgentReplyAt == seenAt) return
         updateProfile { current ->
             current.copy(
                 conversations = current.conversations.map {
-                    if (it.id == id) it.copy(lastReadAt = now, unread = false) else it
+                    if (it.id == id) {
+                        it.copy(lastReadAt = clock(), lastSeenAgentReplyAt = seenAt, unread = false)
+                    } else {
+                        it
+                    }
                 },
             )
         }
@@ -638,6 +767,22 @@ class ConversationRepository(
         val all = profile?.conversations ?: return
         activeMeta = all.firstOrNull { it.id == updated.id } ?: updated
         _state.update { it.copy(conversations = all) }
+    }
+
+    private fun shouldIgnoreEmptyPage(page: ServerConversationList): Boolean {
+        if (!page.complete || page.items.isNotEmpty()) {
+            consecutiveEmptyServerLists = 0
+            return false
+        }
+        val localServerSeen = profile?.conversations?.count { it.serverSeen } ?: 0
+        if (localServerSeen == 0) {
+            consecutiveEmptyServerLists = 0
+            return false
+        }
+        consecutiveEmptyServerLists++
+        if (consecutiveEmptyServerLists >= 2) return false
+        _state.update { it.copy(listSyncError = appContext.getString(R.string.list_empty_server_guard)) }
+        return true
     }
 
     private suspend fun fetchServerConversations(current: TokenStore.Profile): ServerConversationList? {
@@ -702,7 +847,7 @@ class ConversationRepository(
         pruneMissing: Boolean = false,
     ): List<ConversationMeta> {
         val localById = local.associateBy { it.id }
-        val merged = server.map { conv -> mergeServerRow(conv, localById[conv.id]) }
+        val merged = server.distinctBy { it.id }.map { conv -> mergeServerRow(conv, localById[conv.id]) }
         val known = merged.map { it.id }.toSet()
         // A complete server list is authoritative for rows it has shown before. A brand-new
         // local row has never been seen and may simply not be indexed yet.
@@ -714,11 +859,20 @@ class ConversationRepository(
 
     private fun mergeServerRow(conv: AppConversation, known: ConversationMeta?): ConversationMeta {
         val base = known ?: ConversationMeta(id = conv.id)
+        val primary = conv.repositories.firstOrNull { it.primary } ?: conv.repositories.firstOrNull()
+        val repo = conv.selectedRepository?.trim()?.takeIf { it.isNotBlank() }
+            ?: primary?.repository?.trim()?.takeIf { it.isNotBlank() }
         return base.copy(
             title = serverTitle(conv, known),
             updatedAt = maxOf(parseIso(conv.updatedAt) ?: 0L, base.updatedAt),
             executionStatus = conv.executionStatus ?: base.executionStatus,
             sandboxStatus = conv.sandboxStatus ?: base.sandboxStatus,
+            repoProvider = (conv.gitProvider ?: primary?.gitProvider)
+                ?.trim()?.lowercase()?.takeIf { it.isNotBlank() },
+            repoFullName = repo,
+            repoBranch = (conv.selectedBranch ?: primary?.branch)
+                ?.trim()?.takeIf { it.isNotBlank() },
+            repoStatus = primary?.status?.trim()?.takeIf { it.isNotBlank() },
             serverSeen = true,
         )
     }
@@ -1298,10 +1452,7 @@ class ConversationRepository(
     }
 
     fun setBackgroundEnabled(enabled: Boolean) {
-        val current = profile ?: return
-        val updated = current.copy(backgroundEnabled = enabled)
-        tokens.save(updated)
-        profile = updated
+        updateProfile { it.copy(backgroundEnabled = enabled) }
         _state.update { it.copy(backgroundEnabled = enabled) }
     }
 
@@ -1442,8 +1593,13 @@ class ConversationRepository(
         // A burst may have left the old conversation's cursor pending; write it before the
         // active meta changes so it lands on the right row.
         flushCursor()
-        // The caller's copy was read before the flush above, so its draft may already be stale.
-        val freshMeta = profile?.conversations?.firstOrNull { it.id == meta.id } ?: meta
+        val session = currentSession()
+        if (session == null || !isCurrentSession(session)) return current
+        // Write through the live profile, never the caller's pre-read snapshot: markConversationRead
+        // and pulse summaries may have changed the same row while activation was waiting.
+        updateProfile(session) { it.copy(activeConversationId = meta.id) }
+        val updated = profile ?: current
+        val freshMeta = updated.conversations.firstOrNull { it.id == meta.id } ?: meta
         socketJob?.cancel()
         pollJob?.cancel()
         conversation = null
@@ -1453,9 +1609,6 @@ class ConversationRepository(
         streamingItemId = null
         activeMeta = freshMeta
         eventStore = EventStore(appContext, meta.id)
-        val updated = current.copy(activeConversationId = meta.id)
-        tokens.save(updated)
-        profile = updated
         _state.update {
             it.copy(
                 activeConversationId = meta.id,
@@ -2003,16 +2156,43 @@ class ConversationRepository(
         _state.update { state -> state.copy(messages = state.messages.filterNot { it.id in ids }) }
     }
 
-    /** Reads the live profile, so concurrent writers cannot resurrect stale fields. */
-    private fun updateProfile(transform: (TokenStore.Profile) -> TokenStore.Profile) {
+    private fun currentSession(): SessionIdentity? = profile?.let { SessionIdentity(sessionEpoch.get(), it.profileId) }
+
+    private fun isCurrentSession(session: SessionIdentity): Boolean =
+        sessionEpoch.get() == session.epoch && profile?.profileId == session.profileId
+
+    /**
+     * Reads the live profile, so concurrent writers cannot resurrect stale fields. A background
+     * writer must pass the session it started with; once login/logout changes the epoch, its
+     * result is discarded instead of being written over the new account.
+     */
+    private fun updateProfile(
+        expected: SessionIdentity? = null,
+        transform: (TokenStore.Profile) -> TokenStore.Profile,
+    ) {
         synchronized(this) {
             val current = profile ?: return
+            if (expected != null && !isCurrentSession(expected)) return
             val updated = transform(current)
             if (updated == current) return
             profile = updated
             tokens.save(updated)
         }
     }
+
+    private fun launchListSync(current: TokenStore.Profile, source: RefreshSource) {
+        val session = currentSession() ?: return
+        listSyncJob?.cancel()
+        listSyncJob = scope.launch {
+            runCatching { syncConversationList(current, source, session) }
+        }
+    }
+
+    internal fun pulseCursorForTest(): Long = pulseCursor
+
+    internal fun serverSeenCountForTest(): Int = profile?.conversations?.count { it.serverSeen } ?: 0
+    internal fun isPulseRunningForTest(): Boolean = pulseJob?.isActive == true
+    internal fun pulseSyncCountForTest(): Int = pulseSyncCount.get()
 
     private fun publish(message: ChatMessage) = publishAll(listOf(message))
 
@@ -2990,6 +3170,11 @@ class ConversationRepository(
         const val PULSE_FETCH_LIMIT = 12
         const val PULSE_MESSAGE_LIMIT = 5
         const val PULSE_PREVIEW_MAX = 120
+        const val SUMMARY_RETRY_BASE_MS = 60_000L
+        const val SUMMARY_RETRY_MAX_MS = 30 * 60_000L
+        const val SUMMARY_LOCAL_RETRY_MS = 10 * 60_000L
+        const val SUMMARY_RETRY_MAX_SHIFT = 5
+        const val PULSE_RETRY_MS = 100L
 
         /** Bounded socket buffer: a burst overflows and falls back to REST instead of growing. */
         const val INBOUND_CAPACITY = 256

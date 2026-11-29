@@ -15,4 +15,7 @@ data class ChatHeaderState(
     val showTyping: Boolean,
     val connection: Connection = Connection.OFFLINE,
     val restHealthy: Boolean = true,
+    val repoProvider: String? = null,
+    val repoFullName: String? = null,
+    val repoBranch: String? = null,
 )

@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +65,7 @@ import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.PulseState
 import dev.rollink.chat.domain.RefreshSource
 import dev.rollink.chat.domain.pulseState
+import dev.rollink.chat.ui.components.RepoBadge
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.TintedIcon
 import dev.rollink.chat.ui.components.TopSearchBar
@@ -751,6 +753,7 @@ private fun ConversationRow(
     val preview = remember(meta, nowMs) { listPreview(meta, nowMs) }
     val pulse = remember(meta) { pulseState(meta) }
     val ring = pulseRingColor(pulse)
+    val statusDescription = pulseAccessibilityLabel(pulse)
     val pinLabel = stringResource(if (meta.pinned) R.string.list_unpin else R.string.list_pin)
     val archiveLabel = stringResource(
         if (meta.archived) R.string.list_unarchive else R.string.list_archive_action,
@@ -771,6 +774,7 @@ private fun ConversationRow(
             )
             .semantics {
                 this.selected = checked
+                this.stateDescription = statusDescription
                 customActions = listOf(
                     CustomAccessibilityAction(pinLabel) {
                         onTogglePin()
@@ -796,7 +800,13 @@ private fun ConversationRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             ConversationRowTitle(meta = meta, selected = selected, pulse = pulse)
-            ConversationRowPreview(preview = preview)
+            ConversationRowPreview(
+                preview = preview,
+                repoProvider = meta.repoProvider,
+                repoFullName = meta.repoFullName,
+                repoBranch = meta.repoBranch,
+                id = meta.id,
+            )
         }
         if (selectionMode) {
             Spacer(Modifier.width(8.dp))
@@ -808,6 +818,7 @@ private fun ConversationRow(
 @Composable
 private fun ConversationRowTitle(meta: ConversationMeta, selected: Boolean, pulse: PulseState) {
     val palette = LocalPalette.current
+    val unreadDescription = stringResource(R.string.cd_pulse_unread)
     Row(verticalAlignment = Alignment.CenterVertically) {
         BasicText(
             text = meta.title,
@@ -837,7 +848,8 @@ private fun ConversationRowTitle(meta: ConversationMeta, selected: Boolean, puls
                     .padding(end = 5.dp)
                     .size(7.dp)
                     .background(palette.brand, CircleShape)
-                    .testTag("pulse-unread-${meta.id}"),
+                    .testTag("pulse-unread-${meta.id}")
+                    .semantics { contentDescription = unreadDescription },
             )
         }
         BasicText(
@@ -848,9 +860,21 @@ private fun ConversationRowTitle(meta: ConversationMeta, selected: Boolean, puls
 }
 
 @Composable
-private fun ConversationRowPreview(preview: ListPreview) {
+private fun ConversationRowPreview(
+    preview: ListPreview,
+    repoProvider: String?,
+    repoFullName: String?,
+    repoBranch: String?,
+    id: String,
+) {
     val palette = LocalPalette.current
     Row(verticalAlignment = Alignment.CenterVertically) {
+        RepoBadge(
+            provider = repoProvider,
+            fullName = repoFullName,
+            branch = repoBranch,
+            modifier = Modifier.padding(end = 6.dp).testTag("repo-chip-$id"),
+        )
         if (preview is ListPreview.Active) {
             Box(
                 modifier = Modifier

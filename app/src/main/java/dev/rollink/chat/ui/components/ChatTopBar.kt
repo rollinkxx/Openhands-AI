@@ -57,6 +57,7 @@ fun ChatTopBar(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
+    val noRepoDescription = stringResource(R.string.cd_repo_none)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -92,6 +93,7 @@ fun ChatTopBar(
             Column(modifier = Modifier.weight(1f)) {
                 BasicText(
                     text = header.title,
+                    modifier = Modifier.weight(1f, fill = false),
                     style = TextStyle(
                         color = palette.textOnBrand,
                         fontSize = 17.sp,
@@ -100,6 +102,29 @@ fun ChatTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (header.repoFullName.isNullOrBlank()) {
+                    BasicText(
+                        text = stringResource(R.string.repo_none_label),
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .testTag("repo-none-header")
+                            .semantics { contentDescription = noRepoDescription },
+                        style = TextStyle(
+                            color = palette.textOnBrand.copy(alpha = 0.65f),
+                            fontSize = 9.sp,
+                        ),
+                    )
+                } else {
+                    RepoBadge(
+                        provider = header.repoProvider,
+                        fullName = header.repoFullName,
+                        branch = header.repoBranch,
+                        onBrand = true,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .testTag("repo-chip-header"),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ConnectionDot(connection = header.connection, restHealthy = header.restHealthy)
                     Spacer(Modifier.width(5.dp))
