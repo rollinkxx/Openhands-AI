@@ -66,6 +66,7 @@ import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.PulseState
 import dev.rollink.chat.domain.RefreshSource
 import dev.rollink.chat.domain.filterByConversationFilter
+import dev.rollink.chat.domain.pulseBrief
 import dev.rollink.chat.domain.pulseCounts
 import dev.rollink.chat.domain.pulseState
 import dev.rollink.chat.ui.components.RepoBadge
@@ -124,6 +125,7 @@ fun ConversationListScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
     var pulseFilter by remember { mutableStateOf(ConversationFilter.ALL) }
+    var briefOpen by remember { mutableStateOf(false) }
 
     val existingIds = remember(state.conversations) {
         state.conversations.mapTo(linkedSetOf()) { it.id }
@@ -230,6 +232,7 @@ fun ConversationListScreen(
                     onTogglePin = { meta -> onSetPinned(meta.id, !meta.pinned) },
                     onToggleArchive = { meta -> onSetArchived(meta.id, !meta.archived) },
                     onClearFilter = { pulseFilter = ConversationFilter.ALL },
+                    onOpenBrief = { briefOpen = true },
                 )
             }
         }
@@ -293,6 +296,22 @@ fun ConversationListScreen(
             onDeleteMany(ids)
         },
     )
+    if (briefOpen) {
+        PulseBriefSheet(
+            brief = remember(matching) { pulseBrief(matching) },
+            lastSyncAt = state.lastSyncAt,
+            nowMs = nowMs,
+            onOpen = { id ->
+                briefOpen = false
+                onOpen(id)
+            },
+            onFilter = { filter ->
+                briefOpen = false
+                pulseFilter = filter
+            },
+            onDismiss = { briefOpen = false },
+        )
+    }
 }
 
 @Composable
@@ -461,6 +480,7 @@ private fun ColumnScope.ConversationListBody(
     onTogglePin: (ConversationMeta) -> Unit,
     onToggleArchive: (ConversationMeta) -> Unit,
     onClearFilter: () -> Unit,
+    onOpenBrief: () -> Unit,
 ) {
     val palette = LocalPalette.current
     if (state.conversations.isEmpty()) {
@@ -519,6 +539,7 @@ private fun ColumnScope.ConversationListBody(
                 conversations = pulseConversations,
                 lastSyncAt = state.lastSyncAt,
                 nowMs = nowMs,
+                onOpenBrief = onOpenBrief,
             )
         }
         if (pulseFilter == ConversationFilter.ALL && needsAttention.isNotEmpty()) {

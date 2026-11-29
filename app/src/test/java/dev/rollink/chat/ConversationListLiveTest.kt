@@ -259,9 +259,11 @@ class ConversationListLiveTest {
     }
 
     @Test
-    fun `the pulse header is the brief action`() {
-        show(meta())
-        compose.onNodeWithTag("agent-pulse-header").assertHasClickAction()
+    fun `the pulse header opens the brief`() {
+        showAll(meta(id = "waiting", executionStatus = "waiting_for_confirmation", lastReplyAt = now - 60_000))
+
+        compose.onNodeWithTag("agent-pulse-header").assertHasClickAction().performClick()
+        compose.onNodeWithTag("pulse-brief-sheet").assertExists()
     }
 
     @Test
