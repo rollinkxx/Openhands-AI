@@ -85,19 +85,32 @@ data class ConversationMeta(
     val sandboxStatus: String? = null,
     /** Timestamp of the newest agent reply fetched for the list summary. */
     val lastReplyAt: Long = 0,
-    /** Last time the user opened this conversation; drives the unread dot. */
+    /** Legacy local-clock read time; kept for profile compatibility, not for unread decisions. */
     val lastReadAt: Long = 0,
+    /** Newest agent reply the user has actually seen; server-clock timestamp. */
+    val lastSeenAgentReplyAt: Long = 0,
     /** True when a newer agent reply arrived while this row was not open. */
     val unread: Boolean = false,
-    /** Last successful summary fetch for this row, so unchanged rows are not refetched. */
+    /** Last successful summary fetch from a server timestamp, so unchanged rows are not refetched. */
     val summaryFetchedAt: Long = 0,
+    /** Consecutive failed summary fetches; drives exponential backoff. */
+    val summaryFailures: Int = 0,
+    /** Local-clock time before which this row must not be retried. */
+    val nextSummaryAttemptAt: Long = 0,
+    /** GitHub (or other provider) repository connected to this conversation, if any. */
+    val repoProvider: String? = null,
+    val repoFullName: String? = null,
+    val repoBranch: String? = null,
+    val repoStatus: String? = null,
     /** True once a server conversation list contained this id; absence then means deleted. */
     val serverSeen: Boolean = false,
     /** Pinned rows stay above the recency order and survive a server refresh. */
     val pinned: Boolean = false,
     /** Archived rows are hidden from the default list but kept on disk. */
     val archived: Boolean = false,
-)
+) {
+    val hasRepository: Boolean get() = !repoFullName.isNullOrBlank()
+}
 
 enum class Screen { LIST, CHAT }
 

@@ -96,6 +96,14 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var updatedAtByConversation: Map<String, String> = emptyMap()
 
+    /** Repo connected to each conversation, as `/app-conversations/search` reports it. */
+    @Volatile
+    var repositoryByConversation: Map<String, String?> = emptyMap()
+
+    /** Conversations whose summary endpoint must fail, to exercise retry backoff. */
+    @Volatile
+    var eventFailureIds: Set<String> = emptySet()
+
     /** Older history the fake serves page by page. */
     @Volatile
     var historyTexts: List<String> = emptyList()
@@ -288,10 +296,20 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 val slice = serverConversations.drop(start).take(pageSize)
                 val items = slice.map { id ->
                     val updatedAt = updatedAtByConversation[id] ?: "2026-11-24T00:00:00Z"
+                    val repo = repositoryByConversation[id]
+                    val repoJson = if (repo.isNullOrBlank()) {
+                        """"selected_repository":null,"selected_branch":null,""" +
+                            """"git_provider":null,"repositories":[]"""
+                    } else {
+                        """"selected_repository":"$repo","selected_branch":"main",""" +
+                            """"git_provider":"github","repositories":[{"repository":"$repo",""" +
+                            """"branch":"main","git_provider":"github","status":"cloned",""" +
+                            """"primary":true}]"""
+                    }
                     """{"id":"$id","sandbox_id":"s-$id","sandbox_status":"RUNNING",""" +
                         """"execution_status":"idle","title":"Judul $id",""" +
                         """"created_at":"2026-11-24T00:00:00Z",""" +
-                        """"updated_at":"$updatedAt"}"""
+                        """"updated_at":"$updatedAt",$repoJson}"""
                 }
                 val next = if (start + pageSize < serverConversations.size) page + 1 else null
                 json("""{"items":[${items.joinToString(",")}],"next_page_id":${next?.toString() ?: "null"}}""")
@@ -350,6 +368,9 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                     return MockResponse().setResponseCode(401).setBody("""{"detail":"nope"}""")
                 }
                 val conversationId = path.substringAfter("/api/v1/conversation/").substringBefore("/events/search")
+                if (conversationId in eventFailureIds) {
+                    return MockResponse().setResponseCode(500).setBody("""{"detail":"summary down"}""")
+                }
                 val pageId = path.substringAfter("page_id=", "").substringBefore("&").ifBlank { null }
                     ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
                 val incremental = path.contains("timestamp__gte=")
@@ -552,8 +573,13 @@ class ConversationRepositoryTest {
             clock = System::currentTimeMillis,
         )
         repo.start()
+        val listCallsBefore = api.calls.count { it.contains("/app-conversations/search") }
         repo.login("token-123")
         await("signed in") { repo.state.value.phase == Phase.CHAT }
+        await("login list settled", timeoutMs = 20_000) {
+            api.calls.count { it.contains("/app-conversations/search") } > listCallsBefore &&
+                !repo.state.value.listRefreshing
+        }
         repo.newConversation()
         await("conversation ready") {
             repo.state.value.sandboxStatus == "RUNNING" && !repo.state.value.creating
@@ -623,20 +649,205 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun `a conversation records its GitHub repository from the server list`() {
+        api.serverConversations = listOf("c-1")
+        api.repositoryByConversation = mapOf("c-1" to "rollinkxx/Openhands-AI")
+        repo.showList()
+
+        await("repo mapped") {
+            repo.state.value.conversations.firstOrNull { it.id == "c-1" }?.repoFullName != null
+        }
+        val meta = repo.state.value.conversations.first { it.id == "c-1" }
+        assertEquals("github", meta.repoProvider)
+        assertEquals("rollinkxx/Openhands-AI", meta.repoFullName)
+        assertEquals("main", meta.repoBranch)
+        assertEquals("cloned", meta.repoStatus)
+        assertTrue(meta.hasRepository)
+    }
+
+    @Test
+    fun `a conversation without a repository has no repo data`() {
+        api.serverConversations = listOf("c-1")
+        repo.showList()
+        await("c-1 listed") { repo.state.value.conversations.any { it.id == "c-1" } }
+
+        val meta = repo.state.value.conversations.first { it.id == "c-1" }
+        assertNull(meta.repoFullName)
+        assertFalse(meta.hasRepository)
+    }
+
+    @Test
+    fun `clearing the repository on the server clears the local badge`() {
+        api.serverConversations = listOf("c-1")
+        api.repositoryByConversation = mapOf("c-1" to "rollinkxx/Openhands-AI")
+        repo.showList()
+        await("repo mapped") {
+            !repo.state.value.conversations.first { it.id == "c-1" }.repoFullName.isNullOrBlank()
+        }
+
+        api.repositoryByConversation = emptyMap()
+        repo.showList()
+        await("repo cleared") {
+            repo.state.value.conversations.first { it.id == "c-1" }.repoFullName == null
+        }
+        assertFalse(repo.state.value.conversations.first { it.id == "c-1" }.hasRepository)
+    }
+
+    @Test
+    fun `duplicate server ids become one conversation row`() {
+        api.serverConversations = listOf("c-1", "c-1")
+        repo.showList()
+        await("c-1 listed") { repo.state.value.conversations.any { it.id == "c-1" } }
+
+        assertEquals(1, repo.state.value.conversations.count { it.id == "c-1" })
+    }
+
+    @Test
+    fun `a suspicious empty server list keeps local conversations`() {
+        api.serverConversations = listOf("c-1")
+        repo.showList()
+        await("c-1 listed") { repo.state.value.conversations.any { it.id == "c-1" } }
+        await("server row observed") { repo.serverSeenCountForTest() > 0 }
+        await("initial sync settled") { !repo.state.value.listRefreshing }
+
+        api.serverConversations = emptyList()
+        repo.showList()
+        await("guard reported") { repo.state.value.listSyncError != null }
+
+        assertTrue(repo.state.value.conversations.any { it.id == "c-1" })
+    }
+
+    @Test
+    fun `a failed summary is backed off before it is retried`() {
+        api.serverConversations = listOf("c-1")
+        api.eventFailureIds = setOf("c-1")
+        repo.showList()
+        await("summary failure recorded") {
+            repo.state.value.conversations.firstOrNull { it.id == "c-1" }?.summaryFailures == 1
+        }
+
+        val failed = repo.state.value.conversations.first { it.id == "c-1" }
+        assertTrue("failure must schedule a retry later", failed.nextSummaryAttemptAt > System.currentTimeMillis())
+        val attempts = api.requestLog.count { it == "events:c-1" }
+        repo.showList()
+        Thread.sleep(250)
+        assertEquals(attempts, api.requestLog.count { it == "events:c-1" })
+    }
+
+    @Test
+    fun `logout leaves no profile on disk and a new login starts from cursor zero`() {
+        api.serverConversations = listOf("a-1")
+        api.updatedAtByConversation = mapOf("a-1" to "2030-01-01T00:00:00Z")
+        repo.showList()
+        await("old cursor observed") { repo.pulseCursorForTest() > 0 }
+
+        repo.logout()
+        assertNull(tokens.load())
+        assertEquals(0L, repo.pulseCursorForTest())
+
+        api.serverConversations = listOf("b-1")
+        api.updatedAtByConversation = mapOf("b-1" to "2026-11-24T00:00:00Z")
+        repo.login("token-456")
+        await("new account listed") { repo.state.value.conversations.any { it.id == "b-1" } }
+        assertTrue(
+            "new session must not inherit the old cursor",
+            repo.pulseCursorForTest() < Instant.parse("2030-01-01T00:00:00Z").toEpochMilli(),
+        )
+    }
+
+    @Test
+    fun `six newer own messages do not replace the agent preview or raise unread`() {
+        api.historyByConversation = mapOf("c-1" to listOf("balasan c-1"))
+        api.serverConversations = listOf("c-1")
+        api.updatedAtByConversation = mapOf("c-1" to "2026-11-24T00:00:00Z")
+        repo.showList()
+        await("agent preview") {
+            repo.state.value.conversations.firstOrNull { it.id == "c-1" }?.preview == "balasan c-1"
+        }
+        val before = repo.state.value.conversations.first { it.id == "c-1" }.summaryFetchedAt
+
+        api.sent["c-1"] = (1..6).map { "pesan saya $it" }.toMutableList()
+        api.updatedAtByConversation = mapOf("c-1" to "2026-11-24T00:01:00Z")
+        repo.showList()
+        await("summary refreshed") {
+            repo.state.value.conversations.first { it.id == "c-1" }.summaryFetchedAt > before
+        }
+
+        val meta = repo.state.value.conversations.first { it.id == "c-1" }
+        assertEquals("balasan c-1", meta.preview)
+        assertFalse("own messages must not mark unread: $meta", meta.unread)
+    }
+
+    @Test
+    fun `opening a conversation keeps it read after returning to the list`() {
+        api.serverConversations = listOf("c-1", "c-2")
+        api.updatedAtByConversation = mapOf(
+            "c-1" to "2026-11-24T00:00:00Z",
+            "c-2" to "2026-11-24T00:00:01Z",
+        )
+        repo.showList()
+        await("both rows listed", timeoutMs = 20_000) { repo.state.value.conversations.size == 2 }
+        await("initial summaries settled", timeoutMs = 20_000) {
+            repo.state.value.conversations.all { it.summaryFetchedAt > 0 }
+        }
+
+        val future = Instant.ofEpochMilli(System.currentTimeMillis() + 60_000).toString()
+        api.lateEvents = listOf(
+            """{"id":"late-c-2","kind":"MessageEvent","source":"agent",""" +
+                """"timestamp":"$future","llm_message":{"role":"assistant",""" +
+                """"content":[{"type":"text","text":"laporan siap"}]}}""",
+        )
+        api.updatedAtByConversation = mapOf("c-2" to future)
+        repo.showList()
+        await("c-2 unread", timeoutMs = 20_000) {
+            repo.state.value.conversations.first { it.id == "c-2" }.unread
+        }
+
+        repo.openConversation("c-2")
+        await("c-2 opened", timeoutMs = 20_000) { repo.state.value.activeConversationId == "c-2" }
+        repo.showList()
+        await("list visible", timeoutMs = 20_000) { repo.state.value.screen == Screen.LIST }
+
+        val meta = repo.state.value.conversations.first { it.id == "c-2" }
+        assertFalse("read row must stay read: $meta", meta.unread)
+        val saved = tokens.load()!!.conversations.first { it.id == "c-2" }
+        assertFalse("read state must be persisted: $saved", saved.unread)
+    }
+
+    @Test
     fun `pulse summary fills the row and marks a new agent reply unread`() {
         api.serverConversations = listOf("c-1", "c-2")
+        api.updatedAtByConversation = mapOf(
+            "c-1" to "2026-11-24T00:00:00Z",
+            "c-2" to "2026-11-24T00:00:01Z",
+        )
+        val listCallsBefore = api.calls.count { it.contains("/app-conversations/search") }
         repo.showList()
-        await("second conversation listed") {
+        await("second conversation listed", timeoutMs = 20_000) {
             repo.state.value.conversations.any { it.id == "c-2" }
+        }
+        await("initial list started", timeoutMs = 20_000) {
+            api.calls.count { it.contains("/app-conversations/search") } > listCallsBefore
+        }
+        await("initial list settled", timeoutMs = 20_000) { !repo.state.value.listRefreshing }
+        await("initial summaries settled", timeoutMs = 20_000) {
+            repo.state.value.conversations.all { it.summaryFetchedAt > 0 }
         }
 
         // Read c-2 once, then leave it: a later reply must be unread.
         repo.openConversation("c-2")
-        await("c-2 open") { repo.state.value.activeConversationId == "c-2" }
+        await("c-2 open", timeoutMs = 20_000) {
+            repo.state.value.screen == Screen.CHAT &&
+                repo.state.value.conversationId == "c-2" &&
+                !repo.state.value.loadingHistory
+        }
         repo.openConversation("c-1")
-        await("c-1 open") { repo.state.value.activeConversationId == "c-1" }
+        await("c-1 open", timeoutMs = 20_000) {
+            repo.state.value.conversationId == "c-1" && !repo.state.value.loadingHistory
+        }
         repo.showList()
-        await("list visible") { repo.state.value.screen == Screen.LIST }
+        await("list visible", timeoutMs = 20_000) { repo.state.value.screen == Screen.LIST }
+        await("list settled", timeoutMs = 20_000) { !repo.state.value.listRefreshing }
 
         val future = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + 60_000).toString()
         api.lateEvents = listOf(
@@ -647,8 +858,10 @@ class ConversationRepositoryTest {
         api.updatedAtByConversation = mapOf("c-2" to future)
         repo.showList()
 
-        await("summary preview") {
-            repo.state.value.conversations.any { it.id == "c-2" && it.preview == "laporan siap" }
+        await("summary unread", timeoutMs = 20_000) {
+            repo.state.value.conversations.any {
+                it.id == "c-2" && it.preview == "laporan siap" && it.unread
+            }
         }
         val meta = repo.state.value.conversations.first { it.id == "c-2" }
         assertTrue(
@@ -708,6 +921,42 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun `a delayed list response cannot resurrect a logged-out account`() {
+        api.serverConversations = listOf("c-1")
+        api.listDelayMs = 600
+        repo.showList()
+        Thread.sleep(100)
+        repo.logout()
+        Thread.sleep(1_000)
+
+        assertEquals(Phase.AUTH, repo.state.value.phase)
+        assertTrue(repo.state.value.conversations.isEmpty())
+        assertNull(tokens.load())
+    }
+
+    @Test
+    fun `foreground wakes the pulse without waiting for the interval`() {
+        api.serverConversations = listOf("c-1")
+        repo.showList()
+        await("pulse synced once", timeoutMs = 20_000) { repo.pulseSyncCountForTest() > 0 }
+        val before = repo.pulseSyncCountForTest()
+
+        repo.onForeground()
+        await("foreground woke the pulse", timeoutMs = 20_000) {
+            repo.pulseSyncCountForTest() > before
+        }
+    }
+
+    @Test
+    fun `login starts the pulse loop`() {
+        repo.logout()
+        api.serverConversations = emptyList()
+        repo.login("token-123")
+        await("logged in") { repo.state.value.phase == Phase.CHAT }
+        await("pulse running") { repo.isPulseRunningForTest() }
+    }
+
+    @Test
     fun `login loads conversations that already exist on the server`() {
         api.serverConversations = listOf("srv-a", "srv-b")
         repo.logout()
@@ -740,6 +989,7 @@ class ConversationRepositoryTest {
     fun `messages are sent on the existing conversation`() {
         repo.send("halo agen")
         await("first message sent") { sentCount() == 1 }
+        await("first send settled") { !repo.state.value.sending }
         repo.send("pesan kedua")
         await("second message sent") { sentCount() == 2 }
 
@@ -1709,12 +1959,17 @@ class ConversationRepositoryTest {
     fun `an owned conversation id still opens the conversation`() {
         repo.newConversation()
         await("second conversation active") { repo.state.value.activeConversationId == "c-2" }
+        val listCallsBefore = api.calls.count { it.contains("/app-conversations/search") }
         repo.showList()
         await("list on screen") { repo.state.value.screen == Screen.LIST }
+        await("list request started", timeoutMs = 20_000) {
+            api.calls.count { it.contains("/app-conversations/search") } > listCallsBefore
+        }
+        await("list request settled", timeoutMs = 20_000) { !repo.state.value.listRefreshing }
 
         repo.openConversation("c-1")
 
-        await("first conversation opened") {
+        await("first conversation opened", timeoutMs = 20_000) {
             repo.state.value.screen == Screen.CHAT &&
                 repo.state.value.conversationId == "c-1" &&
                 !repo.state.value.loadingHistory

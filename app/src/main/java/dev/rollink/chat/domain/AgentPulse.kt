@@ -21,16 +21,17 @@ private val ERROR_STATUSES = setOf("error", "failed", "crashed")
 
 /**
  * Maps the server's execution/sandbox status onto the one state a row can show.
- * A paused sandbox wins over a stale execution status: the agent cannot work while
- * the sandbox is asleep, so the row must not keep a green "done" or blue "working" ring.
+ * User-action and failure states win over a paused sandbox: a paused row that is
+ * actually waiting for confirmation or has failed must not disappear from "Perlu Anda"
+ * or hide its error. Paused only outranks stale working/done status.
  */
 fun pulseState(meta: ConversationMeta): PulseState {
     val execution = meta.executionStatus?.trim()?.lowercase()
     val sandbox = meta.sandboxStatus?.trim()?.lowercase()
     return when {
-        sandbox == "paused" -> PulseState.PAUSED
         execution in NEEDS_YOU_STATUSES -> PulseState.NEEDS_YOU
         execution in ERROR_STATUSES || sandbox == "error" -> PulseState.ERROR
+        sandbox == "paused" -> PulseState.PAUSED
         execution in WORKING_STATUSES || sandbox == "starting" -> PulseState.WORKING
         execution in DONE_STATUSES -> PulseState.DONE
         else -> PulseState.IDLE

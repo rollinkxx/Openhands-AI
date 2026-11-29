@@ -237,3 +237,16 @@ private fun pulseBadgeRes(state: PulseState): Int? = when (state) {
     PulseState.ERROR -> R.string.pulse_badge_error
     PulseState.IDLE -> null
 }
+
+@Composable
+internal fun pulseAccessibilityLabel(state: PulseState): String =
+    stringResource(R.string.cd_pulse_status, stringResource(pulseStateLabelRes(state)))
+
+fun pulseStateLabelRes(state: PulseState): Int = when (state) {
+    PulseState.WORKING -> R.string.pulse_badge_working
+    PulseState.NEEDS_YOU -> R.string.pulse_badge_needs_you
+    PulseState.DONE -> R.string.pulse_badge_done
+    PulseState.PAUSED -> R.string.pulse_badge_paused
+    PulseState.ERROR -> R.string.pulse_badge_error
+    PulseState.IDLE -> R.string.pulse_state_idle
+}

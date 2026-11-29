@@ -38,8 +38,28 @@ class TokenStore(
     ) {
         /** Folds a pre-0.2.0 single-conversation profile into the list model. */
         fun migrate(): Profile {
+            val resetSummaryClock = cursorVersion < CURSOR_VERSION
+            val migrated = conversations.map { meta ->
+                val base = if (resetSummaryClock) {
+                    meta.copy(
+                        summaryFetchedAt = 0,
+                        summaryFailures = 0,
+                        nextSummaryAttemptAt = 0,
+                    )
+                } else {
+                    meta
+                }
+                if (base.lastSeenAgentReplyAt == 0L && !base.unread) {
+                    base.copy(lastSeenAgentReplyAt = base.lastReplyAt)
+                } else {
+                    base
+                }
+            }
             if (conversations.isNotEmpty() || conversationId.isNullOrBlank()) {
-                return copy(cursorVersion = maxOf(cursorVersion, CURSOR_VERSION))
+                return copy(
+                    conversations = migrated,
+                    cursorVersion = maxOf(cursorVersion, CURSOR_VERSION),
+                )
             }
             val legacy = ConversationMeta(
                 id = conversationId,
@@ -73,7 +93,7 @@ class TokenStore(
     }
 
     companion object {
-        const val CURSOR_VERSION = 2
+        const val CURSOR_VERSION = 3
         private const val DEFAULT_PREFS = "rollink.profile"
         private const val KEY = "profile.v1"
     }

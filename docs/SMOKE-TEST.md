@@ -130,3 +130,14 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 59. Buka percakapan A, lalu kirim balasan untuk A dari web saat masih di dalam chat: tidak
     ada titik belum dibaca untuk A; kembali ke daftar, percakapan B yang berubah tetap
     menampilkan titiknya.
+
+## Tambahan uji 0.6.7 — audit Agent Pulse
+
+60. Ganti akun saat daftar sedang memuat: percakapan akun lama tidak boleh muncul di akun
+    baru, dan indikator belum dibaca tidak diwarisi.
+61. Buka percakapan yang punya balasan baru, kembali ke daftar: titik belum dibaca tetap
+    hilang setelah refresh dan setelah aplikasi ditutup-buka.
+62. Hubungkan repo GitHub ke percakapan: badge **GitHub · nama-repo** muncul di baris daftar
+    dan header chat. Percakapan tanpa repo menampilkan **Tanpa repo** di header.
+63. Matikan layar lalu hidupkan saat daftar terbuka: status agen menyegar tanpa menunggu
+    interval 30 detik.

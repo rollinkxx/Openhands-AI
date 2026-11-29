@@ -54,6 +54,18 @@ data class StartTask(
 )
 
 @Serializable
+data class AppRepository(
+    val repository: String? = null,
+    val branch: String? = null,
+    @SerialName("git_provider") val gitProvider: String? = null,
+    val status: String? = null,
+    val primary: Boolean = false,
+    val path: String? = null,
+    val folder: String? = null,
+    val error: String? = null,
+)
+
+@Serializable
 data class AppConversation(
     val id: String,
     @SerialName("sandbox_id") val sandboxId: String? = null,
@@ -64,6 +76,11 @@ data class AppConversation(
     val title: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("selected_repository") val selectedRepository: String? = null,
+    @SerialName("selected_branch") val selectedBranch: String? = null,
+    @SerialName("git_provider") val gitProvider: String? = null,
+    val repositories: List<AppRepository> = emptyList(),
+    @SerialName("additional_repositories") val additionalRepositories: List<AppRepository> = emptyList(),
 )
 
 @Serializable

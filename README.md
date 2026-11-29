@@ -3,14 +3,14 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.6** (versionCode 38)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.7** (versionCode 39)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK terakhir (0.6.6):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.6/agentic-ai-0.6.6.apk
+- **Unduhan APK terakhir (0.6.7):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.7/agentic-ai-0.6.7.apk
   (repo privat → perlu login GitHub)
-- Ukuran 0.6.6: **1,89 MiB** (1.984.261 byte) · SHA-256
-  `8dcccad3fdfaea81e5b0d14b4fa7c22b971b07d725ab9b48bf887b79dd26dbdf`
-- Rilis **0.6.6** juga tersedia sebagai tag `agentic-ai-v0.6.6`; APK hasil build lokal ada di
+- Ukuran 0.6.7: **1,91 MiB** (2.001.309 byte) · SHA-256
+  `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`
+- Rilis **0.6.7** juga tersedia sebagai tag `agentic-ai-v0.6.7`; APK hasil build lokal ada di
   `app/build/outputs/apk/release/app-release.apk`.
 
 ## Pasang
@@ -89,18 +89,19 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (gerbang 0.6.6, 2026-11-24): **421 tes unit lulus, 0 gagal** (termasuk
+Bukti terakhir (gerbang 0.6.7, 2026-11-24): **437 tes unit lulus, 0 gagal** (termasuk
 Robolectric yang menjalankan `Application`+`MainActivity`, alur repository terhadap
 MockWebServer, uji aksesibilitas yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata
 untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Cakupan terukur: baris
-**83,97%** dan cabang **56,95%** (gerbang 75%); lint **0 error / 77 warning**; ktlint,
-detekt (terhadap baseline), dan `koverVerifyDebug` hijau. APK release 0.6.6 ter-sign v2 &
+**84,31%** dan cabang **56,50%** (gerbang 75%); lint **0 error / 76 warning**; ktlint,
+detekt (terhadap baseline), dan `koverVerifyDebug` hijau. APK release 0.6.7 ter-sign v2 &
 zipalign dan memuat `assets/dexopt/baseline.prof`.
 
 Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedStringTest`
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
+SHA-256 `app-release.apk` (0.6.7): `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`.
 SHA-256 `app-release.apk` (0.6.6): `8dcccad3fdfaea81e5b0d14b4fa7c22b971b07d725ab9b48bf887b79dd26dbdf`.
 SHA-256 `app-release.apk` (0.6.1): `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`.
 SHA-256 `app-release.apk` (0.5.7): `7e6b63ab83d5cf3808fa6b8e8ef3badcf3149823886d29a2798a33390b4b262d`.
@@ -130,6 +131,19 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.6.7** — perbaikan audit Agent Pulse 0.6.6 (F1–F9, F11):
+- **Sesi tidak bocor.** Epoch sesi membatalkan job daftar, pulse, dan soket saat logout/login;
+  respons terlambat dari akun lama tidak bisa menghidupkan kembali daftar.
+- **Status baca stabil.** Unread dan backoff memakai timestamp server; preview dan unread hanya
+  berasal dari balasan agen, bukan pesan sendiri; membuka percakapan menandai baca secara idempoten.
+- **Pulse tidak diam.** Wake foreground dan retry cepat saat kunci daftar sibuk; cursor direset
+  saat login. Daftar memakai `distinctBy(id)`, prune hanya dari daftar lengkap, dan guard dua
+  respons kosong berturut-turut.
+- **Aksesibilitas & repo.** `stateDescription` status agen, `contentDescription` titik unread,
+  badge repo GitHub di daftar, dan “Tanpa repo” di header.
+- **Kualitas.** 437 tes unit hijau, ktlint + detekt + Android lint + R8 release hijau.
+  APK v2-signed, versionCode 39; rilis GitHub `agentic-ai-v0.6.7`.
+
 **0.6.6** — Agent Pulse: status hidup tiap percakapan di daftar:
 - **Header ringkasan.** Satu baris di atas daftar menghitung agen yang bekerja, menunggu
   Anda, gagal, dijeda, dan selesai; warna titik mengikuti keadaan paling mendesak. Waktu
