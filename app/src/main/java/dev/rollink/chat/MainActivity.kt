@@ -50,6 +50,7 @@ import dev.rollink.chat.ui.AuthScreen
 import dev.rollink.chat.ui.ChatScreen
 import dev.rollink.chat.ui.ConversationListScreen
 import dev.rollink.chat.ui.LocalPalette
+import dev.rollink.chat.ui.OnboardingScreen
 import dev.rollink.chat.ui.RollinkTheme
 import dev.rollink.chat.ui.SettingsDialog
 
@@ -235,6 +236,9 @@ private fun Root(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val onboardingContext = LocalContext.current
+    val onboardingPrefs = remember(onboardingContext) { AppPrefs(onboardingContext) }
+    var onboardingSeen by rememberSaveable { mutableStateOf(onboardingPrefs.onboardingSeen) }
 
     // A notification tap is consumed once the session is ready: opening it earlier would
     // race the profile load and drop the request.
@@ -266,7 +270,16 @@ private fun Root(
 
     when (state.phase) {
         Phase.LOADING -> Splash()
-        Phase.AUTH -> AuthScreen(state = state, onLogin = vm::login)
+        Phase.AUTH -> if (onboardingSeen) {
+            AuthScreen(state = state, onLogin = vm::login)
+        } else {
+            OnboardingScreen(
+                onDone = {
+                    onboardingPrefs.onboardingSeen = true
+                    onboardingSeen = true
+                },
+            )
+        }
         Phase.CHAT -> {
             RequestNotificationsPermission(onDenied = vm::noteNotificationsBlocked)
             val listPane: @Composable (Modifier) -> Unit = { modifier ->

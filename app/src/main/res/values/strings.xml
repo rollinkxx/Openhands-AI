@@ -68,6 +68,17 @@
     <string name="settings_sync">Sinkronkan</string>
     <string name="settings_new_session">Sesi baru</string>
     <string name="settings_sign_out">Keluar</string>
+    <string name="onboarding_skip">Lewati</string>
+    <string name="onboarding_next">Lanjut</string>
+    <string name="onboarding_back">Kembali</string>
+    <string name="onboarding_start">Mulai</string>
+    <string name="onboarding_page_of">%1$d dari %2$d</string>
+    <string name="onboarding_title_1">Satu ruang untuk semua agen</string>
+    <string name="onboarding_body_1">Setiap percakapan punya agen, memori, dan repo sendiri. Buka dari ponsel tanpa kehilangan konteks.</string>
+    <string name="onboarding_title_2">Lihat mana yang butuh kamu</string>
+    <string name="onboarding_body_2">Agent Pulse menandai agen yang bekerja, menunggu keputusan, atau gagal. Kamu tidak perlu menebak dari daftar panjang.</string>
+    <string name="onboarding_title_3">Kendali tetap di tanganmu</string>
+    <string name="onboarding_body_3">Token disegel dengan Android Keystore, tanpa telemetri dan tanpa server pihak ketiga. Kamu yang memutuskan kapan agen berjalan.</string>
     <string name="auth_subtitle">Masuk dengan token OpenHands Anda</string>
     <string name="auth_token_label">Token API</string>
     <string name="auth_token_hint">Tempel token di sini</string>
