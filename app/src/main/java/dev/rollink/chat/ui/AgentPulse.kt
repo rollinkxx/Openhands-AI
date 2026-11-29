@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -67,6 +68,7 @@ internal fun AgentPulseHeader(
             .clip(shape)
             .background(Brush.horizontalGradient(listOf(palette.brand, palette.brandDeep)))
             .clickable(role = Role.Button, onClickLabel = briefLabel, onClick = onOpenBrief)
+            .semantics { contentDescription = briefLabel }
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("agent-pulse-header"),
     ) {
@@ -267,7 +269,10 @@ private fun PulseFilterChip(
             .background(if (selected) palette.brand else palette.composer)
             .border(1.dp, if (selected) palette.brand else palette.divider, shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.selected = selected }
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            }
             .padding(horizontal = 14.dp)
             .testTag(tag),
         contentAlignment = Alignment.Center,

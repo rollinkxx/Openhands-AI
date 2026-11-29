@@ -23,6 +23,7 @@ import dev.rollink.chat.domain.Phase
 import dev.rollink.chat.domain.Screen
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.ui.ChatScreen
+import dev.rollink.chat.ui.ConversationListScreen
 import dev.rollink.chat.ui.RollinkTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,6 +66,68 @@ class AccessibilityTest {
         activeConversationId = "c-1",
         screen = Screen.CHAT,
     )
+
+    private fun listState() = ChatUiState(
+        phase = Phase.CHAT,
+        screen = Screen.LIST,
+        conversations = listOf(
+            ConversationMeta(
+                "waiting",
+                "Menunggu",
+                preview = "Setujui langkah ini",
+                executionStatus = "waiting_for_confirmation",
+                lastReplyAt = now - 60_000,
+            ),
+            ConversationMeta("working", "Bekerja", preview = "Mengerjakan tes", executionStatus = "running"),
+        ),
+        activeConversationId = "waiting",
+    )
+
+    @Test
+    fun `the conversation list has no silent tap targets`() {
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = listState(),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = {},
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        val silent = clickables(compose.onRoot().fetchSemanticsNode())
+            .filter { it.label().isBlank() }
+
+        assertTrue("tappable without a label: ${silent.map { it.boundsInRoot }}", silent.isEmpty())
+    }
+
+    @Test
+    fun `the conversation list survives a 200 percent font scale`() {
+        compose.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = 2f)) {
+                RollinkTheme {
+                    ConversationListScreen(
+                        state = listState(),
+                        onOpen = {},
+                        onNew = {},
+                        onDelete = {},
+                        onDeleteMany = {},
+                        onRename = { _, _ -> },
+                        onOpenSettings = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("agent-pulse-header").assertExists()
+        compose.onNodeWithTag("pulse-filter-needs").assertExists()
+        compose.onNodeWithTag("conversation-row-waiting").assertExists()
+    }
 
     @Test
     fun `every tappable element carries text or a content description`() {

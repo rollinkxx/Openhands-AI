@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -194,6 +196,7 @@ private fun BriefOldest(meta: ConversationMeta, nowMs: Long, onOpen: (String) ->
             .clip(RoundedCornerShape(16.dp))
             .background(palette.composer)
             .clickable(role = Role.Button, onClickLabel = rowLabel, onClick = { onOpen(meta.id) })
+            .semantics { contentDescription = rowLabel }
             .padding(14.dp)
             .testTag("pulse-brief-oldest"),
     ) {
@@ -230,6 +233,7 @@ private fun BriefRow(meta: ConversationMeta, nowMs: Long, onOpen: (String) -> Un
             .clip(RoundedCornerShape(12.dp))
             .background(palette.composer)
             .clickable(role = Role.Button, onClickLabel = rowLabel, onClick = { onOpen(meta.id) })
+            .semantics { contentDescription = rowLabel }
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("pulse-brief-row-${meta.id}"),
         verticalAlignment = Alignment.CenterVertically,
