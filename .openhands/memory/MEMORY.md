@@ -17,6 +17,14 @@
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
 ## Status terkini (2026-11-24)
+- **0.6.7 / versionCode 39: audit Agent Pulse F1–F11, dirilis `agentic-ai-v0.6.7` (tag `922bf30`,
+  PR #31 merge `72d472e`).** F10 ditunda ke 0.6.8. APK 2.001.309 B, sha256
+  `28268f44...7fdbbe`; aset diunduh ulang byte-identik. Gate: 437 tes, lint 0 error/76 warning,
+  kover baris 84,31%/cabang 56,50%. Bukti `docs/QA-RELEASE-0.6.7.md`.
+- **Bug pulse ditemukan saat stabilisasi tes:** wake foreground bisa hilang bila `listMutex`
+  sedang dipegang sync daftar; dulu `if (!synced) delay(100)` lalu tetap menunggu interval 30 dtk.
+  Perbaikan: `continue` setelah delay agar retry sampai lock bebas. Jangan kembalikan ke
+  `withTimeoutOrNull` tanpa `continue`.
 - **0.6.6 / versionCode 38: Agent Pulse, dirilis sebagai `agentic-ai-v0.6.6` (tag `561cd36`).**
   Daftar percakapan menampilkan ring status (bekerja/menunggu/perlu Anda/jeda/galat),
   badge, header ringkasan, bagian **Perlu Anda**, dan titik belum dibaca. Sandbox `paused`

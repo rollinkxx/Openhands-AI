@@ -10,8 +10,8 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
   (repo privat → perlu login GitHub)
 - Ukuran 0.6.7: **1,91 MiB** (2.001.309 byte) · SHA-256
   `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`
-- Rilis **0.6.7** juga tersedia sebagai tag `agentic-ai-v0.6.7`; APK hasil build lokal ada di
-  `app/build/outputs/apk/release/app-release.apk`.
+- Rilis **0.6.7** juga tersedia sebagai tag `agentic-ai-v0.6.7` (commit `922bf30`); APK dibangun
+dari commit tersebut. APK hasil build lokal ada di `app/build/outputs/apk/release/app-release.apk`.
 
 ## Pasang
 

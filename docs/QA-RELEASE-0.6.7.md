@@ -1,7 +1,7 @@
 # QA rilis 0.6.7 (versionCode 39)
 
-Status: **kandidat rilis** — verifikasi lokal lulus 2026-11-24; tag dan aset GitHub
-menyusul setelah PR digabung.
+Status: **dirilis** — verifikasi lokal lulus 2026-11-24; PR #31 digabung; tag
+`agentic-ai-v0.6.7` dan aset GitHub tersedia.
 
 ## Perubahan
 
@@ -42,7 +42,7 @@ Perintah: `./scripts/verify.sh` (log `/tmp/verify-0.6.7.log`), 2026-11-24.
 
 Isi bagian ini setelah tag `agentic-ai-v0.6.7` dibuat:
 
-- Commit rilis: _(menyusul)_
-- Ukuran + SHA-256 APK dari `main`: _(menyusul)_
-- Verifikasi unduhan byte-identik (`cmp`): _(menyusul)_
+- Commit rilis: `922bf30` (tag `agentic-ai-v0.6.7`; PR #31, merge `72d472e`).
+- Ukuran + SHA-256 APK aset: 2.001.309 byte, `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`.
+- Verifikasi unduhan byte-identik (`cmp`): **identik**.
 - URL aset: `https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.7/agentic-ai-0.6.7.apk`
