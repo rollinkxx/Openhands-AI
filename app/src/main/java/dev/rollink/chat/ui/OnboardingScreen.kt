@@ -50,6 +50,8 @@ import dev.rollink.chat.R
 import dev.rollink.chat.ui.components.PrimaryButton
 import dev.rollink.chat.ui.components.TextAction
 
+private const val ONBOARDING_PAGE_FADE = "onboarding-page"
+
 private enum class OnboardingArt { CHAT, PULSE, CONTROL }
 
 private data class OnboardingPage(
@@ -113,7 +115,7 @@ fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Crossfade(targetState = page, animationSpec = tween(220), label = "onboarding-page") { index ->
+            Crossfade(targetState = page, animationSpec = tween(220), label = ONBOARDING_PAGE_FADE) { index ->
                 OnboardingPageContent(index = index, page = PAGES[index])
             }
         }

@@ -47,6 +47,9 @@ import dev.rollink.chat.domain.PulseCounts
 import dev.rollink.chat.domain.PulseState
 import dev.rollink.chat.domain.pulseCounts
 
+private const val PULSE_DOT = "pulse-dot"
+private const val PULSE_DOT_ALPHA = "pulse-dot-alpha"
+
 /** The one-line summary above the list: what every agent is doing right now. */
 @Composable
 internal fun AgentPulseHeader(
@@ -117,14 +120,18 @@ internal fun AgentPulseHeader(
 
 @Composable
 private fun PulseDot(color: Color, active: Boolean) {
-    val transition = rememberInfiniteTransition(label = "pulse-dot")
-    val pulse by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1_100), RepeatMode.Reverse),
-        label = "pulse-dot-alpha",
-    )
-    val alpha = if (active) pulse else 1f
+    val alpha = if (active) {
+        val transition = rememberInfiniteTransition(label = PULSE_DOT)
+        val pulse by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1_100), RepeatMode.Reverse),
+            label = PULSE_DOT_ALPHA,
+        )
+        pulse
+    } else {
+        1f
+    }
     Box(
         modifier = Modifier
             .size(10.dp)
