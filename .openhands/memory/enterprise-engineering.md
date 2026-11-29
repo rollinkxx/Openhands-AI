@@ -80,7 +80,8 @@ domain + UI + sinkronisasi inkremental, dan audit koreksi (pagination jendela pu
 `idle` bukan `DONE`, filter daftar untuk header). Gerbang lokal: 421 tes unit (0 gagal),
 ktlint, detekt, Android lint (0 error/77 warning), kover (baris 83,97% / cabang 56,95%),
 SBOM, dan `assembleRelease` hijau; APK v2-signed + zipalign (versionCode 38 / 0.6.6,
-sha256 `2e0c9301...6600b`). Belum dirilis publik. Bukti: `docs/QA-RELEASE-0.6.6.md`.
+sha256 `8dcccad3...dbdf`). Dirilis `agentic-ai-v0.6.6` (tag `561cd36`); aset byte-identik.
+Bukti: `docs/QA-RELEASE-0.6.6.md`.
 
 ## Bukti penerapan terakhir (0.6.1, 2026-11-28)
 

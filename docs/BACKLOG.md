@@ -5,7 +5,7 @@ commit/tes. Angka atau klaim tanpa bukti yang bisa diperiksa diperlakukan sebaga
 
 ## 0.6.6 (2026-11-24) — Agent Pulse di daftar percakapan
 
-Build 0.6.6 / versionCode 38 (belum dirilis publik). Bukti gerbang ada di
+Build 0.6.6 / versionCode 38, dirilis sebagai tag `agentic-ai-v0.6.6`. Bukti gerbang ada di
 `docs/QA-RELEASE-0.6.6.md`.
 
 | Pekerjaan | Bukti | Status |
@@ -18,7 +18,7 @@ Build 0.6.6 / versionCode 38 (belum dirilis publik). Bukti gerbang ada di
 | Fetch pesan terbaru per baris yang berubah | `ConversationRepositoryTest` pulse summary | ✅ |
 | Antrean preview kosong diisi bertahap (maks. 12/pulse) | `ConversationRepositoryTest` blank previews | ✅ |
 | Uji perangkat fisik untuk ring/badge/pulse | belum ada perangkat | ⏳ |
-| Rilis publik 0.6.6 | belum diunggah | ⏳ |
+| Rilis 0.6.6 | tag `agentic-ai-v0.6.6`, aset byte-identik | ✅ |
 
 ## 0.6.5 (2026-11-24) — nada notifikasi sama dengan versi web
 

@@ -5,13 +5,13 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
 - Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.6** (versionCode 38)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK publik terakhir (0.6.5):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.5/agentic-ai-0.6.5.apk
+- **Unduhan APK terakhir (0.6.6):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.6/agentic-ai-0.6.6.apk
   (repo privat → perlu login GitHub)
-- Ukuran 0.6.5: **1,88 MiB** (1.966.381 byte) · SHA-256
-  `edbd538647cac4693601a7cb0b585342cb84bf126e966d65f016836dece09093`
-- Build 0.6.6 ada di `app/build/outputs/apk/release/app-release.apk`; belum diunggah ke
-  GitHub karena rilis publik menunggu keputusan pemilik.
+- Ukuran 0.6.6: **1,89 MiB** (1.984.261 byte) · SHA-256
+  `8dcccad3fdfaea81e5b0d14b4fa7c22b971b07d725ab9b48bf887b79dd26dbdf`
+- Rilis **0.6.6** juga tersedia sebagai tag `agentic-ai-v0.6.6`; APK hasil build lokal ada di
+  `app/build/outputs/apk/release/app-release.apk`.
 
 ## Pasang
 
@@ -101,7 +101,7 @@ Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedString
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
-SHA-256 `app-release.apk` (0.6.6): `2e0c9301cc71d39b319be676e366623ce1b18ba4842139505b722be9cbd6600b`.
+SHA-256 `app-release.apk` (0.6.6): `8dcccad3fdfaea81e5b0d14b4fa7c22b971b07d725ab9b48bf887b79dd26dbdf`.
 SHA-256 `app-release.apk` (0.6.1): `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`.
 SHA-256 `app-release.apk` (0.5.7): `7e6b63ab83d5cf3808fa6b8e8ef3badcf3149823886d29a2798a33390b4b262d`.
 APK rilis dibangun dari commit `69fd2c1` (tag `agentic-ai-v0.5.7`); metadata VCS di dalam
@@ -148,7 +148,7 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   Hanya baris yang `updated_at`-nya bergerak yang meminta pesan terbaru (maksimal 12 permintaan
   paralel per pulse).
 - **Kualitas.** 421 tes unit hijau, ktlint + detekt + Android lint + R8 release hijau.
-  APK v2-signed, versionCode 38.
+  APK v2-signed, versionCode 38; rilis GitHub `agentic-ai-v0.6.6`.
 
 **0.6.5** — nada notifikasi balasan sama dengan versi web:
 - **Nada mengikuti klien web.** `notification.mp3` dari OpenHands dibundel sebagai

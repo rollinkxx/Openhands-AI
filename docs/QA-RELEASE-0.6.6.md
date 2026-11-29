@@ -1,8 +1,10 @@
 # QA Rilis 0.6.6 — Agent Pulse di daftar percakapan
 
 Tanggal: 2026-11-24
+Dirilis: 2026-11-29
 Versi: 0.6.6 / versionCode 38
-Status: build lokal terverifikasi; **belum dirilis publik**
+Status: **dirilis** sebagai GitHub Release `agentic-ai-v0.6.6`
+Rilis: https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.6
 
 ## Tujuan
 
@@ -37,8 +39,9 @@ gagal atau dijeda. Balasan baru juga harus terlihat dari daftar.
 - Android lint debug: **0 error / 77 warning**.
 - Kover: baris **83,97%**, cabang **56,95%** (gerbang 75%).
 - SBOM CycloneDX: hijau.
+- Aset rilis diunduh ulang: byte-identik dengan APK build (`sha256` sama).
 - APK release: **1.984.261 byte (1,89 MiB)**
-- SHA-256: `2e0c9301cc71d39b319be676e366623ce1b18ba4842139505b722be9cbd6600b`
+- SHA-256: `8dcccad3fdfaea81e5b0d14b4fa7c22b971b07d725ab9b48bf887b79dd26dbdf`
 - Package: `rollink.agenticai`, versionCode 38, versionName 0.6.6
 - Tanda tangan: APK Signature Scheme v2 = true; sertifikat
   `CC:D5:39:7B:7E:6E:8C:FB:28:3E:E4:33:C1:54:46:72:9B:80:16:1A:5C:2E:27:F6:C8:FC:06:3E:1C:7C:AD:4A`
@@ -62,8 +65,6 @@ gagal atau dijeda. Balasan baru juga harus terlihat dari daftar.
 ## Batasan
 
 - Belum diuji di perangkat fisik. Emulator tidak tersedia di sesi ini.
-- Rilis publik 0.6.6 belum dibuat; APK hanya ada di
-  `app/build/outputs/apk/release/app-release.apk`.
 - `pulseCursor` tidak maju bila jendela inkremental melebihi 20 halaman; pulse berikutnya
   mengulang jendela yang sama agar tidak melewatkan pembaruan, dengan biaya request lebih
   tinggi untuk akun yang sangat sibuk.
