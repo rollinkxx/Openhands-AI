@@ -34,7 +34,7 @@ Perintah: `./scripts/verify.sh` (log `/tmp/verify-0.6.7.log`), 2026-11-24.
 - SBOM CycloneDX: **hijau**.
 - Build debug + release: **hijau**; R8 release hijau.
 - APK release: `app/build/outputs/apk/release/app-release.apk`, **2.001.309 byte (1,91 MiB)**.
-- SHA-256 kandidat: `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`.
+- SHA-256 APK: `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`.
 - `apksigner verify --verbose`: **Verifies**, v2 = true (v1/v3/v4 false).
 - `zipalign -c 4`: **exit 0**.
 
