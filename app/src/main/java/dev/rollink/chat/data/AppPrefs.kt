@@ -18,6 +18,10 @@ class AppPrefs(
         get() = prefs.getFloat(KEY_FONT_SCALE, DEFAULT_FONT_SCALE).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
         set(value) = prefs.edit().putFloat(KEY_FONT_SCALE, value.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)).apply()
 
+    var onboardingSeen: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING, value).apply()
+
     enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
     companion object {
@@ -26,5 +30,6 @@ class AppPrefs(
         const val MAX_FONT_SCALE = 1.3f
         private const val KEY_THEME = "theme_mode"
         private const val KEY_FONT_SCALE = "font_scale"
+        private const val KEY_ONBOARDING = "onboarding_seen"
     }
 }

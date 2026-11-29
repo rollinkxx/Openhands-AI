@@ -3,6 +3,8 @@ package dev.rollink.chat
 import androidx.test.core.app.ApplicationProvider
 import dev.rollink.chat.data.AppPrefs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +34,22 @@ class AppPrefsTest {
         val reloaded = AppPrefs(context, prefsName = "appearance.persist")
         assertEquals(AppPrefs.ThemeMode.DARK, reloaded.themeMode)
         assertEquals(1.3f, reloaded.fontScale, 0.0f)
+    }
+
+    @Test
+    fun `onboarding is unseen by default`() {
+        val prefs = AppPrefs(context, prefsName = "appearance.onboarding.default")
+
+        assertFalse(prefs.onboardingSeen)
+    }
+
+    @Test
+    fun `onboarding seen state persists`() {
+        val prefs = AppPrefs(context, prefsName = "appearance.onboarding.persist")
+        prefs.onboardingSeen = true
+
+        val reloaded = AppPrefs(context, prefsName = "appearance.onboarding.persist")
+        assertTrue(reloaded.onboardingSeen)
     }
 
     @Test
