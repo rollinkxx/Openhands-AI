@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.rollink.chat.R
 import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.domain.PulseState
+import dev.rollink.chat.domain.pulseState
 
 /** After this long without a tool event the row says "last active", not "still working". */
 internal const val ACTIVE_STALE_MS = 2 * 60 * 1000L
@@ -48,9 +50,10 @@ internal sealed interface ListPreview {
 }
 
 internal fun listPreview(meta: ConversationMeta, nowMs: Long): ListPreview {
-    val working = meta.lastActivityAt > 0 && meta.lastActivityAt >= meta.updatedAt
+    val working = pulseState(meta) == PulseState.WORKING ||
+        (meta.lastActivityAt > 0 && meta.lastActivityAt >= meta.updatedAt)
     if (!working) return ListPreview.Final(meta.preview)
-    if (meta.lastActivity.isBlank()) return ListPreview.Waiting
+    if (meta.lastActivity.isBlank() || meta.lastActivityAt <= 0) return ListPreview.Waiting
     val elapsedMs = (nowMs - meta.lastActivityAt).coerceAtLeast(0L)
     return ListPreview.Active(
         kind = activityKind(meta.lastActivity),

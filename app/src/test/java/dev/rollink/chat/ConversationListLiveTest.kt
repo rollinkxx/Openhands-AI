@@ -63,16 +63,26 @@ class ConversationListLiveTest {
         }
     }
 
-    private fun meta(preview: String = "", updatedAt: Long = 0, lastActivity: String = "", lastActivityAt: Long = 0) =
-        ConversationMeta(
-            id = "c-1",
-            title = "Percakapan",
-            preview = preview,
-            updatedAt = updatedAt,
-            lastActivity = lastActivity,
-            lastActivityAt = lastActivityAt,
-            activityCount = 2,
-        )
+    private fun meta(
+        preview: String = "",
+        updatedAt: Long = 0,
+        lastActivity: String = "",
+        lastActivityAt: Long = 0,
+        executionStatus: String? = null,
+        lastReplyAt: Long = 0,
+        unread: Boolean = false,
+    ) = ConversationMeta(
+        id = "c-1",
+        title = "Percakapan",
+        preview = preview,
+        updatedAt = updatedAt,
+        lastActivity = lastActivity,
+        lastActivityAt = lastActivityAt,
+        activityCount = 2,
+        executionStatus = executionStatus,
+        lastReplyAt = lastReplyAt,
+        unread = unread,
+    )
 
     @Test
     fun `a working agent replaces the stale preview with a humanised status`() {
@@ -128,6 +138,26 @@ class ConversationListLiveTest {
 
         compose.onNodeWithText("Menunggu balasan…").assertIsDisplayed()
         compose.onNodeWithText("pesan lama").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a waiting agent gets a needs you badge and its own section`() {
+        show(
+            meta(
+                preview = "Setujui langkah ini?",
+                updatedAt = now - 1_000,
+                executionStatus = "waiting_for_confirmation",
+                lastReplyAt = now - 1_000,
+                unread = true,
+            ),
+        )
+
+        compose.onNodeWithTag("agent-pulse-header").assertExists()
+        compose.onNodeWithTag("pulse-section-needs-you").assertExists()
+        compose.onNodeWithTag("pulse-badge-needs_you", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("pulse-ring-c-1", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("pulse-unread-c-1", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Setujui langkah ini?").assertIsDisplayed()
     }
 
     @Test

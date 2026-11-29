@@ -79,6 +79,18 @@ data class ConversationMeta(
     val lastActivityAt: Long = 0,
     /** Size of the latest activity run, matching the transcript chip. */
     val activityCount: Int = 0,
+    /** Server execution status, used by the Agent Pulse ring and badge. */
+    val executionStatus: String? = null,
+    /** Server sandbox status, used to distinguish a paused row from an idle one. */
+    val sandboxStatus: String? = null,
+    /** Timestamp of the newest agent reply fetched for the list summary. */
+    val lastReplyAt: Long = 0,
+    /** Last time the user opened this conversation; drives the unread dot. */
+    val lastReadAt: Long = 0,
+    /** True when a newer agent reply arrived while this row was not open. */
+    val unread: Boolean = false,
+    /** Last successful summary fetch for this row, so unchanged rows are not refetched. */
+    val summaryFetchedAt: Long = 0,
     /** True once a server conversation list contained this id; absence then means deleted. */
     val serverSeen: Boolean = false,
     /** Pinned rows stay above the recency order and survive a server refresh. */

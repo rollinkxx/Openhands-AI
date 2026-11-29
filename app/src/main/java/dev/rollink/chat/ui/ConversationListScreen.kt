@@ -61,7 +61,9 @@ import androidx.compose.ui.window.Dialog
 import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatUiState
 import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.domain.PulseState
 import dev.rollink.chat.domain.RefreshSource
+import dev.rollink.chat.domain.pulseState
 import dev.rollink.chat.ui.components.TextAction
 import dev.rollink.chat.ui.components.TintedIcon
 import dev.rollink.chat.ui.components.TopSearchBar
@@ -471,36 +473,100 @@ private fun ColumnScope.ConversationListBody(
         }
         return
     }
+    val needsYou = conversations.filter { pulseState(it) == PulseState.NEEDS_YOU }
+    val needsYouIds = needsYou.mapTo(HashSet()) { it.id }
+    val others = conversations.filterNot { it.id in needsYouIds }
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.Top,
     ) {
-        items(conversations, key = { it.id }) { meta ->
-            Column {
-                ConversationRow(
+        item(key = "agent-pulse") {
+            AgentPulseHeader(
+                conversations = conversations,
+                lastSyncAt = state.lastSyncAt,
+                nowMs = nowMs,
+            )
+        }
+        if (needsYou.isNotEmpty()) {
+            item(key = "pulse-needs-header") {
+                PulseSectionHeader(
+                    text = stringResource(R.string.pulse_section_needs_you),
+                    tag = "pulse-section-needs-you",
+                )
+            }
+            items(needsYou, key = { "needs-${it.id}" }) { meta ->
+                ConversationRowItem(
                     meta = meta,
                     nowMs = nowMs,
                     selected = meta.id == state.activeConversationId,
                     checked = meta.id in selectedIds,
                     selectionMode = selectionMode,
-                    onClick = { onOpen(meta.id) },
-                    onLongClick = { onLongPress(meta) },
+                    onOpen = { onOpen(meta.id) },
+                    onLongPress = { onLongPress(meta) },
                     onTogglePin = { onTogglePin(meta) },
                     onToggleArchive = { onToggleArchive(meta) },
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 78.dp)
-                        .height(1.dp)
-                        .background(palette.divider)
-                        .testTag("conversation-divider"),
+            }
+            item(key = "pulse-all-header") {
+                PulseSectionHeader(
+                    text = stringResource(R.string.pulse_section_all),
+                    tag = "pulse-section-all",
                 )
             }
+        }
+        items(others, key = { it.id }) { meta ->
+            ConversationRowItem(
+                meta = meta,
+                nowMs = nowMs,
+                selected = meta.id == state.activeConversationId,
+                checked = meta.id in selectedIds,
+                selectionMode = selectionMode,
+                onOpen = { onOpen(meta.id) },
+                onLongPress = { onLongPress(meta) },
+                onTogglePin = { onTogglePin(meta) },
+                onToggleArchive = { onToggleArchive(meta) },
+            )
         }
         item(key = "footer") {
             ConversationListFooter(lastSyncAt = state.lastSyncAt)
         }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun ConversationRowItem(
+    meta: ConversationMeta,
+    nowMs: Long,
+    selected: Boolean,
+    checked: Boolean,
+    selectionMode: Boolean,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleArchive: () -> Unit,
+) {
+    val palette = LocalPalette.current
+    Column {
+        ConversationRow(
+            meta = meta,
+            nowMs = nowMs,
+            selected = selected,
+            checked = checked,
+            selectionMode = selectionMode,
+            onClick = onOpen,
+            onLongClick = onLongPress,
+            onTogglePin = onTogglePin,
+            onToggleArchive = onToggleArchive,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 78.dp)
+                .height(1.dp)
+                .background(palette.divider)
+                .testTag("conversation-divider"),
+        )
     }
 }
 
@@ -683,6 +749,8 @@ private fun ConversationRow(
     val palette = LocalPalette.current
     val haptics = LocalHapticFeedback.current
     val preview = remember(meta, nowMs) { listPreview(meta, nowMs) }
+    val pulse = remember(meta) { pulseState(meta) }
+    val ring = pulseRingColor(pulse)
     val pinLabel = stringResource(if (meta.pinned) R.string.list_unpin else R.string.list_pin)
     val archiveLabel = stringResource(
         if (meta.archived) R.string.list_unarchive else R.string.list_archive_action,
@@ -720,62 +788,88 @@ private fun ConversationRow(
         ConversationAvatar(
             initials = dev.rollink.chat.util.Initials.of(meta.title),
             color = conversationColor(meta.id),
+            modifier = if (ring != null) Modifier.testTag("pulse-ring-${meta.id}") else Modifier,
             size = 46.dp,
             textSize = 16.sp,
+            ringColor = ring,
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicText(
-                    text = meta.title,
-                    modifier = Modifier.weight(1f),
-                    style = TextStyle(
-                        color = palette.textPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (meta.pinned) {
-                    TintedIcon(
-                        painter = painterResource(R.drawable.ic_pin),
-                        contentDescription = stringResource(R.string.cd_pinned),
-                        tint = palette.brand,
-                        modifier = Modifier.padding(end = 4.dp).size(13.dp),
-                    )
-                }
-                BasicText(
-                    text = rowTime(meta.updatedAt),
-                    style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (preview is ListPreview.Active) {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 5.dp)
-                            .size(6.dp)
-                            .background(palette.brand, CircleShape)
-                            .testTag("list-agent-active"),
-                    )
-                }
-                BasicText(
-                    text = previewLabel(preview),
-                    modifier = Modifier.padding(top = 2.dp),
-                    style = TextStyle(
-                        color = if (preview is ListPreview.Active) palette.brand else palette.textSecondary,
-                        fontSize = 13.sp,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            ConversationRowTitle(meta = meta, selected = selected, pulse = pulse)
+            ConversationRowPreview(preview = preview)
         }
         if (selectionMode) {
             Spacer(Modifier.width(8.dp))
             SelectionCheck(checked = checked, id = meta.id)
         }
+    }
+}
+
+@Composable
+private fun ConversationRowTitle(meta: ConversationMeta, selected: Boolean, pulse: PulseState) {
+    val palette = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BasicText(
+            text = meta.title,
+            modifier = Modifier.weight(1f),
+            style = TextStyle(
+                color = palette.textPrimary,
+                fontSize = 16.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (pulse == PulseState.NEEDS_YOU || pulse == PulseState.ERROR || pulse == PulseState.PAUSED) {
+            PulseBadge(pulse, Modifier.padding(start = 6.dp))
+        }
+        if (meta.pinned) {
+            TintedIcon(
+                painter = painterResource(R.drawable.ic_pin),
+                contentDescription = stringResource(R.string.cd_pinned),
+                tint = palette.brand,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp).size(13.dp),
+            )
+        }
+        if (meta.unread) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 5.dp)
+                    .size(7.dp)
+                    .background(palette.brand, CircleShape)
+                    .testTag("pulse-unread-${meta.id}"),
+            )
+        }
+        BasicText(
+            text = rowTime(maxOf(meta.updatedAt, meta.lastReplyAt)),
+            style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+        )
+    }
+}
+
+@Composable
+private fun ConversationRowPreview(preview: ListPreview) {
+    val palette = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (preview is ListPreview.Active) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 5.dp)
+                    .size(6.dp)
+                    .background(palette.brand, CircleShape)
+                    .testTag("list-agent-active"),
+            )
+        }
+        BasicText(
+            text = previewLabel(preview),
+            modifier = Modifier.padding(top = 2.dp),
+            style = TextStyle(
+                color = if (preview is ListPreview.Active) palette.brand else palette.textSecondary,
+                fontSize = 13.sp,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

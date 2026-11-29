@@ -67,15 +67,36 @@ class ApiClient(
         token: String,
         limit: Int = 50,
         pageId: String? = null,
+        updatedAtGte: Long? = null,
+        sortOrder: String? = null,
     ): ApiResult<AppConversationPage> {
         val params = buildList {
             add("limit" to limit.toString())
             if (pageId != null) add("page_id" to pageId)
+            if (updatedAtGte != null && updatedAtGte > 0) {
+                add("updated_at__gte" to isoSeconds(updatedAtGte))
+            }
+            if (sortOrder != null) add("sort_order" to sortOrder)
         }
         return request(
             get("/api/v1/app-conversations/search", token, *params.toTypedArray()),
         ) { json.decodeFromString<AppConversationPage>(it) }
     }
+
+    /**
+     * Newest messages of one conversation. The list endpoint has no last-message field,
+     * so Agent Pulse asks for a small page and picks the newest agent reply locally.
+     */
+    suspend fun lastMessages(token: String, conversationId: String, limit: Int = 5): ApiResult<EventPage> = request(
+        get(
+            "/api/v1/conversation/$conversationId/events/search",
+            token,
+            "limit" to limit.toString(),
+            "sort_order" to "TIMESTAMP_DESC",
+            "kind__eq" to "MessageEvent",
+            "exclude_full_state" to "true",
+        ),
+    ) { json.decodeFromString<EventPage>(it) }
 
     suspend fun updateConversationTitle(
         token: String,

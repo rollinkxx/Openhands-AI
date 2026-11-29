@@ -1,0 +1,239 @@
+package dev.rollink.chat.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.rollink.chat.R
+import dev.rollink.chat.domain.ConversationMeta
+import dev.rollink.chat.domain.PulseCounts
+import dev.rollink.chat.domain.PulseState
+import dev.rollink.chat.domain.pulseCounts
+
+/** The one-line summary above the list: what every agent is doing right now. */
+@Composable
+internal fun AgentPulseHeader(conversations: List<ConversationMeta>, lastSyncAt: Long, nowMs: Long) {
+    if (conversations.isEmpty()) return
+    val palette = LocalPalette.current
+    val counts = remember(conversations) { pulseCounts(conversations) }
+    val subtitle = pulseSubtitle(counts)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .background(palette.composer, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("agent-pulse-header"),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .background(pulseHeadlineColor(counts), CircleShape),
+            )
+            BasicText(
+                text = stringResource(R.string.pulse_title),
+                modifier = Modifier.padding(start = 8.dp),
+                style = TextStyle(
+                    color = palette.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            )
+            Spacer(Modifier.weight(1f))
+            if (lastSyncAt > 0) {
+                BasicText(
+                    text = stringResource(
+                        R.string.pulse_updated,
+                        elapsedLabel(elapsedSince((nowMs - lastSyncAt).coerceAtLeast(0L))),
+                    ),
+                    style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
+                )
+            }
+        }
+        BasicText(
+            text = subtitle,
+            modifier = Modifier.padding(top = 3.dp),
+            style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
+        )
+        PulseStatsRow(counts)
+    }
+}
+
+@Composable
+private fun pulseSubtitle(counts: PulseCounts): String = when {
+    counts.needsYou > 0 && counts.working > 0 -> stringResource(
+        R.string.pulse_subtitle_needs_you,
+        counts.needsYou,
+        counts.working,
+    )
+    counts.needsYou > 0 -> stringResource(R.string.pulse_subtitle_needs_you_only, counts.needsYou)
+    counts.error > 0 -> stringResource(R.string.pulse_subtitle_error, counts.error)
+    counts.working > 0 -> stringResource(R.string.pulse_subtitle_working, counts.working)
+    counts.paused > 0 -> stringResource(R.string.pulse_subtitle_paused, counts.paused)
+    else -> stringResource(R.string.pulse_subtitle_calm)
+}
+
+@Composable
+private fun PulseStatsRow(counts: PulseCounts) {
+    val palette = LocalPalette.current
+    Row(
+        modifier = Modifier.padding(top = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (counts.working > 0) {
+            PulseStat(
+                text = stringResource(R.string.pulse_stat_working, counts.working),
+                color = palette.brand,
+                tag = "pulse-stat-working",
+            )
+        }
+        if (counts.needsYou > 0) {
+            PulseStat(
+                text = stringResource(R.string.pulse_stat_needs_you, counts.needsYou),
+                color = palette.warning,
+                tag = "pulse-stat-needs-you",
+            )
+        }
+        if (counts.error > 0) {
+            PulseStat(
+                text = stringResource(R.string.pulse_stat_error, counts.error),
+                color = palette.danger,
+                tag = "pulse-stat-error",
+            )
+        }
+        if (counts.paused > 0) {
+            PulseStat(
+                text = stringResource(R.string.pulse_stat_paused, counts.paused),
+                color = palette.textSecondary,
+                tag = "pulse-stat-paused",
+            )
+        }
+        if (counts.done > 0) {
+            PulseStat(
+                text = stringResource(R.string.pulse_stat_done, counts.done),
+                color = palette.online,
+                tag = "pulse-stat-done",
+            )
+        }
+    }
+}
+
+@Composable
+private fun PulseStat(text: String, color: Color, tag: String) {
+    val palette = LocalPalette.current
+    Row(
+        modifier = Modifier
+            .background(color.copy(alpha = 0.14f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(6.dp).background(color, CircleShape))
+        BasicText(
+            text = text,
+            modifier = Modifier.padding(start = 5.dp),
+            style = TextStyle(
+                color = if (color == palette.warning || color == palette.textSecondary) {
+                    palette.textPrimary
+                } else {
+                    color
+                },
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun pulseRingColor(state: PulseState): Color? {
+    val palette = LocalPalette.current
+    return when (state) {
+        PulseState.WORKING -> palette.brand
+        PulseState.NEEDS_YOU -> palette.warning
+        PulseState.DONE -> palette.online
+        PulseState.PAUSED -> palette.textSecondary
+        PulseState.ERROR -> palette.danger
+        PulseState.IDLE -> null
+    }
+}
+
+@Composable
+internal fun PulseBadge(state: PulseState, modifier: Modifier = Modifier) {
+    val res = pulseBadgeRes(state) ?: return
+    val color = pulseRingColor(state) ?: return
+    val palette = LocalPalette.current
+    Box(
+        modifier = modifier
+            .background(color.copy(alpha = 0.16f), RoundedCornerShape(50))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .testTag("pulse-badge-${state.name.lowercase()}"),
+    ) {
+        BasicText(
+            text = stringResource(res),
+            style = TextStyle(
+                color = if (state == PulseState.PAUSED) palette.textPrimary else color,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun PulseSectionHeader(text: String, tag: String) {
+    val palette = LocalPalette.current
+    BasicText(
+        text = text,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+            .testTag(tag),
+        style = TextStyle(
+            color = palette.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+        ),
+    )
+}
+
+@Composable
+private fun pulseHeadlineColor(counts: PulseCounts): Color {
+    val palette = LocalPalette.current
+    return when {
+        counts.needsYou > 0 -> palette.warning
+        counts.error > 0 -> palette.danger
+        counts.working > 0 -> palette.brand
+        counts.done > 0 -> palette.online
+        else -> palette.textSecondary
+    }
+}
+
+private fun pulseBadgeRes(state: PulseState): Int? = when (state) {
+    PulseState.WORKING -> R.string.pulse_badge_working
+    PulseState.NEEDS_YOU -> R.string.pulse_badge_needs_you
+    PulseState.DONE -> R.string.pulse_badge_done
+    PulseState.PAUSED -> R.string.pulse_badge_paused
+    PulseState.ERROR -> R.string.pulse_badge_error
+    PulseState.IDLE -> null
+}

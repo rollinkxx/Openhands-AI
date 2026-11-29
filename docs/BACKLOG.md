@@ -1,7 +1,24 @@
-# Sisa pekerjaan (per 2026-11-24, setelah 0.6.5)
+# Sisa pekerjaan (per 2026-11-24, setelah 0.6.6)
 
 Diurutkan menurut risiko. Status jujur: hanya yang bertanda ✅ yang sudah ada bukti
 commit/tes. Angka atau klaim tanpa bukti yang bisa diperiksa diperlakukan sebagai ⏳.
+
+## 0.6.6 (2026-11-24) — Agent Pulse di daftar percakapan
+
+Build 0.6.6 / versionCode 38 (belum dirilis publik). Bukti gerbang ada di
+`docs/QA-RELEASE-0.6.6.md`.
+
+| Pekerjaan | Bukti | Status |
+|---|---|---|
+| Model `PulseState`/`PulseCounts` + pemetaan status eksekusi & sandbox | `AgentPulseTest` | ✅ |
+| Header ringkasan + ring/badge per baris | `ConversationListLiveTest` | ✅ |
+| Bagian **Perlu Anda** di atas daftar | `ConversationListLiveTest` | ✅ |
+| Deteksi balasan baru + titik belum dibaca | `ConversationRepositoryTest` pulse summary | ✅ |
+| Sinkronisasi inkremental `updated_at__gte` + semua halaman | `ConversationRepositoryTest` + `ApiClientTest` | ✅ |
+| Fetch pesan terbaru per baris yang berubah | `ConversationRepositoryTest` pulse summary | ✅ |
+| Antrean preview kosong diisi bertahap (maks. 12/pulse) | `ConversationRepositoryTest` blank previews | ✅ |
+| Uji perangkat fisik untuk ring/badge/pulse | belum ada perangkat | ⏳ |
+| Rilis publik 0.6.6 | belum diunggah | ⏳ |
 
 ## 0.6.5 (2026-11-24) — nada notifikasi sama dengan versi web
 

@@ -194,6 +194,29 @@
     <string name="list_status_just_now">baru saja</string>
     <string name="list_status_minutes">%1$d mnt</string>
     <string name="list_status_hours">%1$d j</string>
+    <!-- Agent Pulse -->
+    <string name="pulse_title">Agent Pulse</string>
+    <string name="pulse_subtitle_needs_you">%1$d menunggu Anda · %2$d bekerja</string>
+    <string name="pulse_subtitle_needs_you_only">%1$d menunggu Anda</string>
+    <string name="pulse_subtitle_working">%1$d agen bekerja</string>
+    <string name="pulse_subtitle_error">%1$d agen gagal — periksa percakapan</string>
+    <string name="pulse_subtitle_paused">%1$d agen dijeda</string>
+    <string name="pulse_subtitle_calm">Semua tenang</string>
+    <string name="pulse_stat_working">%1$d bekerja</string>
+    <string name="pulse_stat_needs_you">%1$d menunggu</string>
+    <string name="pulse_stat_error">%1$d gagal</string>
+    <string name="pulse_stat_paused">%1$d dijeda</string>
+    <string name="pulse_stat_done">%1$d selesai</string>
+    <string name="pulse_updated">Diperbarui %1$s</string>
+    <string name="pulse_badge_needs_you">Perlu Anda</string>
+    <string name="pulse_badge_working">Bekerja</string>
+    <string name="pulse_badge_done">Selesai</string>
+    <string name="pulse_badge_paused">Dijeda</string>
+    <string name="pulse_badge_error">Ada masalah</string>
+    <string name="pulse_section_needs_you">Perlu Anda</string>
+    <string name="pulse_section_all">Semua percakapan</string>
+    <string name="cd_pulse_status">Status agen: %1$s</string>
+    <string name="cd_pulse_unread">Balasan baru</string>
     <!-- Transcript -->
     <string name="chat_unread_divider">Pesan baru</string>
     <!-- Settings: privacy, appearance, data -->

@@ -92,6 +92,10 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
     @Volatile
     var serverConversations: List<String> = emptyList()
 
+    /** Per-conversation `updated_at`, so a test can model a server-side change. */
+    @Volatile
+    var updatedAtByConversation: Map<String, String> = emptyMap()
+
     /** Older history the fake serves page by page. */
     @Volatile
     var historyTexts: List<String> = emptyList()
@@ -283,10 +287,11 @@ private class FakeAgentApi(private val baseUrl: String) : Dispatcher() {
                 val start = page * pageSize
                 val slice = serverConversations.drop(start).take(pageSize)
                 val items = slice.map { id ->
+                    val updatedAt = updatedAtByConversation[id] ?: "2026-11-24T00:00:00Z"
                     """{"id":"$id","sandbox_id":"s-$id","sandbox_status":"RUNNING",""" +
                         """"execution_status":"idle","title":"Judul $id",""" +
                         """"created_at":"2026-11-24T00:00:00Z",""" +
-                        """"updated_at":"2026-11-24T00:00:00Z"}"""
+                        """"updated_at":"$updatedAt"}"""
                 }
                 val next = if (start + pageSize < serverConversations.size) page + 1 else null
                 json("""{"items":[${items.joinToString(",")}],"next_page_id":${next?.toString() ?: "null"}}""")
@@ -614,6 +619,57 @@ class ConversationRepositoryTest {
 
         await("last page merged") {
             repo.state.value.conversations.map { it.id }.containsAll(listOf("c-1", "c-2", "c-3", "c-4", "c-5"))
+        }
+    }
+
+    @Test
+    fun `pulse summary fills the row and marks a new agent reply unread`() {
+        api.serverConversations = listOf("c-1", "c-2")
+        repo.showList()
+        await("second conversation listed") {
+            repo.state.value.conversations.any { it.id == "c-2" }
+        }
+
+        // Read c-2 once, then leave it: a later reply must be unread.
+        repo.openConversation("c-2")
+        await("c-2 open") { repo.state.value.activeConversationId == "c-2" }
+        repo.openConversation("c-1")
+        await("c-1 open") { repo.state.value.activeConversationId == "c-1" }
+        repo.showList()
+        await("list visible") { repo.state.value.screen == Screen.LIST }
+
+        val future = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + 60_000).toString()
+        api.lateEvents = listOf(
+            """{"id":"late-agent","kind":"MessageEvent","source":"agent",""" +
+                """"timestamp":"$future","llm_message":{"role":"assistant",""" +
+                """"content":[{"type":"text","text":"laporan siap"}]}}""",
+        )
+        api.updatedAtByConversation = mapOf("c-2" to future)
+        repo.showList()
+
+        await("summary preview") {
+            repo.state.value.conversations.any { it.id == "c-2" && it.preview == "laporan siap" }
+        }
+        val meta = repo.state.value.conversations.first { it.id == "c-2" }
+        assertTrue(
+            "new reply must be unread: unread=${meta.unread} lastRead=${meta.lastReadAt} " +
+                "lastReply=${meta.lastReplyAt} preview=${meta.preview}",
+            meta.unread,
+        )
+        assertTrue("reply timestamp must be recorded", meta.lastReplyAt > 0)
+    }
+
+    @Test
+    fun `blank previews are filled for every row`() {
+        api.serverConversations = (1..13).map { "c-$it" }
+        repo.showList()
+        await("first page of previews") {
+            repo.state.value.conversations.count { it.preview.isNotBlank() } >= 12
+        }
+
+        repo.showList()
+        await("the queued row gets its preview") {
+            repo.state.value.conversations.first { it.id == "c-13" }.preview == "balasan c-13"
         }
     }
 

@@ -11,6 +11,7 @@ sama**, bukan di commit rilis berikutnya.
 | Logout, penghapusan data, retensi, backup | `SECURITY.md` (tabel kontrol + keputusan sadar), `README.md` §Data & keamanan, `docs/SMOKE-TEST.md` langkah Keluar |
 | Izin, exported component, HTTPS/cleartext, penyimpanan token | `SECURITY.md` tabel kontrol, `README.md` §Data & keamanan |
 | Composer, tombol lampiran, bubble, header, dialog | `docs/UI-SPEC.md` §Perilaku, `README.md` §Batasan bila batasannya berubah |
+| Status daftar / Agent Pulse (ring, badge, bagian Perlu Anda, belum dibaca) | `docs/UI-SPEC.md` §Perilaku butir 14, `README.md` riwayat versi |
 | Token warna atau kontras | `docs/UI-SPEC.md` §Token warna, `docs/ACCESSIBILITY.md` |
 | Jumlah/isi tes, cakupan, lint | `README.md` §Build & verifikasi, `docs/BACKLOG.md` bukti; jalankan suite, jangan salin angka lama |
 | Rilis baru (versi, APK, SHA-256, tautan) | `README.md` (header + riwayat + SHA), `docs/BACKLOG.md`, `.openhands/memory/MEMORY.md`, `docs/UI-SPEC.md` §Anggaran ukuran bila ukuran berubah |

@@ -17,6 +17,16 @@
   (format baseline-prof, aapt memangkas spasi, stringResource di lambda, emulator TCG)
   ada di `2026-11-26.md`.
 ## Status terkini (2026-11-24)
+- **0.6.6 / versionCode 38: Agent Pulse, build lokal terverifikasi, belum dirilis publik.**
+  Daftar percakapan menampilkan ring status (bekerja/menunggu/perlu Anda/jeda/galat),
+  badge, header ringkasan, bagian **Perlu Anda**, dan titik belum dibaca. Sandbox `paused`
+  menang atas status eksekusi lama; `idle` bukan `DONE`. Sinkronisasi inkremental memakai
+  `updated_at__gte` + `UPDATED_AT_DESC`, membaca semua halaman (maks 20), lalu hanya
+  meminta pesan terbaru untuk baris yang `updated_at`-nya bergerak (maks 12 paralel).
+  Gate: 421 tes, 0 gagal; ktlint/detekt/lint (0 error/77 warning)/kover (baris 83,97%,
+  cabang 56,95%)/SBOM/R8 hijau. APK 1.984.261 B, sha256
+  `2e0c9301cc71d39b319be676e366623ce1b18ba4842139505b722be9cbd6600b`, v2-signed +
+  zipalign. Bukti: `docs/QA-RELEASE-0.6.6.md`.
 - **0.6.5 / versionCode 37 dirilis**: tag `agentic-ai-v0.6.5` di `d639ab8`, release
   `https://github.com/rollinkxx/Openhands-AI/releases/tag/agentic-ai-v0.6.5`.
   APK 1.966.381 B, sha256 `edbd538647cac4693601a7cb0b585342cb84bf126e966d65f016836dece09093`,
