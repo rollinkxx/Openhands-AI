@@ -3,7 +3,7 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.7** (versionCode 39)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.7.0** (versionCode 40)
 - minSdk 26 (Android 8.0), targetSdk 35
 - **Unduhan APK terakhir (0.6.7):**
   https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.7/agentic-ai-0.6.7.apk
@@ -12,6 +12,8 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
   `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`
 - Rilis **0.6.7** juga tersedia sebagai tag `agentic-ai-v0.6.7` (commit `922bf30`); APK dibangun
 dari commit tersebut. APK hasil build lokal ada di `app/build/outputs/apk/release/app-release.apk`.
+- Build **0.7.0** (versionCode 40) sudah terverifikasi lokal tetapi **belum diunggah**: 2.038.137
+byte (1,94 MiB), SHA-256 `84adc70921fa0da0dfe20cce0d1e8805d1fa59960564989de6b217c550919440`.
 
 ## Pasang
 
@@ -89,18 +91,20 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (gerbang 0.6.7, 2026-11-24): **437 tes unit lulus, 0 gagal** (termasuk
-Robolectric yang menjalankan `Application`+`MainActivity`, alur repository terhadap
+Bukti terakhir (gerbang 0.7.0, 2026-11-24): **459 tes unit lulus, 0 gagal, 0 dilewati**
+(termasuk Robolectric yang menjalankan `Application`+`MainActivity`, alur repository terhadap
 MockWebServer, uji aksesibilitas yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata
 untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Cakupan terukur: baris
-**84,31%** dan cabang **56,50%** (gerbang 75%); lint **0 error / 76 warning**; ktlint,
-detekt (terhadap baseline), dan `koverVerifyDebug` hijau. APK release 0.6.7 ter-sign v2 &
-zipalign dan memuat `assets/dexopt/baseline.prof`.
+**83,77%** dan cabang **57,33%** (gerbang 75%); lint **0 error / 82 warning**; ktlint,
+detekt (terhadap baseline), dan `koverVerifyDebug` hijau. APK release 0.7.0 ter-sign v2 &
+zipalign dan memuat `assets/dexopt/baseline.prof`. Suite Compose/Robolectric berjalan satu
+JVM per kelas (`forkEvery = 1`) karena state frame global bocor antar-kelas.
 
 Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedStringTest`
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
+SHA-256 `app-release.apk` (0.7.0): `84adc70921fa0da0dfe20cce0d1e8805d1fa59960564989de6b217c550919440`.
 SHA-256 `app-release.apk` (0.6.7): `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`.
 SHA-256 `app-release.apk` (0.6.6): `8dcccad3fdfaea81e5b0d14b4fa7c22b971b07d725ab9b48bf887b79dd26dbdf`.
 SHA-256 `app-release.apk` (0.6.1): `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`.
@@ -131,6 +135,18 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.7.0** — onboarding, Agent Pulse yang bisa ditindaklanjuti, dan stabilisasi tes:
+- **Onboarding sebelum login.** Layar awal menjelaskan produk dan batas privasi sebelum token
+  diminta; alur login tetap sama setelahnya.
+- **Pulse fokus.** Filter status di daftar (bekerja, menunggu Anda, gagal, dijeda), header
+  bermerek, dan lembar ringkasan yang bisa dibuka untuk melihat tugas yang perlu tindakan.
+- **Aksesibilitas.** Skala font sistem dihormati di seluruh tema; kontrol pulse punya label
+  dan `stateDescription`; titik status tidak lagi beranimasi tanpa henti.
+- **Balapan navigasi.** `showList()` memagari pemuatan riwayat yang terlambat, sehingga
+  menekan kembali saat percakapan masih dimuat tidak membuka ulang layar chat.
+- **Kualitas.** 459 tes unit hijau, 0 gagal; ktlint + detekt + Android lint + R8 release hijau.
+  APK v2-signed, versionCode 40. Build terverifikasi; unggahan rilis menunggu persetujuan.
+
 **0.6.7** — perbaikan audit Agent Pulse 0.6.6 (F1–F9, F11):
 - **Sesi tidak bocor.** Epoch sesi membatalkan job daftar, pulse, dan soket saat logout/login;
   respons terlambat dari akun lama tidak bisa menghidupkan kembali daftar.

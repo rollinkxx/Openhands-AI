@@ -488,3 +488,20 @@ terakhir; **B-002** draft pesan hilang saat kembali ke daftar. Jangan kerjakan t
 - **Quirk:** memasang APK rilis lalu menjalankan `connectedDebugAndroidTest` gagal dengan
   `INSTALL_FAILED_UPDATE_INCOMPATIBLE` (tanda tangan rilis ≠ debug). `adb uninstall` bisa
   balas `DELETE_FAILED_INTERNAL_ERROR` di TCG; ulangi atau pakai `pm uninstall`.
+
+## 0.7.0 — stabilisasi tes (2026-11-24)
+- **Akar `AppNotIdleException`:** `RollinkTheme` membuat `Density` baru tiap komposisi;
+  `PulseDot` memakai `rememberInfiniteTransition` tanpa henti. Perbaikan: `Density` di-`remember`,
+  pulse statis. Jangan kembalikan animasi infinite ke header pulse.
+- **Suite Compose + Robolectric butuh `forkEvery = 1`** (state frame/idling global bocor
+  antar-kelas). Tanpa itu, `ChatScreenRenderTest` gagal setelah `AppLaunchTest`. Bukti:
+  459 tes, 0 gagal, 51 kelas.
+- Tes activity: selesaikan animasi sebelum `destroy()`, `resume()` setelah `pause()` uji,
+  dan kembalikan `mainClock.autoAdvance` di `finally`.
+- **Balapan navigasi ditemukan saat gerbang 0.7.0:** `activateState` yang terlambat bisa
+  menulis `screen = CHAT` setelah pengguna menekan kembali. Pagar `screenRequest`
+  (`showList()` menaikkan nomor; `activate` hanya membuka chat bila nomornya masih terbaru)
+  memperbaikinya. Tes regresi: `opening a conversation keeps it read after returning to the list`.
+- **Gerbang 0.7.0 (2026-11-24):** 459 tes, 0 gagal; kover baris 83,77%/cabang 57,33%;
+  lint 0 error/82 warning; APK 2.038.137 B sha256 `84adc709...19440`, v2-signed + zipalign.
+  Build terverifikasi, **belum diunggah**; bukti `docs/QA-RELEASE-0.7.0.md`.

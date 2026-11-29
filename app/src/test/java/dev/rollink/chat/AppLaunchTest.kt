@@ -3,6 +3,7 @@ package dev.rollink.chat
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.rollink.chat.domain.Phase
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,19 +33,33 @@ class AppLaunchTest {
     @Test
     fun `main activity composes the login screen`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertNotNull(controller.get())
-        assertTrue(controller.get().isFinishing.not())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        try {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(controller.get())
+            assertTrue(controller.get().isFinishing.not())
+        } finally {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            controller.destroy()
+        }
     }
 
     @Test
     fun `a paused activity is not foreground even before it stops`() {
         val app = ApplicationProvider.getApplicationContext<App>()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        assertTrue(app.isForeground)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        try {
+            assertTrue(app.isForeground)
 
-        controller.pause()
+            controller.pause()
 
-        assertFalse("a paused screen must not suppress the reply notification", app.isForeground)
+            assertFalse("a paused screen must not suppress the reply notification", app.isForeground)
+            controller.resume()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        } finally {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            controller.destroy()
+        }
     }
 }

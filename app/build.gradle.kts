@@ -27,8 +27,8 @@ android {
         applicationId = "rollink.agenticai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 39
-        versionName = "0.6.7"
+        versionCode = 40
+        versionName = "0.7.0"
         resourceConfigurations += setOf("en", "in")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -91,6 +91,10 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
+                it.maxHeapSize = "1g"
+                // Compose + Robolectric keep global frame/idling state that leaks between
+                // classes; one JVM per class keeps the suite deterministic.
+                it.forkEvery = 1
                 it.systemProperty(
                     "robolectric.dependency.repo.url",
                     "https://maven-central.storage-download.googleapis.com/maven2/",

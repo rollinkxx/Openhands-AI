@@ -38,20 +38,21 @@ fun filterByConversationFilter(
     filter: ConversationFilter,
 ): List<ConversationMeta> = when (filter) {
     ConversationFilter.ALL -> conversations
-    ConversationFilter.NEEDS_ATTENTION -> conversations
-        .filter { pulseState(it) == PulseState.NEEDS_YOU || pulseState(it) == PulseState.ERROR }
-        .sortedBy(::waitingSince)
-    ConversationFilter.WORKING -> conversations
-        .filter { pulseState(it) == PulseState.WORKING }
-        .sortedByDescending { it.updatedAt }
+    ConversationFilter.NEEDS_ATTENTION ->
+        conversations
+            .filter { pulseState(it) == PulseState.NEEDS_YOU || pulseState(it) == PulseState.ERROR }
+            .sortedBy(::waitingSince)
+    ConversationFilter.WORKING ->
+        conversations
+            .filter { pulseState(it) == PulseState.WORKING }
+            .sortedByDescending { it.updatedAt }
 }
 
 /**
  * The earliest server timestamp that explains how long a row has waited. Unknown timestamps
  * sort last instead of pretending the row is infinitely old.
  */
-fun waitingSince(meta: ConversationMeta): Long =
-    listOf(meta.lastReplyAt, meta.updatedAt, meta.lastActivityAt)
-        .filter { it > 0 }
-        .minOrNull()
-        ?: Long.MAX_VALUE
+fun waitingSince(meta: ConversationMeta): Long = listOf(meta.lastReplyAt, meta.updatedAt, meta.lastActivityAt)
+    .filter { it > 0 }
+    .minOrNull()
+    ?: Long.MAX_VALUE

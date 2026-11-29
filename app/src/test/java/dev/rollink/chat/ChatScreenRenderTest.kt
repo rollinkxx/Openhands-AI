@@ -783,23 +783,28 @@ class ChatScreenRenderTest {
         }
         // No animation clock: only an instant jump can already show the last row here.
         compose.mainClock.autoAdvance = false
-        compose.setContent {
-            RollinkTheme {
-                ChatScreen(
-                    state = chatState().copy(messages = many),
-                    onSend = {},
-                    onDraftChange = {},
-                    onResend = {},
-                    onOpenSettings = {},
-                    onDismissBanner = {},
-                    onStartFresh = {},
-                    onBack = {},
-                )
+        try {
+            compose.setContent {
+                RollinkTheme {
+                    ChatScreen(
+                        state = chatState().copy(messages = many),
+                        onSend = {},
+                        onDraftChange = {},
+                        onResend = {},
+                        onOpenSettings = {},
+                        onDismissBanner = {},
+                        onStartFresh = {},
+                        onBack = {},
+                    )
+                }
             }
-        }
-        compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeByFrame()
 
-        compose.onNodeWithText("pesan ke-60").assertIsDisplayed()
+            compose.onNodeWithText("pesan ke-60").assertIsDisplayed()
+        } finally {
+            // The test clock is shared; leaving it stopped hangs the next animated screen.
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test

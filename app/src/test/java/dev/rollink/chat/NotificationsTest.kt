@@ -2,10 +2,12 @@ package dev.rollink.chat
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.rollink.chat.domain.ChatMessage
 import dev.rollink.chat.domain.SendState
 import dev.rollink.chat.service.Notifications
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -131,16 +133,21 @@ class NotificationsTest {
         )
         assertNotNull(shadowOf(manager).getNotification(Notifications.SERVICE_ID))
 
-        Robolectric.buildActivity(MainActivity::class.java).setup()
-
-        assertNull(
-            "the reply notification must not survive the app being opened",
-            shadowOf(manager).getNotification(notifications.replyId("c-1")),
-        )
-        assertNull(
-            "the monitoring notification must not survive the app being opened",
-            shadowOf(manager).getNotification(Notifications.SERVICE_ID),
-        )
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        try {
+            assertNull(
+                "the reply notification must not survive the app being opened",
+                shadowOf(manager).getNotification(notifications.replyId("c-1")),
+            )
+            assertNull(
+                "the monitoring notification must not survive the app being opened",
+                shadowOf(manager).getNotification(Notifications.SERVICE_ID),
+            )
+        } finally {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            controller.destroy()
+        }
     }
 
     @Test
@@ -148,24 +155,33 @@ class NotificationsTest {
         val intent = Intent(context, MainActivity::class.java)
             .putExtra(Notifications.EXTRA_CONVERSATION_ID, "c-7")
 
-        val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup().get()
-
-        assertEquals("c-7", activity.pendingConversation.value)
+        val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        try {
+            assertEquals("c-7", controller.get().pendingConversation.value)
+        } finally {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            controller.destroy()
+        }
     }
 
     @Test
     fun `a tap while the app is open replaces the pending conversation`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-        assertNull(controller.get().pendingConversation.value)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        try {
+            assertNull(controller.get().pendingConversation.value)
 
-        controller.newIntent(
-            Intent(context, MainActivity::class.java)
-                .putExtra(Notifications.EXTRA_CONVERSATION_ID, "c-9"),
-        )
+            controller.newIntent(
+                Intent(context, MainActivity::class.java)
+                    .putExtra(Notifications.EXTRA_CONVERSATION_ID, "c-9"),
+            )
 
-        val activity = controller.get()
-
-        assertEquals("c-9", activity.pendingConversation.value)
+            assertEquals("c-9", controller.get().pendingConversation.value)
+        } finally {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            controller.destroy()
+        }
     }
 
     @Test

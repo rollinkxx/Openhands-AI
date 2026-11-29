@@ -94,6 +94,9 @@ class ConversationRepository(
     private val sendGate = java.util.concurrent.atomic.AtomicBoolean(false)
     private val activateMutex = Mutex()
     private val activationGeneration = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Fences a late history load so it cannot reopen the chat after the user went back. */
+    private val screenRequest = java.util.concurrent.atomic.AtomicInteger(0)
     private val inbound = Channel<Inbound>(inboundCapacity)
     private val inboundDropped = java.util.concurrent.atomic.AtomicInteger(0)
     private val syncRequests = java.util.concurrent.atomic.AtomicInteger(0)
@@ -348,6 +351,7 @@ class ConversationRepository(
     fun activeTitle(): String = activeMeta?.title ?: "Agentic AI"
 
     fun showList() {
+        screenRequest.incrementAndGet()
         flushPendingDraft()
         _state.update { it.copy(screen = Screen.LIST) }
         val current = profile ?: return
@@ -986,6 +990,7 @@ class ConversationRepository(
         val meta = current.conversations.firstOrNull { it.id == id } ?: return
         pulseJob?.cancel()
         markConversationRead(id)
+        val request = screenRequest.incrementAndGet()
         if (activeMeta?.id == id && conversation != null) {
             _state.update { it.copy(screen = Screen.CHAT) }
             return
@@ -1013,7 +1018,7 @@ class ConversationRepository(
             }
         }
         scope.launch {
-            runCatching { activate(current, meta) }
+            runCatching { activate(current, meta, screenRequest = request) }
                 .onFailure {
                     if (activeMeta?.id == id) activeMeta = previousMeta
                     previousMeta?.let { meta -> updateProfile { it.copy(activeConversationId = meta.id) } }
@@ -1551,11 +1556,16 @@ class ConversationRepository(
      * Switching conversations is serialised: two overlapping activations used to fight
      * over the shared active conversation and show the wrong history.
      */
-    private suspend fun activate(current: TokenStore.Profile, meta: ConversationMeta, open: Boolean = true) {
+    private suspend fun activate(
+        current: TokenStore.Profile,
+        meta: ConversationMeta,
+        open: Boolean = true,
+        screenRequest: Int? = null,
+    ) {
         val generation = activationGeneration.incrementAndGet()
         val updated = activateMutex.withLock {
             if (generation != activationGeneration.get()) return
-            activateState(current, meta, open)
+            activateState(current, meta, open, screenRequest)
         }
         // Everything below hits the network, so it runs outside the lock: opening the next
         // conversation must not wait for this one's download to finish.
@@ -1583,11 +1593,14 @@ class ConversationRepository(
         flushOutbox()
     }
 
+    private fun isLatestScreenRequest(request: Int?): Boolean = request == null || request == screenRequest.get()
+
     /** Local part of a switch: cancels the old streams, resets cursors, shows the cache. */
     private suspend fun activateState(
         current: TokenStore.Profile,
         meta: ConversationMeta,
         open: Boolean,
+        screenRequest: Int?,
     ): TokenStore.Profile {
         flushPendingDraft()
         // A burst may have left the old conversation's cursor pending; write it before the
@@ -1619,7 +1632,7 @@ class ConversationRepository(
                 messages = emptyList(),
                 streamingText = "",
                 streamingActive = false,
-                screen = if (open) Screen.CHAT else it.screen,
+                screen = if (open && isLatestScreenRequest(screenRequest)) Screen.CHAT else it.screen,
                 banner = null,
                 error = null,
                 executionStatus = null,

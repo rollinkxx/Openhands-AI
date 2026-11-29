@@ -12,10 +12,13 @@ fun RollinkTheme(darkTheme: Boolean = isSystemInDarkTheme(), fontScale: Float = 
     val density = LocalDensity.current
     // Capture the scale once: reading it again after providing would compound on recomposition.
     val baseFontScale = remember { density.fontScale }
+    val scaledDensity = remember(density.density, baseFontScale, fontScale) {
+        Density(density.density, baseFontScale * fontScale)
+    }
     CompositionLocalProvider(
         LocalPalette provides if (darkTheme) DarkPalette else LightPalette,
         // The app's text-size setting is a multiplier; the system font scale still applies.
-        LocalDensity provides Density(density.density, baseFontScale * fontScale),
+        LocalDensity provides scaledDensity,
         content = content,
     )
 }

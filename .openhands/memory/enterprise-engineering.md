@@ -123,3 +123,22 @@ Audit "jangan menampilkan status palsu" pada cockpit agen:
   `ChatScreenRenderTest` (dot live/offline, waiting vs waiting-user, sending bukan typing),
   `NotificationsTest` (channel bersuara), `StatusTextTest` (polling mempertahankan status agen).
 
+
+## Penegasan 2026-11-24 (sesi 0.7.0)
+
+Pemilik meminta ulang aturan ini disimpan di **memori proyek terpisah** dari memori agen
+OpenHands default (`~/.openhands/memory/`) dan diikuti. Lokasi resmi:
+`.openhands/memory/enterprise-engineering.md`; indeks: `.openhands/memory/MEMORY.md`.
+
+Penerapan pada 0.7.0:
+- Akar `AppNotIdleException` di suite Compose: `RollinkTheme` membuat instance `Density`
+  baru setiap komposisi (memaksa pembacaan ulang tanpa henti) dan `PulseDot` memakai
+  `rememberInfiniteTransition` saat agen bekerja. Perbaikan: `Density` di-`remember` dan
+  titik pulse statis (status tetap terbaca lewat warna/teks).
+- Isolasi suite: Compose + Robolectric menyimpan state frame/idling global yang bocor
+  antar-kelas. `forkEvery = 1` di `testOptions.unitTests.all` membuat tiap kelas berjalan
+  di JVM sendiri; suite 459 tes hijau. Ini bukan pengganti perbaikan akar, melainkan
+  pengaman determinisme.
+- Tes `AppLaunchTest`/`NotificationsTest` menyelesaikan animasi sebelum `destroy()` dan
+  melanjutkan activity yang sempat `pause()`; `ChatScreenRenderTest` mengembalikan
+  `mainClock.autoAdvance = true` di `finally`.

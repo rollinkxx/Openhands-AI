@@ -76,7 +76,7 @@
     <ID>NestedBlockDepth:ConversationRepository.kt$ConversationRepository$private suspend fun deliver(current: TokenStore.Profile, message: ChatMessage)</ID>
     <ID>NestedBlockDepth:ConversationRepository.kt$ConversationRepository$private suspend fun syncEvents(current: TokenStore.Profile, conv: AppConversation, notify: Boolean = false)</ID>
     <ID>NestedBlockDepth:ConversationRepositoryTest.kt$FakeAgentApi$override fun dispatch(request: RecordedRequest): MockResponse</ID>
-    <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun activate(current: TokenStore.Profile, meta: ConversationMeta, open: Boolean = true)</ID>
+    <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun activate( current: TokenStore.Profile, meta: ConversationMeta, open: Boolean = true, screenRequest: Int? = null, )</ID>
     <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun deliver(current: TokenStore.Profile, message: ChatMessage)</ID>
     <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun ingest( event: JsonObject, store: EventStore, convId: String, notify: Boolean, advanceCursor: Boolean = true, ): ChatMessage?</ID>
     <ID>ReturnCount:ConversationRepository.kt$ConversationRepository$private suspend fun resumeSandbox(current: TokenStore.Profile, conv: AppConversation): AppConversation</ID>

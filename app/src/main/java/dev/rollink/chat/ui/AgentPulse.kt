@@ -1,10 +1,5 @@
 package dev.rollink.chat.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,9 +40,6 @@ import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.PulseCounts
 import dev.rollink.chat.domain.PulseState
 import dev.rollink.chat.domain.pulseCounts
-
-private const val PULSE_DOT = "pulse-dot"
-private const val PULSE_DOT_ALPHA = "pulse-dot-alpha"
 
 /** The one-line summary above the list: what every agent is doing right now. */
 @Composable
@@ -76,10 +67,7 @@ internal fun AgentPulseHeader(
             .testTag("agent-pulse-header"),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PulseDot(
-                color = pulseHeadlineColor(counts),
-                active = counts.working > 0,
-            )
+            PulseDot(color = pulseHeadlineColor(counts))
             BasicText(
                 text = stringResource(R.string.pulse_title),
                 modifier = Modifier.padding(start = 8.dp),
@@ -119,23 +107,11 @@ internal fun AgentPulseHeader(
 }
 
 @Composable
-private fun PulseDot(color: Color, active: Boolean) {
-    val alpha = if (active) {
-        val transition = rememberInfiniteTransition(label = PULSE_DOT)
-        val pulse by transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1_100), RepeatMode.Reverse),
-            label = PULSE_DOT_ALPHA,
-        )
-        pulse
-    } else {
-        1f
-    }
+private fun PulseDot(color: Color) {
     Box(
         modifier = Modifier
             .size(10.dp)
-            .background(color.copy(alpha = alpha), CircleShape)
+            .background(color, CircleShape)
             .testTag("pulse-live-dot"),
     )
 }
@@ -261,12 +237,7 @@ internal fun PulseFilterBar(
 }
 
 @Composable
-private fun PulseFilterChip(
-    label: String,
-    selected: Boolean,
-    tag: String,
-    onClick: () -> Unit,
-) {
+private fun PulseFilterChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(50)
     Box(
