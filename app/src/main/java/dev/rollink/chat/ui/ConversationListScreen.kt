@@ -61,9 +61,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import dev.rollink.chat.R
 import dev.rollink.chat.domain.ChatUiState
+import dev.rollink.chat.domain.ConversationFilter
 import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.PulseState
 import dev.rollink.chat.domain.RefreshSource
+import dev.rollink.chat.domain.filterByConversationFilter
+import dev.rollink.chat.domain.pulseCounts
 import dev.rollink.chat.domain.pulseState
 import dev.rollink.chat.ui.components.RepoBadge
 import dev.rollink.chat.ui.components.TextAction
@@ -120,13 +123,16 @@ fun ConversationListScreen(
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
+    var pulseFilter by remember { mutableStateOf(ConversationFilter.ALL) }
 
     val existingIds = remember(state.conversations) {
         state.conversations.mapTo(linkedSetOf()) { it.id }
     }
-    val visible = remember(state.conversations, query, showArchived) {
+    val matching = remember(state.conversations, query, showArchived) {
         filterConversations(state.conversations, query).filter { it.archived == showArchived }
     }
+    val counts = remember(matching) { pulseCounts(matching) }
+    val visible = remember(matching, pulseFilter) { filterByConversationFilter(matching, pulseFilter) }
     // One clock per list update: the row's "12 mnt" is read when the data changes, not on
     // every recomposition, so an unrelated toggle cannot make the list jump.
     val nowMs = remember(state.conversations) { System.currentTimeMillis() }
@@ -199,9 +205,18 @@ fun ConversationListScreen(
                         tag = "list-search-bar",
                     )
                 }
+                if (state.conversations.isNotEmpty()) {
+                    PulseFilterBar(
+                        selected = pulseFilter,
+                        counts = counts,
+                        onSelect = { pulseFilter = it },
+                    )
+                }
                 ConversationListBody(
                     state = state,
                     conversations = visible,
+                    pulseConversations = matching,
+                    pulseFilter = pulseFilter,
                     nowMs = nowMs,
                     showArchived = showArchived,
                     selectionMode = selectionMode,
@@ -214,6 +229,7 @@ fun ConversationListScreen(
                     },
                     onTogglePin = { meta -> onSetPinned(meta.id, !meta.pinned) },
                     onToggleArchive = { meta -> onSetArchived(meta.id, !meta.archived) },
+                    onClearFilter = { pulseFilter = ConversationFilter.ALL },
                 )
             }
         }
@@ -434,6 +450,8 @@ private fun ConversationListBanner(banner: String?) {
 private fun ColumnScope.ConversationListBody(
     state: ChatUiState,
     conversations: List<ConversationMeta>,
+    pulseConversations: List<ConversationMeta>,
+    pulseFilter: ConversationFilter,
     nowMs: Long,
     showArchived: Boolean,
     selectionMode: Boolean,
@@ -442,6 +460,7 @@ private fun ColumnScope.ConversationListBody(
     onLongPress: (ConversationMeta) -> Unit,
     onTogglePin: (ConversationMeta) -> Unit,
     onToggleArchive: (ConversationMeta) -> Unit,
+    onClearFilter: () -> Unit,
 ) {
     val palette = LocalPalette.current
     if (state.conversations.isEmpty()) {
@@ -465,38 +484,51 @@ private fun ColumnScope.ConversationListBody(
     if (conversations.isEmpty()) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp)) {
             BasicText(
-                text = when {
-                    showArchived -> stringResource(R.string.list_archived_empty)
-                    state.conversations.any { it.archived } -> stringResource(R.string.list_active_empty)
-                    else -> stringResource(R.string.list_search_empty)
+                text = if (pulseFilter != ConversationFilter.ALL) {
+                    stringResource(R.string.pulse_filter_empty)
+                } else {
+                    when {
+                        showArchived -> stringResource(R.string.list_archived_empty)
+                        state.conversations.any { it.archived } -> stringResource(R.string.list_active_empty)
+                        else -> stringResource(R.string.list_search_empty)
+                    }
                 },
                 style = TextStyle(color = palette.textSecondary, fontSize = 14.sp),
             )
+            if (pulseFilter != ConversationFilter.ALL) {
+                TextAction(
+                    label = stringResource(R.string.pulse_filter_show_all),
+                    onClick = onClearFilter,
+                    modifier = Modifier.padding(top = 4.dp).testTag("pulse-filter-empty"),
+                )
+            }
         }
         return
     }
-    val needsYou = conversations.filter { pulseState(it) == PulseState.NEEDS_YOU }
-    val needsYouIds = needsYou.mapTo(HashSet()) { it.id }
-    val others = conversations.filterNot { it.id in needsYouIds }
+    val needsAttention = conversations.filter {
+        pulseState(it) == PulseState.NEEDS_YOU || pulseState(it) == PulseState.ERROR
+    }
+    val needsAttentionIds = needsAttention.mapTo(HashSet()) { it.id }
+    val others = conversations.filterNot { it.id in needsAttentionIds }
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.Top,
     ) {
         item(key = "agent-pulse") {
             AgentPulseHeader(
-                conversations = conversations,
+                conversations = pulseConversations,
                 lastSyncAt = state.lastSyncAt,
                 nowMs = nowMs,
             )
         }
-        if (needsYou.isNotEmpty()) {
+        if (pulseFilter == ConversationFilter.ALL && needsAttention.isNotEmpty()) {
             item(key = "pulse-needs-header") {
                 PulseSectionHeader(
                     text = stringResource(R.string.pulse_section_needs_you),
                     tag = "pulse-section-needs-you",
                 )
             }
-            items(needsYou, key = { "needs-${it.id}" }) { meta ->
+            items(needsAttention, key = { "needs-${it.id}" }) { meta ->
                 ConversationRowItem(
                     meta = meta,
                     nowMs = nowMs,
@@ -516,7 +548,8 @@ private fun ColumnScope.ConversationListBody(
                 )
             }
         }
-        items(others, key = { it.id }) { meta ->
+        val rows = if (pulseFilter == ConversationFilter.ALL) others else conversations
+        items(rows, key = { it.id }) { meta ->
             ConversationRowItem(
                 meta = meta,
                 nowMs = nowMs,

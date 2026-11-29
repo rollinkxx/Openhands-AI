@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -67,8 +68,30 @@ class ConversationListLiveTest {
         }
     }
 
+    private fun showAll(vararg metas: ConversationMeta) {
+        compose.setContent {
+            RollinkTheme {
+                ConversationListScreen(
+                    state = ChatUiState(
+                        phase = Phase.CHAT,
+                        screen = Screen.LIST,
+                        conversations = metas.toList(),
+                        activeConversationId = metas.firstOrNull()?.id,
+                    ),
+                    onOpen = {},
+                    onNew = {},
+                    onDelete = {},
+                    onDeleteMany = {},
+                    onRename = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+    }
+
     @Suppress("LongParameterList")
     private fun meta(
+        id: String = "c-1",
         preview: String = "",
         updatedAt: Long = 0,
         lastActivity: String = "",
@@ -80,8 +103,8 @@ class ConversationListLiveTest {
         repoFullName: String? = null,
         repoBranch: String? = null,
     ) = ConversationMeta(
-        id = "c-1",
-        title = "Percakapan",
+        id = id,
+        title = id,
         preview = preview,
         updatedAt = updatedAt,
         lastActivity = lastActivity,
@@ -195,6 +218,50 @@ class ConversationListLiveTest {
     fun `a conversation without a repo has no repo chip`() {
         show(meta(preview = "tanpa repo"))
         compose.onNodeWithTag("repo-chip-c-1", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `pulse filters show only the selected state`() {
+        showAll(
+            meta(id = "waiting", executionStatus = "waiting_for_confirmation", lastReplyAt = now - 60_000),
+            meta(id = "working", executionStatus = "running"),
+        )
+
+        compose.onNodeWithTag("pulse-filter-all").assertIsDisplayed()
+        compose.onNodeWithTag("pulse-filter-needs").performClick()
+        compose.onNodeWithTag("conversation-row-waiting").assertExists()
+        compose.onNodeWithTag("conversation-row-working").assertDoesNotExist()
+
+        compose.onNodeWithTag("pulse-filter-working").performClick()
+        compose.onNodeWithTag("conversation-row-working").assertExists()
+        compose.onNodeWithTag("conversation-row-waiting").assertDoesNotExist()
+    }
+
+    @Test
+    fun `an error conversation belongs to needs you`() {
+        showAll(
+            meta(id = "failed", executionStatus = "failed"),
+            meta(id = "working", executionStatus = "running"),
+        )
+
+        compose.onNodeWithTag("pulse-section-needs-you").assertExists()
+        compose.onNodeWithTag("conversation-row-failed").assertExists()
+        compose.onNodeWithTag("pulse-badge-error", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `an empty filter offers a way back to all conversations`() {
+        showAll(meta(id = "working", executionStatus = "running"))
+
+        compose.onNodeWithTag("pulse-filter-needs").performClick()
+        compose.onNodeWithTag("pulse-filter-empty").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("conversation-row-working").assertExists()
+    }
+
+    @Test
+    fun `the pulse header is the brief action`() {
+        show(meta())
+        compose.onNodeWithTag("agent-pulse-header").assertHasClickAction()
     }
 
     @Test

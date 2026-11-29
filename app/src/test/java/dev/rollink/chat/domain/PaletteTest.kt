@@ -38,6 +38,19 @@ class PaletteTest {
     }
 
     @Test
+    fun `brand gradient text meets WCAG AA at both ends`() {
+        listOf("light" to LightPalette, "dark" to DarkPalette).forEach { (name, palette) ->
+            listOf("brand" to palette.brand, "brandDeep" to palette.brandDeep).forEach { (surface, color) ->
+                val ratio = contrast(palette.textOnBrand, color)
+                assertTrue(
+                    "$name textOnBrand on $surface is only %.2f:1".format(ratio),
+                    ratio >= 4.5,
+                )
+            }
+        }
+    }
+
+    @Test
     fun `secondary text meets WCAG AA on every chat surface`() {
         val surfaces = listOf(
             "background" to { p: dev.rollink.chat.ui.Palette -> p.background },

@@ -220,6 +220,13 @@
     <string name="pulse_stat_paused">%1$d dijeda</string>
     <string name="pulse_stat_done">%1$d selesai</string>
     <string name="pulse_updated">Diperbarui %1$s</string>
+    <string name="pulse_open_brief">Buka ringkasan →</string>
+    <string name="cd_open_pulse_brief">Buka ringkasan Agent Pulse</string>
+    <string name="pulse_filter_all">Semua %1$d</string>
+    <string name="pulse_filter_needs">Perlu Anda %1$d</string>
+    <string name="pulse_filter_working">Bekerja %1$d</string>
+    <string name="pulse_filter_empty">Tidak ada percakapan di filter ini.</string>
+    <string name="pulse_filter_show_all">Tampilkan semua percakapan</string>
     <string name="pulse_badge_needs_you">Perlu Anda</string>
     <string name="pulse_badge_working">Bekerja</string>
     <string name="pulse_badge_done">Selesai</string>

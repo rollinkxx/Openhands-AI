@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 @Immutable
 data class Palette(
     val brand: Color,
+    val brandDeep: Color,
     val textOnBrand: Color,
     val background: Color,
     val bubbleIn: Color,
@@ -33,6 +34,7 @@ data class Palette(
 
 val LightPalette = Palette(
     brand = Color(0xFF008069),
+    brandDeep = Color(0xFF006B5A),
     textOnBrand = Color(0xFFFFFFFF),
     background = Color(0xFFEFEAE2),
     bubbleIn = Color(0xFFFFFFFF),
@@ -54,6 +56,7 @@ val LightPalette = Palette(
 
 val DarkPalette = Palette(
     brand = Color(0xFF1F2C34),
+    brandDeep = Color(0xFF111B21),
     textOnBrand = Color(0xFFE9EDEF),
     background = Color(0xFF0B141A),
     bubbleIn = Color(0xFF202C33),

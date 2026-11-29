@@ -1,29 +1,46 @@
 package dev.rollink.chat.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rollink.chat.R
+import dev.rollink.chat.domain.ConversationFilter
 import dev.rollink.chat.domain.ConversationMeta
 import dev.rollink.chat.domain.PulseCounts
 import dev.rollink.chat.domain.PulseState
@@ -31,30 +48,38 @@ import dev.rollink.chat.domain.pulseCounts
 
 /** The one-line summary above the list: what every agent is doing right now. */
 @Composable
-internal fun AgentPulseHeader(conversations: List<ConversationMeta>, lastSyncAt: Long, nowMs: Long) {
+internal fun AgentPulseHeader(
+    conversations: List<ConversationMeta>,
+    lastSyncAt: Long,
+    nowMs: Long,
+    onOpenBrief: () -> Unit = {},
+) {
     if (conversations.isEmpty()) return
     val palette = LocalPalette.current
     val counts = remember(conversations) { pulseCounts(conversations) }
     val subtitle = pulseSubtitle(counts)
+    val shape = RoundedCornerShape(18.dp)
+    val briefLabel = stringResource(R.string.cd_open_pulse_brief)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .background(palette.composer, RoundedCornerShape(16.dp))
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(palette.brand, palette.brandDeep)))
+            .clickable(role = Role.Button, onClickLabel = briefLabel, onClick = onOpenBrief)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("agent-pulse-header"),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(9.dp)
-                    .background(pulseHeadlineColor(counts), CircleShape),
+            PulseDot(
+                color = pulseHeadlineColor(counts),
+                active = counts.working > 0,
             )
             BasicText(
                 text = stringResource(R.string.pulse_title),
                 modifier = Modifier.padding(start = 8.dp),
                 style = TextStyle(
-                    color = palette.textPrimary,
+                    color = palette.textOnBrand,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -66,17 +91,44 @@ internal fun AgentPulseHeader(conversations: List<ConversationMeta>, lastSyncAt:
                         R.string.pulse_updated,
                         elapsedLabel(elapsedSince((nowMs - lastSyncAt).coerceAtLeast(0L))),
                     ),
-                    style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
+                    style = TextStyle(color = palette.textOnBrand, fontSize = 10.sp),
                 )
             }
         }
         BasicText(
             text = subtitle,
             modifier = Modifier.padding(top = 3.dp),
-            style = TextStyle(color = palette.textSecondary, fontSize = 12.sp),
+            style = TextStyle(color = palette.textOnBrand, fontSize = 12.sp),
         )
         PulseStatsRow(counts)
+        BasicText(
+            text = stringResource(R.string.pulse_open_brief),
+            modifier = Modifier.padding(top = 8.dp),
+            style = TextStyle(
+                color = palette.textOnBrand,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
     }
+}
+
+@Composable
+private fun PulseDot(color: Color, active: Boolean) {
+    val transition = rememberInfiniteTransition(label = "pulse-dot")
+    val pulse by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1_100), RepeatMode.Reverse),
+        label = "pulse-dot-alpha",
+    )
+    val alpha = if (active) pulse else 1f
+    Box(
+        modifier = Modifier
+            .size(10.dp)
+            .background(color.copy(alpha = alpha), CircleShape)
+            .testTag("pulse-live-dot"),
+    )
 }
 
 @Composable
@@ -103,7 +155,7 @@ private fun PulseStatsRow(counts: PulseCounts) {
         if (counts.working > 0) {
             PulseStat(
                 text = stringResource(R.string.pulse_stat_working, counts.working),
-                color = palette.brand,
+                color = palette.textOnBrand,
                 tag = "pulse-stat-working",
             )
         }
@@ -124,7 +176,7 @@ private fun PulseStatsRow(counts: PulseCounts) {
         if (counts.paused > 0) {
             PulseStat(
                 text = stringResource(R.string.pulse_stat_paused, counts.paused),
-                color = palette.textSecondary,
+                color = palette.textOnBrand,
                 tag = "pulse-stat-paused",
             )
         }
@@ -143,7 +195,7 @@ private fun PulseStat(text: String, color: Color, tag: String) {
     val palette = LocalPalette.current
     Row(
         modifier = Modifier
-            .background(color.copy(alpha = 0.14f), RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
@@ -153,12 +205,78 @@ private fun PulseStat(text: String, color: Color, tag: String) {
             text = text,
             modifier = Modifier.padding(start = 5.dp),
             style = TextStyle(
-                color = if (color == palette.warning || color == palette.textSecondary) {
-                    palette.textPrimary
-                } else {
-                    color
-                },
+                color = palette.textOnBrand,
                 fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun PulseFilterBar(
+    selected: ConversationFilter,
+    counts: PulseCounts,
+    onSelect: (ConversationFilter) -> Unit,
+) {
+    val palette = LocalPalette.current
+    val attention = counts.needsYou + counts.error
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.background)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("pulse-filter-bar"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PulseFilterChip(
+            label = stringResource(R.string.pulse_filter_all, counts.total),
+            selected = selected == ConversationFilter.ALL,
+            tag = "pulse-filter-all",
+            onClick = { onSelect(ConversationFilter.ALL) },
+        )
+        PulseFilterChip(
+            label = stringResource(R.string.pulse_filter_needs, attention),
+            selected = selected == ConversationFilter.NEEDS_ATTENTION,
+            tag = "pulse-filter-needs",
+            onClick = { onSelect(ConversationFilter.NEEDS_ATTENTION) },
+        )
+        PulseFilterChip(
+            label = stringResource(R.string.pulse_filter_working, counts.working),
+            selected = selected == ConversationFilter.WORKING,
+            tag = "pulse-filter-working",
+            onClick = { onSelect(ConversationFilter.WORKING) },
+        )
+    }
+}
+
+@Composable
+private fun PulseFilterChip(
+    label: String,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val palette = LocalPalette.current
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (selected) palette.brand else palette.composer)
+            .border(1.dp, if (selected) palette.brand else palette.divider, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 14.dp)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            text = label,
+            style = TextStyle(
+                color = if (selected) palette.textOnBrand else palette.textPrimary,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             ),
         )
@@ -223,9 +341,9 @@ private fun pulseHeadlineColor(counts: PulseCounts): Color {
     return when {
         counts.needsYou > 0 -> palette.warning
         counts.error > 0 -> palette.danger
-        counts.working > 0 -> palette.brand
+        counts.working > 0 -> palette.textOnBrand
         counts.done > 0 -> palette.online
-        else -> palette.textSecondary
+        else -> palette.textOnBrand.copy(alpha = 0.8f)
     }
 }
 
