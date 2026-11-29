@@ -27,8 +27,8 @@ android {
         applicationId = "rollink.agenticai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "0.6.5"
+        versionCode = 38
+        versionName = "0.6.6"
         resourceConfigurations += setOf("en", "in")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

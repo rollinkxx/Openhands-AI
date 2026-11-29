@@ -137,5 +137,6 @@ class AppContainer(private val context: android.content.Context) {
         } else {
             ChatService.stop(app)
         }
+        repo.onForeground()
     }
 }

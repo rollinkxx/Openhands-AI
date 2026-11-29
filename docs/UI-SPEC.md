@@ -60,7 +60,7 @@ Acuan visual: WhatsApp Android. Tujuannya bukan meniru logo/merek, tetapi
 11. **Gambar inline**: gambar dari agen tampil di bubble, ketuk untuk layar penuh; URL teks menjadi tautan yang bisa diketuk.
 12. **Kontrol agen**: tombol jeda/lanjutkan di header memanggil endpoint interrupt/run agen; status "paused" menang atas indikator streaming.
 13. **Context window**: badge `ctx`/persentase di header membuka dialog pemakaian context; data berasal dari event `stats`/`full_state`.
-14. **Daftar percakapan**: avatar berwarna stabil per id dan chip `N aktivitas · ringkasan` untuk aktivitas terakhir.
+14. **Daftar percakapan**: avatar berwarna stabil per id, ring status Agent Pulse (bekerja/menunggu/perlu Anda/dijeda/bermasalah), badge **Perlu Anda**/**Ada masalah**/**Dijeda**, header ringkasan pulse di atas daftar, bagian **Perlu Anda** dipisah di atas, dan chip `N aktivitas · ringkasan` untuk aktivitas terakhir. Baris yang punya balasan baru menampilkan titik belum dibaca; membuka percakapan menghapus titik itu.
 15. **Penalaran agen**: hanya satu chip ringkas (`Penalaran agen` / `Penalaran · N langkah`) di transkrip. Ketuk chip membuka bottom sheet berisi teks penalaran lengkap (redaksi `Redact.text`, cap 4.000 karakter, dapat digulir) dengan tombol Salin dan Tutup. Sheet tidak pernah terbuka sendiri saat streaming.
 16. **Markdown**: tebal, kode inline, tautan, dan blok kode berpagar dengan label bahasa + tombol **Salin kode**; teks streaming yang belum tertutup tetap tampil.
 17. **Pencarian**: daftar percakapan punya kolom cari judul/preview; header chat membuka dialog cari pesan dan melompat ke posisi hasil.
@@ -77,7 +77,7 @@ Acuan visual: WhatsApp Android. Tujuannya bukan meniru logo/merek, tetapi
 
 | Komponen | Anggaran |
 |---|---|
-| APK release total | ≤ 4 MB (terukur 0.6.0: **1,83 MiB / 1.914.649 byte**; 0.5.0: 1,65 MB dengan Coil; F0 0,88 MB) |
+| APK release total | ≤ 4 MB (terukur 0.6.6: **1,89 MiB / 1.984.261 byte**; 0.5.0: 1,65 MB dengan Coil; F0 0,88 MB) |
 | Aset gambar | ≤ 50 KB |
 | Font | 0 |
 | Native lib | hanya yang dibawa AndroidX (~37 KB) |

@@ -72,6 +72,16 @@ kemampuan pemeliharaan, skalabilitas, dan keberlanjutan jangka panjang.
 - **Serahkan utuh.** Kalau satu berkas rahasia tidak boleh disalin, kerjakan
   sisanya dan laporkan pengecualiannya; itu penyelesaian lengkap, bukan separuh.
 
+## Bukti penerapan terakhir (0.6.6, 2026-11-24)
+
+Agent Pulse di daftar percakapan dijalankan dengan alur lengkap: riset kontrak API
+(`updated_at__gte`, `sort_order`, `events/search`), analisis repository/UI, implementasi
+domain + UI + sinkronisasi inkremental, dan audit koreksi (pagination jendela pulse,
+`idle` bukan `DONE`, filter daftar untuk header). Gerbang lokal: 421 tes unit (0 gagal),
+ktlint, detekt, Android lint (0 error/77 warning), kover (baris 83,97% / cabang 56,95%),
+SBOM, dan `assembleRelease` hijau; APK v2-signed + zipalign (versionCode 38 / 0.6.6,
+sha256 `2e0c9301...6600b`). Belum dirilis publik. Bukti: `docs/QA-RELEASE-0.6.6.md`.
+
 ## Bukti penerapan terakhir (0.6.1, 2026-11-28)
 
 Rilis 0.6.1 dijalankan dengan alur lengkap: PR #25 (UI Wave 2) dan PR #26 (bump rilis)

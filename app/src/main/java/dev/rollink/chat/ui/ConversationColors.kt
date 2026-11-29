@@ -3,7 +3,9 @@
 package dev.rollink.chat.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -44,10 +46,14 @@ fun ConversationAvatar(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
     textSize: TextUnit = 14.sp,
+    ringColor: Color? = null,
+    ringWidth: Dp = 2.dp,
 ) {
     Box(
         modifier = modifier
             .size(size)
+            .then(if (ringColor != null) Modifier.border(ringWidth, ringColor, CircleShape) else Modifier)
+            .padding(if (ringColor != null) ringWidth else 0.dp)
             .background(color, CircleShape),
         contentAlignment = Alignment.Center,
     ) {

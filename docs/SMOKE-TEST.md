@@ -116,3 +116,17 @@ curl -s -H "Authorization: Bearer $TOKEN" \
     judul tetap.
 53. Daftar percakapan menampilkan garis pemisah yang jelas terlihat.
 54. Kirim satu pesan di percakapan baru: hanya muncul satu gelembung.
+
+## Tambahan uji 0.6.6 — Agent Pulse
+
+55. Buka daftar saat satu agen berjalan: header menampilkan jumlah agen bekerja dan baris
+    percakapan itu punya ring berwarna; percakapan diam tidak diberi badge "Selesai".
+56. Buat agen menunggu konfirmasi: percakapan pindah ke bagian **Perlu Anda** di atas daftar
+    dan badge **Perlu Anda** muncul.
+57. Jeda sandbox percakapan yang status eksekusinya masih "running": ring berubah menjadi
+    status jeda, bukan tetap hijau.
+58. Kirim pesan dari web saat aplikasi di daftar: setelah sinkron, baris menampilkan preview
+    balasan baru dan titik belum dibaca; buka percakapan itu → titik hilang.
+59. Buka percakapan A, lalu kirim balasan untuk A dari web saat masih di dalam chat: tidak
+    ada titik belum dibaca untuk A; kembali ke daftar, percakapan B yang berubah tetap
+    menampilkan titiknya.

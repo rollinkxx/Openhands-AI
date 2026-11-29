@@ -3,13 +3,15 @@
 Klien chat Android untuk agen otonom OpenHands. Satu percakapan per pengguna,
 token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
-- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.5** (versionCode 37)
+- Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.6.6** (versionCode 38)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK 0.6.5 (satu-satunya tautan):**
+- **Unduhan APK publik terakhir (0.6.5):**
   https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.5/agentic-ai-0.6.5.apk
   (repo privat → perlu login GitHub)
-- Ukuran: **1,88 MiB** (1.966.381 byte) · SHA-256
+- Ukuran 0.6.5: **1,88 MiB** (1.966.381 byte) · SHA-256
   `edbd538647cac4693601a7cb0b585342cb84bf126e966d65f016836dece09093`
+- Build 0.6.6 ada di `app/build/outputs/apk/release/app-release.apk`; belum diunggah ke
+  GitHub karena rilis publik menunggu keputusan pemilik.
 
 ## Pasang
 
@@ -87,20 +89,19 @@ Selain itu ada gerbang mutu yang dijalankan CI pada setiap push dan pull request
 ./gradlew ktlintCheck detekt koverVerifyDebug cyclonedxBom   # gaya, analisis statis, cakupan, SBOM
 ```
 
-Bukti terakhir (gerbang 0.6.1, 2026-11-28): **392 tes unit lulus, 0 gagal** (termasuk
+Bukti terakhir (gerbang 0.6.6, 2026-11-24): **421 tes unit lulus, 0 gagal** (termasuk
 Robolectric yang menjalankan `Application`+`MainActivity`, alur repository terhadap
 MockWebServer, uji aksesibilitas yang menyusuri pohon semantik, uji `ImageLoader` Coil nyata
-untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Jumlah itu juga terhitung dari
-**326 anotasi `@Test`** di `app/src/test` pada commit ini; suite tidak dijalankan ulang di
-sesi dokumentasi ini karena JDK/Android SDK tidak tersedia di sandbox. Cakupan terakhir
-terukur (0.5.7): baris **82,57%** dan cabang **52,35%** (gerbang 75%); lint **0 error /
-56 warning**; ktlint, detekt (terhadap baseline), dan `koverVerifyDebug` hijau. APK release
-0.6.1 ter-sign v2 & zipalign dan memuat `assets/dexopt/baseline.prof`.
+untuk `data:` URI, dan uji yang menolak teks UI hardcoded). Cakupan terukur: baris
+**83,97%** dan cabang **56,95%** (gerbang 75%); lint **0 error / 77 warning**; ktlint,
+detekt (terhadap baseline), dan `koverVerifyDebug` hijau. APK release 0.6.6 ter-sign v2 &
+zipalign dan memuat `assets/dexopt/baseline.prof`.
 
 Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedStringTest`
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
+SHA-256 `app-release.apk` (0.6.6): `2e0c9301cc71d39b319be676e366623ce1b18ba4842139505b722be9cbd6600b`.
 SHA-256 `app-release.apk` (0.6.1): `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`.
 SHA-256 `app-release.apk` (0.5.7): `7e6b63ab83d5cf3808fa6b8e8ef3badcf3149823886d29a2798a33390b4b262d`.
 APK rilis dibangun dari commit `69fd2c1` (tag `agentic-ai-v0.5.7`); metadata VCS di dalam
@@ -129,6 +130,26 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
   (duplikat), dan belum ada penelusuran ke halaman server yang lebih lama dari batas backfill.
 
 ## Riwayat perbaikan
+**0.6.6** — Agent Pulse: status hidup tiap percakapan di daftar:
+- **Header ringkasan.** Satu baris di atas daftar menghitung agen yang bekerja, menunggu
+  Anda, gagal, dijeda, dan selesai; warna titik mengikuti keadaan paling mendesak. Waktu
+  sinkron terakhir ikut tampil.
+- **Ring & badge per baris.** Avatar memakai ring status (bekerja, menunggu, perlu Anda,
+  dijeda, bermasalah); baris yang perlu tindakan atau gagal mendapat badge teks. Sandbox
+  yang dijeda menang atas status eksekusi lama, jadi baris tidak terus terlihat hijau.
+- **Bagian Perlu Anda.** Percakapan yang menunggu konfirmasi atau macet dipindah ke bagian
+  paling atas, di atas "Semua percakapan".
+- **Balasan baru.** Balasan agen yang tiba setelah percakapan terakhir dibaca menampilkan
+  titik belum dibaca; membuka percakapan menghapusnya. Saat pengguna sedang di dalam chat,
+  balasan untuk percakapan itu tidak ditandai belum dibaca.
+- **Sinkronisasi inkremental.** Daftar memakai `updated_at__gte` + `sort_order=UPDATED_AT_DESC`
+  dan membaca semua halaman jendela itu (maksimal 20 halaman), sehingga akun sibuk tidak
+  melewatkan pembaruan lama.
+  Hanya baris yang `updated_at`-nya bergerak yang meminta pesan terbaru (maksimal 12 permintaan
+  paralel per pulse).
+- **Kualitas.** 421 tes unit hijau, ktlint + detekt + Android lint + R8 release hijau.
+  APK v2-signed, versionCode 38.
+
 **0.6.5** — nada notifikasi balasan sama dengan versi web:
 - **Nada mengikuti klien web.** `notification.mp3` dari OpenHands dibundel sebagai
   `res/raw/web_notification.mp3` dan dipasang pada kanal `replies_v3` dengan

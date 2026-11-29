@@ -407,4 +407,36 @@ class ApiClientTest {
         assertEquals(20_000L, progress.last())
         assertEquals("sk", server.takeRequest().getHeader("X-Session-API-Key"))
     }
+
+    @Test
+    fun `conversation search sends the pulse cursor and sort order`() = runTest {
+        enqueue(200, """{"items":[],"next_page_id":null}""")
+
+        api.searchConversations(
+            token = "t",
+            limit = 100,
+            updatedAtGte = 1_700_000_000_000,
+            sortOrder = "UPDATED_AT_DESC",
+        )
+
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/api/v1/app-conversations/search", url.encodedPath)
+        assertEquals("100", url.queryParameter("limit"))
+        assertEquals("2023-11-14T22:13:20Z", url.queryParameter("updated_at__gte"))
+        assertEquals("UPDATED_AT_DESC", url.queryParameter("sort_order"))
+    }
+
+    @Test
+    fun `last messages asks only for the newest message events`() = runTest {
+        enqueue(200, """{"items":[],"next_page_id":null}""")
+
+        api.lastMessages("t", "c-1", limit = 5)
+
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/api/v1/conversation/c-1/events/search", url.encodedPath)
+        assertEquals("5", url.queryParameter("limit"))
+        assertEquals("TIMESTAMP_DESC", url.queryParameter("sort_order"))
+        assertEquals("MessageEvent", url.queryParameter("kind__eq"))
+        assertEquals("true", url.queryParameter("exclude_full_state"))
+    }
 }
