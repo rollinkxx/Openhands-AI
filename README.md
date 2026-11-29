@@ -13,7 +13,8 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 - Rilis **0.6.7** juga tersedia sebagai tag `agentic-ai-v0.6.7` (commit `922bf30`); APK dibangun
 dari commit tersebut. APK hasil build lokal ada di `app/build/outputs/apk/release/app-release.apk`.
 - Build **0.7.0** (versionCode 40) sudah terverifikasi lokal tetapi **belum diunggah**: 2.038.137
-byte (1,94 MiB), SHA-256 `84adc70921fa0da0dfe20cce0d1e8805d1fa59960564989de6b217c550919440`.
+byte (1,94 MiB), SHA-256 `bef1eb36ff4d4fd2b5fb146bfb694f0c33a95fe390d71ce79034f55131aeecd9`
+(dibangun dari commit `4b15b47`).
 
 ## Pasang
 
@@ -104,7 +105,7 @@ Teks UI utama ada di `app/src/main/res/values/strings.xml`; uji `HardcodedString
 gagal bila ada `text = "..."` baru yang lolos di `ui/`. Label tanggal ("HARI INI"/"KEMARIN")
 masih dibentuk di `domain/TranscriptDate` dan belum dapat diterjemahkan.
 
-SHA-256 `app-release.apk` (0.7.0): `84adc70921fa0da0dfe20cce0d1e8805d1fa59960564989de6b217c550919440`.
+SHA-256 `app-release.apk` (0.7.0): `bef1eb36ff4d4fd2b5fb146bfb694f0c33a95fe390d71ce79034f55131aeecd9`.
 SHA-256 `app-release.apk` (0.6.7): `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`.
 SHA-256 `app-release.apk` (0.6.6): `8dcccad3fdfaea81e5b0d14b4fa7c22b971b07d725ab9b48bf887b79dd26dbdf`.
 SHA-256 `app-release.apk` (0.6.1): `3e9858ecee0a0d2ebb8ea4dd9732a9eef5409d612b515c934f1f4adc545210ff`.

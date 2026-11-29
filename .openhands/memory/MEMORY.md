@@ -503,5 +503,5 @@ terakhir; **B-002** draft pesan hilang saat kembali ke daftar. Jangan kerjakan t
   (`showList()` menaikkan nomor; `activate` hanya membuka chat bila nomornya masih terbaru)
   memperbaikinya. Tes regresi: `opening a conversation keeps it read after returning to the list`.
 - **Gerbang 0.7.0 (2026-11-24):** 459 tes, 0 gagal; kover baris 83,77%/cabang 57,33%;
-  lint 0 error/82 warning; APK 2.038.137 B sha256 `84adc709...19440`, v2-signed + zipalign.
+  lint 0 error/82 warning; APK 2.038.137 B sha256 `bef1eb36...ecd9`, v2-signed + zipalign.
   Build terverifikasi, **belum diunggah**; bukti `docs/QA-RELEASE-0.7.0.md`.

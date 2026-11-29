@@ -28,7 +28,7 @@ Perintah: `./gradlew ktlintCheck detekt lintDebug koverXmlReportDebug koverVerif
 - SBOM CycloneDX: **hijau**.
 - Build debug + release: **hijau**; R8 release hijau.
 - APK release: `app/build/outputs/apk/release/app-release.apk`, **2.038.137 byte (1,94 MiB)**.
-- SHA-256 APK: `84adc70921fa0da0dfe20cce0d1e8805d1fa59960564989de6b217c550919440`.
+- SHA-256 APK: `bef1eb36ff4d4fd2b5fb146bfb694f0c33a95fe390d71ce79034f55131aeecd9`.
 - `apksigner verify`: **Verifies**, v2 = true (v1/v3/v3.1/v4 false).
 - `zipalign -c 4`: **exit 0**.
 
@@ -40,7 +40,7 @@ perbaikan. Uji yang sama juga menegaskan status baca tetap tersimpan.
 
 ## Setelah unggahan (isi nanti)
 
-- Commit rilis:
+- Commit build: `4b15b47` (tag belum dibuat)
 - Tag:
 - Ukuran + SHA-256 aset:
 - Verifikasi unduhan byte-identik (`cmp`):
