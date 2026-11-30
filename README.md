@@ -5,16 +5,17 @@ token OpenHands disimpan di perangkat, UI mengikuti perilaku WhatsApp.
 
 - Namespace: `dev.rollink.chat` · applicationId: `rollink.agenticai` · versi **0.7.0** (versionCode 40)
 - minSdk 26 (Android 8.0), targetSdk 35
-- **Unduhan APK terakhir (0.6.7):**
-  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.6.7/agentic-ai-0.6.7.apk
+- **Unduhan APK terakhir (0.7.0):**
+  https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.7.0/agentic-ai-0.7.0.apk
   (repo privat → perlu login GitHub)
 - Ukuran 0.6.7: **1,91 MiB** (2.001.309 byte) · SHA-256
   `28268f442b6786543baabbadb9173e5290d0363fe9c70b957971006de57fdbbe`
 - Rilis **0.6.7** juga tersedia sebagai tag `agentic-ai-v0.6.7` (commit `922bf30`); APK dibangun
 dari commit tersebut. APK hasil build lokal ada di `app/build/outputs/apk/release/app-release.apk`.
-- Build **0.7.0** (versionCode 40) sudah terverifikasi lokal tetapi **belum diunggah**: 2.038.137
-byte (1,94 MiB), SHA-256 `bef1eb36ff4d4fd2b5fb146bfb694f0c33a95fe390d71ce79034f55131aeecd9`
-(dibangun dari commit `4b15b47`).
+- Rilis **0.7.0** (versionCode 40) tersedia sebagai tag `agentic-ai-v0.7.0` (commit dokumentasi
+`bd9a7ed`); APK dibangun dari commit `4b15b47`. Ukuran 2.038.137 byte (1,94 MiB), SHA-256
+`bef1eb36ff4d4fd2b5fb146bfb694f0c33a95fe390d71ce79034f55131aeecd9`. Aset diunduh ulang
+byte-identik (`cmp`).
 
 ## Pasang
 
@@ -146,7 +147,7 @@ SHA-256 `app-release.apk` (0.5.5): `7d36c1246f6c6436eb55766e11979babe87286042770
 - **Balapan navigasi.** `showList()` memagari pemuatan riwayat yang terlambat, sehingga
   menekan kembali saat percakapan masih dimuat tidak membuka ulang layar chat.
 - **Kualitas.** 459 tes unit hijau, 0 gagal; ktlint + detekt + Android lint + R8 release hijau.
-  APK v2-signed, versionCode 40. Build terverifikasi; unggahan rilis menunggu persetujuan.
+  APK v2-signed, versionCode 40; rilis GitHub `agentic-ai-v0.7.0`.
 
 **0.6.7** — perbaikan audit Agent Pulse 0.6.6 (F1–F9, F11):
 - **Sesi tidak bocor.** Epoch sesi membatalkan job daftar, pulse, dan soket saat logout/login;

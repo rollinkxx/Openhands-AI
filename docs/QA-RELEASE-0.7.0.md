@@ -1,7 +1,7 @@
 # QA rilis 0.7.0 (versionCode 40)
 
-Status: **build terverifikasi lokal, belum dipublikasikan**. Tag dan aset GitHub belum
-dibuat; jangan mengklaim tautan unduhan sampai unggahan selesai.
+Status: **dirilis** — verifikasi lokal lulus 2026-11-24; tag `agentic-ai-v0.7.0`
+(commit `bd9a7ed`) dan aset GitHub tersedia.
 
 ## Perubahan
 
@@ -38,10 +38,10 @@ Tes `ConversationRepositoryTest > opening a conversation keeps it read after ret
 gagal (timeout `list visible`, state tetap `CHAT`) sebelum pagar `screenRequest`; lulus setelah
 perbaikan. Uji yang sama juga menegaskan status baca tetap tersimpan.
 
-## Setelah unggahan (isi nanti)
+## Setelah unggahan
 
-- Commit build: `4b15b47` (tag belum dibuat)
-- Tag:
-- Ukuran + SHA-256 aset:
-- Verifikasi unduhan byte-identik (`cmp`):
-- URL aset:
+- Commit build: `4b15b47`; tag `agentic-ai-v0.7.0` menunjuk commit dokumentasi `bd9a7ed`.
+- Ukuran + SHA-256 aset: 2.038.137 byte,
+  `bef1eb36ff4d4fd2b5fb146bfb694f0c33a95fe390d71ce79034f55131aeecd9`.
+- Verifikasi unduhan byte-identik (`cmp`): **identik**.
+- URL aset: `https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.7.0/agentic-ai-0.7.0.apk`

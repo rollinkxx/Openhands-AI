@@ -505,3 +505,6 @@ terakhir; **B-002** draft pesan hilang saat kembali ke daftar. Jangan kerjakan t
 - **Gerbang 0.7.0 (2026-11-24):** 459 tes, 0 gagal; kover baris 83,77%/cabang 57,33%;
   lint 0 error/82 warning; APK 2.038.137 B sha256 `bef1eb36...ecd9`, v2-signed + zipalign.
   Build terverifikasi, **belum diunggah**; bukti `docs/QA-RELEASE-0.7.0.md`.
+- **0.7.0 DIRILIS 2026-11-24:** tag `agentic-ai-v0.7.0` (`bd9a7ed`, docs) / APK dari `4b15b47`;
+  aset `agentic-ai-0.7.0.apk` 2.038.137 B sha256 `bef1eb36...ecd9`, unduhan byte-identik.
+  URL: https://github.com/rollinkxx/Openhands-AI/releases/download/agentic-ai-v0.7.0/agentic-ai-0.7.0.apk
